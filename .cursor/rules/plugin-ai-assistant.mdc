@@ -1,0 +1,52 @@
+---
+description: 插件中心 AI 助手当前实现版本（创建/修改流程与 UI 约定）
+globs: src/components/PluginCenter/PluginAi*.tsx,src/utils/aiPlugin*.ts,src/utils/pluginAiAssistantSession.ts
+alwaysApply: false
+---
+
+# 插件 AI 助手 — 当前版本（2026-06）
+
+## 入口与导航
+
+- **AI 创建**：列表页「AI 创建插件」直接进入开发页 + **AI 助手视图**（无弹窗、无列表内生成/预览）。
+- **AI 修改**：开发页顶栏「AI 助手」进入助手视图。
+- **助手顶栏**：
+  - 左侧：渐变图标 + 「AI 助手」标题（**不展示**插件名、版本、状态标签）。
+  - **无**左上角 `plugin-detail__back-btn` 返回样式。
+  - 右侧：有会话时「清空会话」+ 主按钮 **「插件开发工作台」**（`type="primary"`），回到 `PluginDevelopPage` 配置视图（`setView('config')`）。
+
+## 创建流程
+
+1. 用户输入 Prompt → 规则引擎生成 Blueprint。
+2. **确认插件信息**：名称 + 标识（`PluginAiCreateIdentifierConfirm`）；标识由英文名 slug 生成（`generatePluginIdentifierFromEnglishName`），改名称可自动同步标识。
+3. **Markdown 完整预览**（`PluginAiCreatePreviewView` + `PluginAiMarkdownView`）。
+4. 可继续对话微调；创建完成后 `onCreateComplete` 写入 DevConfig。
+
+## 修改流程
+
+- 摘要用 `PluginAiModifyResultView`：**Markdown 完整预览**（摘要仅在预览内出现一次）+ 底部「本次变更」列表。
+- 成功消息存 `previewBlueprint`（`devConfigToBlueprint`），避免历史与当前 config 不一致。
+- **无**「复制 Markdown」按钮；**无**右上角摘要标签（表单字段数等）。
+
+## 关键文件
+
+| 文件 | 作用 |
+|------|------|
+| `PluginCenterHome.tsx` | AI 创建入口跳转 |
+| `PluginDevelopPage.tsx` | `view: config \| assistant`，助手 `onBack` → config |
+| `PluginAiAssistantPage.tsx` | 助手主界面、对话与流程编排 |
+| `PluginAiCreateIdentifierConfirm.tsx` | 名称+标识确认 |
+| `PluginAiCreatePreviewView.tsx` | 新建/修改完整预览 |
+| `PluginAiModifyResultView.tsx` | 修改摘要 + 变更列表 |
+| `pluginAiAssistantSession.ts` | 消息类型与会话工厂 |
+| `aiPluginGenerator.ts` | 生成与修改 Blueprint |
+
+## 技术约定
+
+- 会话更新必须用函数式 `onSessionChange(prev => ...)`，避免批处理覆盖。
+- `createFlowDone` 防止创建完成后切视图重复触发生成。
+- 已删除：`PluginAiCreateModal.tsx`、助手内 Markdown 复制、修改概览大表格 diff。
+
+## 需求文档
+
+详见 `docs/插件中心AI智能生成插件需求说明书.md`。

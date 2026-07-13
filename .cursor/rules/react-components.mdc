@@ -1,0 +1,43 @@
+---
+description: React 组件编写规范
+globs: src/**/*.tsx
+alwaysApply: false
+---
+
+# React 组件规范
+
+## 组件结构
+
+```tsx
+interface FooProps {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+export function Foo({ value, onChange }: FooProps) {
+  const derived = useMemo(() => /* ... */, [deps]);
+  return <div className="host-management__foo">...</div>;
+}
+```
+
+- Props 用 `interface`，事件回调命名 `onXxx`
+- 派生数据用 `useMemo`，避免 render 内重复计算
+- 一组件一文件，放 `src/components/HostManagement/`
+
+## 状态管理
+
+- 页面级 state 集中在 `HostManagement.tsx`
+- 子组件通过 props 接收数据与回调，保持受控
+- 分页、筛选、Tab 切换联动时同步 `setCurrentPage(1)`
+
+## Ant Design 用法
+
+- 图标从 `@ant-design/icons` 引入
+- Table 列定义用 `ColumnsType<T>`，指定 `width` / `ellipsis`
+- Select 用 `options` prop，不用 children
+- 危险操作（删除）用确认弹窗，不可 silent delete
+
+## 类型
+
+- 领域类型定义在 `src/data/mockHosts.ts` 或独立 types 文件
+- 避免 `any`；表格 rowKey 用稳定 id 字段

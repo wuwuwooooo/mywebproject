@@ -1,0 +1,40 @@
+---
+description: CSS 与样式命名规范
+globs: src/**/*.css
+alwaysApply: false
+---
+
+# 样式规范
+
+## BEM 命名
+
+块名 `host-management`，元素与修饰符用双下划线/双连字符：
+
+```css
+.host-management__sidebar-item { }
+.host-management__sidebar-item--active { }
+.host-management__sidebar-section--groups { }
+```
+
+- 新页面块可新增块名（如 `pool-task-panel`），但保持 BEM 结构
+- 禁止在组件内写大段 inline style；布局/主题用 class
+
+## 文件职责
+
+| 文件 | 职责 |
+|------|------|
+| `global.css` | CSS 变量、body、Ant Design 全局覆盖 |
+| `hostManagement.css` | 主机管理页面布局与组件样式 |
+
+## 数值约定
+
+- 圆角：`2px`（与 Ant Design token 一致）
+- 字号：14px 正文，13px 次要，12px 辅助
+- 间距：8px 倍数（8 / 12 / 16 / 24）
+- 过渡：`transition: background 0.15s` 用于 hover
+
+## 颜色
+
+- 状态色：成功 `#52c41a`，危险 `#ff4d4f`，警告 `#faad14`
+- 资源池标签背景用 pool.color 字段，文字用对应主题色
+- Hover 背景：`rgba(0, 0, 0, 0.04)`

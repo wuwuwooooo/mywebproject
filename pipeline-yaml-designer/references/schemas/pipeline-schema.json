@@ -1,0 +1,477 @@
+{
+  "type": "object",
+  "properties": {
+    "pipelineName": {
+      "type": "string",
+      "title": "流水线名称",
+      "pattern": "^[\\u4e00-\\u9fa5a-zA-Z][\\u4e00-\\u9fa5\\w-]*$",
+      "description": "流水线名称。仅支持字母、中文、数字、下划线与短横线，且须以字母或中文开头。例如：流水线20241119182749、demo-pipeline。"
+    },
+    "defaultWorkspace": {
+      "type": "string",
+      "title": "默认工作空间",
+      "description": "流水线多源时，用于声明各子任务默认使用的源。不声明时，默认使用第一个源"
+    },
+    "sources": {
+      "type": "object",
+      "title": "源列表",
+      "description": "支持为流水线添加多个源，并配置源信息。",
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+          "type": "object",
+          "title": "源唯一标识",
+          "description": "同一条流水线中需保证全局唯一。只能包含字母、数字、下划线、中划线，且以字母开头",
+          "properties": {
+            "type": {
+              "type": "string",
+              "title": "源类型",
+              "default": "gitee",
+              "enum": [
+                "gitee",
+                "gitlab"
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "gitlab"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "pattern": "gitlab",
+                    "title": "流水线源类型"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "title": "默认分支",
+                    "description": "代码分支名称。手动执行、定时执行、webhook 触发时默认使用此分支",
+                    "default": "master"
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "title": "代码克隆地址"
+                  },
+                  "certificate": {
+                    "type": "object",
+                    "title": "Gitlab凭证",
+                    "description": "必填，请输入GitLab类型的凭证名称，可前往“企业设置/空间设置-凭证管理”获取",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "title": "凭证名称",
+                        "default": "凭证名称"
+                      }
+                    },
+                    "request": [
+                      "name"
+                    ]
+                  },
+                  "trigger": {
+                    "type": "object",
+                    "title": "自动触发配置",
+                    "description": "流水线源自动触发相关配置",
+                    "additionalProperties": false,
+                    "properties": {
+                      "enable": {
+                        "type": "boolean",
+                        "title": "是否开启自动触发"
+                      },
+                      "branch": {
+                        "type": "array",
+                        "title": "自动触发分支配置",
+                        "minItems": 1,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pattern": {
+                              "type": "string",
+                              "title": "分支名",
+                              "default": "\"\""
+                            },
+                            "match": {
+                              "type": "string",
+                              "title": "分支名匹配方式",
+                              "enum": [
+                                "prefix",
+                                "precise",
+                                "regexp",
+                                "exclude"
+                              ]
+                            },
+                            "event": {
+                              "type": "string",
+                              "title": "gitlab事件",
+                              "enum": [
+                                "push",
+                                "mr"
+                              ],
+                              "default": "push"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      },
+                      "tag": {
+                        "type": "array",
+                        "title": "自动触发tag配置",
+                        "minItems": 1,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pattern": {
+                              "type": "string",
+                              "title": "tag名",
+                              "default": ""
+                            },
+                            "match": {
+                              "type": "string",
+                              "title": "tag名匹配方式",
+                              "enum": [
+                                "prefix",
+                                "precise",
+                                "regexp",
+                                "exclude"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      },
+                      "message": {
+                        "type": "string",
+                        "title": "commit message匹配模式"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "endpoint",
+                  "certificate"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "gitee"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "pattern": "gitee"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "title": "默认分支",
+                    "description": "代码分支名称。手动执行、定时执行、webhook 触发时默认使用此分支"
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "title": "代码克隆地址"
+                  },
+                  "trigger": {
+                    "type": "object",
+                    "title": "自动触发配置",
+                    "description": "流水线源自动触发相关配置",
+                    "additionalProperties": false,
+                    "properties": {
+                      "enable": {
+                        "type": "boolean",
+                        "title": "是否开启自动触发"
+                      },
+                      "branch": {
+                        "type": "array",
+                        "title": "自动触发分支配置",
+                        "minItems": 1,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pattern": {
+                              "type": "string",
+                              "title": "分支名",
+                              "default": "\"\""
+                            },
+                            "match": {
+                              "type": "string",
+                              "title": "分支名匹配方式",
+                              "enum": [
+                                "prefix",
+                                "precise",
+                                "regexp",
+                                "exclude"
+                              ]
+                            },
+                            "event": {
+                              "type": "string",
+                              "title": "gitee事件",
+                              "enum": [
+                                "push",
+                                "pr"
+                              ],
+                              "default": "push"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      },
+                      "tag": {
+                        "type": "array",
+                        "title": "自动触发tag配置",
+                        "minItems": 1,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "pattern": {
+                              "type": "string",
+                              "title": "tag名",
+                              "default": ""
+                            },
+                            "match": {
+                              "type": "string",
+                              "title": "tag名匹配方式",
+                              "enum": [
+                                "prefix",
+                                "precise",
+                                "regexp",
+                                "exclude"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      },
+                      "message": {
+                        "type": "string",
+                        "title": "commit message匹配模式"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "endpoint"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "stages": {
+      "title": "流水线阶段列表",
+      "description": "stages 是流水线阶段的集合，一条流水线可以有多个阶段，各阶段将按照声明的顺序从上往下串行执行。",
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+          "type": "object",
+          "title": "阶段唯一标识",
+          "description": "在同一条流水线中需保证全局唯一。只能包含字母、数字、下划线、中划线，且以字母开头",
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "阶段名称"
+            },
+            "variables": {
+              "type": "object",
+              "title": "阶段参数",
+              "description": "当前阶段及后续阶段中的插件可以通过${参数名称}的方式使用参数。阶段参数名称和全局参数名称重复时，阶段参数会覆盖全局参数。",
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]*$": {
+                  "title": "阶段参数名称",
+                  "description": "仅支持字母、数字、下划线，且不支持数字开头",
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
+                  ]
+                }
+              }
+            },
+            "trigger": {
+              "type": "string",
+              "title": "阶段触发方式",
+              "description": "可配置auto 阶段自动触发，manual 阶段手动触发。自动触发时阶段自动流转为运行中；手动触发时，流水线运行过程中需要在阶段上人工点击“触发”后才继续执行",
+              "enum": [
+                "auto",
+                "manual"
+              ],
+              "default": "auto"
+            },
+            "fastFail": {
+              "type": "boolean",
+              "title": "失败策略",
+              "description": "用于声明阶段中并行任务发生失败时的处理策略。true 为快速失败，任何一个任务失败时，阶段内所有并行任务不再继续往下执行，阶段立即失败；false 为自然失败，某一任务失败后，其他并行任务依旧往下执行，直到所有并行分支执行完成后再失败",
+              "default": true
+            },
+            "skip": {
+              "type": "array",
+              "title": "阶段自动跳过策略",
+              "description": "可以通过配置条件表达式跳过该阶段的执行。支持配置多个表达式，且默认为“与”逻辑，可通过logicalOperator重新定义逻辑运算符。表达式从左到右执行，当最终结果为 true 时，将跳过该阶段的执行。",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "title": "实际值",
+                    "description": "可以使用流水线参数"
+                  },
+                  "relationalOperator": {
+                    "type": "string",
+                    "title": "关系表达式",
+                    "description": "实际值与预期值之间的关系运算符。",
+                    "enum": [
+                      "==",
+                      "!=",
+                      "contains",
+                      "notContains",
+                      "startsWith",
+                      "endsWith"
+                    ],
+                    "default": "=="
+                  },
+                  "logicalOperator": {
+                    "type": "string",
+                    "title": "逻辑运算符",
+                    "description": "表达式间的逻辑运算符，支持&&、||",
+                    "enum": [
+                      "||",
+                      "&&"
+                    ],
+                    "default": "||"
+                  },
+                  "value": {
+                    "title": "预期值",
+                    "type": [
+                      "boolean",
+                      "number",
+                      "string"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "relationalOperator",
+                  "value"
+                ]
+              }
+            },
+            "jobs": {
+              "type": "object",
+              "title": "任务列表",
+              "description": "任务为流水线执行的最小单元，在一个阶段中支持声明多个任务，默认并行。可通过dependsOn设置前置依赖配置为串行。",
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+                  "type": "object",
+                  "title": "任务的唯一标识",
+                  "description": "在整个流水线中任务的唯一标识不能重复。需满足以字母开头，可包含字母、数字、下划线、中划线。",
+                  "properties": {
+                    "plugin": {
+                      "type": "string",
+                      "title": "插件唯一标识",
+                      "description": "当前支持使用下列插件",
+                      "examples": []
+                    },
+                    "name": {
+                      "type": "string",
+                      "title": "插件名称"
+                    },
+                    "workspace": {
+                      "type": "string",
+                      "title": "任务工作空间",
+                      "description": "声明任务执行时使用的源。若defaultWorkspace和workspace同时存在，将优先使用任务中配置的工作空间。"
+                    },
+                    "dependsOn": {
+                      "type": "string",
+                      "title": "前置依赖",
+                      "description": "添加前置依赖任务的唯一标识，当前任务需待前置任务执行完成后再开始执行"
+                    },
+                    "advanced": {
+                      "type": "object",
+                      "title": "高级配置",
+                      "description": "插件高级配置，支持配置重试策略（retry）、任务执行超时策略（timeout）、失败阻断流水线（fastFail）、自动跳过策略（skip）、资源选择（resourceKey）、集群配置（architectures）",
+                      "properties": {
+
+                      }
+                    }
+                  },
+                  "required": [
+                    "plugin"
+                  ],
+                  "allOf": []
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "jobs"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "variables": {
+      "type": "object",
+      "title": "全局参数",
+      "description": "可通过key:value的方式定义全局参数，当前支持数字、字符串、布尔类型参数。作用域：当前流水线内所有阶段、任务都可通过${变量名称}的方式使用全局参数。",
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]*$": {
+          "title": "参数名称",
+          "description": "同一流水线的全局参数中唯一。内仅支持字母、数字、下划线，且不支持以数字开头。注意GITEE_为系统保留字。全局参数与阶段参数同名时，任务优先使用阶段参数。",
+          "type": [
+            "boolean",
+            "number",
+            "string"
+          ]
+        }
+      }
+    },
+    "strategy": {
+      "type": "object",
+      "title": "流水线执行策略",
+      "properties": {
+        "blocking": {
+          "title": "阻塞构建",
+          "description": "默认上一次构建未结束时不阻塞构建。若期望多次构建排队执行时，可设为true阻塞构建",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [],
+  "required": [
+    "stages"
+  ]
+}

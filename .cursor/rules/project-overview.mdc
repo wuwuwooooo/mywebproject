@@ -1,0 +1,33 @@
+---
+description: Gitee-Pipe 主机管理项目概览与技术栈
+alwaysApply: true
+---
+
+# 项目概览
+
+- **产品**：Gitee-Pipe 主机管理（资源池调度、主机列表、任务面板）
+- **栈**：React 18 + TypeScript + Vite + Ant Design 5
+- **语言**：界面文案使用中文
+
+## 目录结构
+
+```
+src/
+  components/HostManagement/   # 页面子组件，一文件一组件
+  data/mockHosts.ts            # Mock 数据与类型定义
+  utils/                       # 纯函数工具
+  styles/global.css            # 设计 token + Ant Design 覆盖
+  styles/hostManagement.css    # 页面 BEM 样式
+```
+
+## 命名约定
+
+- 组件：`PascalCase` 函数组件，文件名与导出名一致
+- 类型/接口：与领域概念对齐（如 `HostResourcePool`、`ScheduleStrategy`）
+- 资源池优先于「标签」：`poolIds` / `HOST_RESOURCE_POOLS`，`HostTag` 已 deprecated
+
+## 开发原则
+
+- 保持与现有 HostManagement 模块风格一致，不引入新 UI 库
+- Mock 数据放 `src/data/`，业务计算放 `src/utils/`
+- 最小改动：只改任务相关文件，不顺带重构无关代码

@@ -1,0 +1,64 @@
+---
+description: Gitee Pipe 原型设计提示词模板
+alwaysApply: false
+---
+
+# Gitee Pipe 原型设计 Prompt 模板
+
+## 使用方式
+在 Cursor 中 `@` 引用对应的 rules 文件，然后给出具体需求。
+
+## 模板一：新页面设计
+
+```
+@.cursor/rules/product-context.mdc @.cursor/rules/design-system.mdc
+
+我需要设计 Gitee Pipe 的 [页面名称] 页面，要求：
+
+1. 页面功能：[描述核心功能]
+2. 目标用户：[角色类型]
+3. 参考现有页面：[如果有截图/链接]
+4. 关键交互：[列出核心交互流程]
+
+请先生成页面布局方案（ASCII 线框图），我确认后再生成代码。
+```
+
+## 模板二：插件中心相关
+
+```
+@.cursor/rules/plugin-center.mdc @.cursor/rules/component-library.mdc @.cursor/rules/design-system.mdc
+
+我需要设计插件中心的 [具体功能/页面]，要求：
+
+1. 功能描述：[具体需求]
+2. 使用组件：[列出涉及的组件]
+3. 交互流程：[用户操作步骤]
+
+请生成原型设计。
+```
+
+## 模板三：流水线编排相关
+
+```
+@.cursor/rules/pipeline-orchestration.mdc @.cursor/rules/design-system.mdc
+
+我需要设计流水线的 [编排/运行/模板] 相关功能，要求：
+
+1. 功能场景：[描述场景]
+2. 涉及角色：[角色]
+
+请生成交互原型。
+```
+
+## 模板四：设计评审
+
+```
+@.cursor/rules/plugin-center.mdc @.cursor/rules/user-roles.mdc
+
+请从以下维度评审 [页面/功能] 的设计：
+1. 功能完整性
+2. 用户体验
+3. 权限控制
+4. 异常状态处理
+5. 与现有系统一致性
+```

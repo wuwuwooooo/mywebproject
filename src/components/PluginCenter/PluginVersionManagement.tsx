@@ -1,0 +1,302 @@
+import { useMemo, useState } from 'react';
+import { Button, Empty, Modal, message } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import type { PluginItem } from '../../data/mockPlugins';
+import {
+  PLUGIN_AUDIT_ENABLED,
+  getPluginVersions,
+  type PluginVersionItem,
+} from '../../data/mockPluginVersions';
+import { PluginDetailTopBar } from './PluginDetailTopBar';
+import { PluginDetailSidebar, type PluginDetailMenuKey } from './PluginDetailSidebar';
+import { PluginVersionCreateModal, type PluginVersionFormValues } from './PluginVersionCreateModal';
+import { PluginDevelopPage } from './PluginDevelopPage';
+import { PluginVersionListTable } from './PluginVersionListTable';
+import { PluginPermissionManagement } from './PluginPermissionManagement';
+import { PluginBasicInfo } from './PluginBasicInfo';
+
+const UNPUBLISH_CONFIRM =
+  '取消发布后，编排流水线时不可选择此插件版本，确认取消？';
+const ONLINE_CONFIRM = '上线后，编排流水线时可以添加该插件，确认上线？';
+const OFFLINE_CONFIRM = '下线后，编排流水线时不可添加该插件，确认下线？';
+
+interface PluginVersionManagementProps {
+  plugin: PluginItem;
+  onBack: () => void;
+  onPluginUpdate: (plugin: PluginItem) => void;
+  onPluginCopy: (plugin: PluginItem) => void;
+  initialVersions?: PluginVersionItem[];
+  autoDevelopVersionId?: string;
+  autoOpenAssistant?: boolean;
+  aiCreateMode?: boolean;
+  existingPluginIdentifiers?: string[];
+}
+
+function nowStr() {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ');
+}
+
+export function PluginVersionManagement({
+  plugin,
+  onBack,
+  onPluginUpdate,
+  onPluginCopy,
+  initialVersions,
+  autoDevelopVersionId,
+  autoOpenAssistant,
+  aiCreateMode,
+  existingPluginIdentifiers,
+}: PluginVersionManagementProps) {
+  const [activeMenu, setActiveMenu] = useState<PluginDetailMenuKey>('versions');
+  const [versions, setVersions] = useState<PluginVersionItem[]>(
+    () => initialVersions ?? getPluginVersions(plugin.id),
+  );
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [developVersionId, setDevelopVersionId] = useState<string | null>(
+    autoDevelopVersionId ?? null,
+  );
+  const [copySource, setCopySource] = useState<PluginVersionItem | null>(null);
+
+  const existingVersionNumbers = useMemo(() => versions.map((v) => v.version), [versions]);
+
+  const handleCreateVersion = (values: PluginVersionFormValues) => {
+    const sourceRuntime = copySource?.runtime ?? 'serverless';
+    const newVersion: PluginVersionItem = {
+      id: `v-${plugin.id}-${Date.now()}`,
+      pluginId: plugin.id,
+      version: values.version,
+      description: values.description,
+      runtime: sourceRuntime,
+      status: 'unpublished',
+      updatedAt: nowStr(),
+      updatedBy: '当前用户',
+      pipelineRefCount: 0,
+      templateRefCount: 0,
+    };
+    setVersions((prev) => [newVersion, ...prev]);
+    setCreateModalOpen(false);
+    setCopySource(null);
+    message.success(`版本 v${values.version} 已创建`);
+  };
+
+  const handleCopyVersion = (source: PluginVersionItem) => {
+    setCopySource(source);
+    setCreateModalOpen(true);
+  };
+
+  const handleConfigure = (version: PluginVersionItem) => {
+    setDevelopVersionId(version.id);
+  };
+
+  const handlePublish = (version: PluginVersionItem) => {
+    setVersions((prev) =>
+      prev.map((v) =>
+        v.id === version.id
+          ? { ...v, status: 'published', updatedAt: nowStr(), updatedBy: '当前用户' }
+          : v,
+      ),
+    );
+    message.success(`版本 v${version.version} 已发布`);
+  };
+
+  const handleUnpublish = (version: PluginVersionItem) => {
+    Modal.confirm({
+      title: '确认取消发布',
+      content: UNPUBLISH_CONFIRM,
+      okText: '确认',
+      cancelText: '取消',
+      onOk: () => {
+        setVersions((prev) =>
+          prev.map((v) =>
+            v.id === version.id
+              ? { ...v, status: 'unpublished', updatedAt: nowStr(), updatedBy: '当前用户' }
+              : v,
+          ),
+        );
+        message.success(`版本 v${version.version} 已取消发布`);
+      },
+    });
+  };
+
+  const handleSubmitReview = (version: PluginVersionItem) => {
+    setVersions((prev) =>
+      prev.map((v) =>
+        v.id === version.id
+          ? { ...v, status: 'reviewing', updatedAt: nowStr(), updatedBy: '当前用户' }
+          : v,
+      ),
+    );
+    message.success(`版本 v${version.version} 已提交审核`);
+  };
+
+  const handleWithdrawReview = (version: PluginVersionItem) => {
+    Modal.confirm({
+      title: '确认撤回审核',
+      content: '撤回后版本将恢复为未发布状态，可继续编辑。',
+      okText: '确认撤回',
+      cancelText: '取消',
+      onOk: () => {
+        setVersions((prev) =>
+          prev.map((v) =>
+            v.id === version.id
+              ? { ...v, status: 'unpublished', updatedAt: nowStr(), updatedBy: '当前用户' }
+              : v,
+          ),
+        );
+        message.success('已撤回审核');
+      },
+    });
+  };
+
+  const handleResubmitReview = (version: PluginVersionItem) => {
+    handleSubmitReview(version);
+  };
+
+  const handleDelete = (version: PluginVersionItem) => {
+    if (version.status === 'published') {
+      message.warning('请先取消发布再进行删除');
+      return;
+    }
+
+    const refHint =
+      version.pipelineRefCount > 0 || version.templateRefCount > 0
+        ? `\n\n当前版本已被 ${version.pipelineRefCount} 条流水线、${version.templateRefCount} 个模板使用，删除后对应的流水线和模板将不可被正常使用。`
+        : '';
+
+    Modal.confirm({
+      title: '确认删除版本',
+      content: `1、版本删除后不可恢复${refHint}`,
+      okText: '确认删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: () => {
+        setVersions((prev) => prev.filter((v) => v.id !== version.id));
+        message.success(`版本 v${version.version} 已删除`);
+      },
+    });
+  };
+
+  const handleTogglePluginStatus = () => {
+    const isOnline = plugin.status === 'online';
+    Modal.confirm({
+      title: isOnline ? '确认下线' : '确认上线',
+      content: isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM,
+      okText: '确认',
+      cancelText: '取消',
+      onOk: () => {
+        onPluginUpdate({
+          ...plugin,
+          status: isOnline ? 'offline' : 'online',
+          updatedAt: nowStr(),
+        });
+        message.success(isOnline ? `插件「${plugin.name}」已下线` : `插件「${plugin.name}」已上线`);
+      },
+    });
+  };
+
+  const renderContent = () => {
+    if (activeMenu === 'versions') {
+      return (
+        <>
+          <div className="plugin-detail__content-header">
+            <h2 className="plugin-detail__content-title">版本管理</h2>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setCopySource(null);
+                setCreateModalOpen(true);
+              }}
+            >
+              新建版本
+            </Button>
+          </div>
+          <PluginVersionListTable
+            plugin={plugin}
+            versions={versions}
+            auditEnabled={PLUGIN_AUDIT_ENABLED}
+            onConfigure={handleConfigure}
+            onCopy={handleCopyVersion}
+            onDelete={handleDelete}
+            onPublish={handlePublish}
+            onUnpublish={handleUnpublish}
+            onSubmitReview={handleSubmitReview}
+            onWithdrawReview={handleWithdrawReview}
+            onResubmitReview={handleResubmitReview}
+          />
+        </>
+      );
+    }
+
+    if (activeMenu === 'permission') {
+      return (
+        <PluginPermissionManagement plugin={plugin} onPluginUpdate={onPluginUpdate} />
+      );
+    }
+
+    const placeholders: Record<PluginDetailMenuKey, string> = {
+      basic: '基础信息页开发中',
+      versions: '',
+      advanced_config: '高级配置页开发中',
+      permission: '',
+      delete: '删除插件页开发中',
+    };
+
+    return (
+      <div className="plugin-center__placeholder-panel">
+        <Empty description={placeholders[activeMenu]} />
+      </div>
+    );
+  };
+
+  const developVersion = versions.find((v) => v.id === developVersionId);
+
+  if (developVersion) {
+    return (
+      <PluginDevelopPage
+        plugin={plugin}
+        version={developVersion}
+        onBack={() => setDevelopVersionId(null)}
+        onVersionUpdate={(updated) => {
+          setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+        }}
+        onPluginUpdate={onPluginUpdate}
+        aiCreateMode={aiCreateMode}
+        autoOpenAssistant={autoOpenAssistant}
+        existingPluginIdentifiers={existingPluginIdentifiers}
+      />
+    );
+  }
+
+  return (
+    <div className="plugin-detail">
+      <PluginDetailTopBar
+        plugin={plugin}
+        onBack={onBack}
+        onCopyPlugin={() => onPluginCopy(plugin)}
+        onTogglePluginStatus={handleTogglePluginStatus}
+      />
+
+      <div className="plugin-detail__body">
+        <PluginDetailSidebar activeKey={activeMenu} onSelect={setActiveMenu} />
+        <main className="plugin-detail__content">{renderContent()}</main>
+      </div>
+
+      <PluginVersionCreateModal
+        open={createModalOpen}
+        title={copySource ? `复制版本 v${copySource.version}` : '新建版本'}
+        existingVersions={existingVersionNumbers}
+        initialValues={
+          copySource
+            ? { description: copySource.description }
+            : { description: '初始化创建' }
+        }
+        onCancel={() => {
+          setCreateModalOpen(false);
+          setCopySource(null);
+        }}
+        onSubmit={handleCreateVersion}
+      />
+    </div>
+  );
+}

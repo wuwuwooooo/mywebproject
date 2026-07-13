@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react';
+import { HostManagement } from '../HostManagement/HostManagement';
+import { PluginCenterHome } from '../PluginCenter/PluginCenterHome';
+import {
+  DEFAULT_PRODUCT_CONFIG_MENU,
+  type ProductConfigMenuKey,
+} from '../../data/productConfigNav';
+import type { PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
+import { AiKnowledgeAuditPage } from '../Troubleshoot/AiKnowledgeAuditPage';
+import { PlaceholderPage } from './PlaceholderPage';
+import { ProductConfigSidebar } from './ProductConfigSidebar';
+import '../../styles/productConfig.css';
+
+interface ProductConfigLayoutProps {
+  initialMenuKey?: ProductConfigMenuKey;
+  pluginEditRequest?: PipeAiPluginEditRequest | null;
+  onPluginEditRequestConsumed?: () => void;
+}
+
+export function ProductConfigLayout({
+  initialMenuKey,
+  pluginEditRequest,
+  onPluginEditRequestConsumed,
+}: ProductConfigLayoutProps) {
+  const [activeKey, setActiveKey] = useState<ProductConfigMenuKey>(
+    initialMenuKey ?? DEFAULT_PRODUCT_CONFIG_MENU,
+  );
+
+  useEffect(() => {
+    if (initialMenuKey) {
+      setActiveKey(initialMenuKey);
+    }
+  }, [initialMenuKey]);
+
+  return (
+    <div className="product-config">
+      <ProductConfigSidebar activeKey={activeKey} onSelect={setActiveKey} />
+      <div className="product-config__content">
+        {activeKey === 'host' ? (
+          <HostManagement />
+        ) : activeKey === 'plugin-platform' ? (
+          <PluginCenterHome
+            editRequest={pluginEditRequest}
+            onEditRequestConsumed={onPluginEditRequestConsumed}
+          />
+        ) : activeKey === 'ai-knowledge-audit' ? (
+          <AiKnowledgeAuditPage />
+        ) : (
+          <PlaceholderPage menuKey={activeKey} />
+        )}
+      </div>
+    </div>
+  );
+}

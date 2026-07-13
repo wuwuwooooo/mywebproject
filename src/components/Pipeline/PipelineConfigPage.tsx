@@ -1,0 +1,334 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Form, Input, Select, Tooltip, message } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, QuestionCircleOutlined, RobotOutlined } from '@ant-design/icons';
+import {
+  DEFAULT_YAML_PIPELINE_TEMPLATE,
+  type PipelineConfigMode,
+  type PipelineItem,
+} from '../../data/mockPipelines';
+import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
+import type { AiPipelineBlueprint } from '../../utils/aiPipelineGenerator';
+import {
+  parsePipelineName,
+  parseSourceInfoFromYaml,
+  parseStagesFromYaml,
+} from '../../utils/pipelineYamlUtils';
+import { validatePipelineYaml } from '../../utils/pipelineYamlValidator';
+import {
+  createPipelineAssistantSession,
+  createPipelineAssistantSessionForCreate,
+  type PipelineAiAssistantSession,
+} from '../../data/pipelineAiAssistantSession';
+import { PipelineYamlEditor } from './PipelineYamlEditor';
+import { PipelinePluginPanel } from './PipelinePluginPanel';
+import { PipelineGraphPreviewModal } from './PipelineGraphPreviewModal';
+import { PipelineGlobalVariables } from './PipelineGlobalVariables';
+import { PipelineVisualPlaceholder } from './PipelineVisualPlaceholder';
+import { PipelineAiAssistantPage } from './PipelineAiAssistantPage';
+
+type ConfigTab = 'basic' | 'variables' | 'orchestration' | 'settings';
+type ConfigView = 'config' | 'assistant';
+
+const CONFIG_TABS: { key: ConfigTab; label: string }[] = [
+  { key: 'basic', label: '基本信息' },
+  { key: 'variables', label: '全局参数' },
+  { key: 'orchestration', label: '流程编排' },
+  { key: 'settings', label: '通用设置' },
+];
+
+interface PipelineConfigPageProps {
+  pipeline?: PipelineItem;
+  configMode: PipelineConfigMode;
+  isNew: boolean;
+  aiCreateMode?: boolean;
+  autoOpenAssistant?: boolean;
+  onBack: () => void;
+  onSave: (updates: Partial<PipelineItem>, options?: { silent?: boolean }) => void;
+}
+
+export function PipelineConfigPage({
+  pipeline,
+  configMode: initialMode,
+  aiCreateMode,
+  autoOpenAssistant,
+  onBack,
+  onSave,
+}: PipelineConfigPageProps) {
+  const [orchestrationMode] = useState<PipelineConfigMode>(initialMode);
+  const [activeTab, setActiveTab] = useState<ConfigTab>(
+    aiCreateMode ? 'orchestration' : 'orchestration',
+  );
+  const [view, setView] = useState<ConfigView>(autoOpenAssistant ? 'assistant' : 'config');
+  const [yamlText, setYamlText] = useState(pipeline?.yamlContent ?? DEFAULT_YAML_PIPELINE_TEMPLATE);
+  const [pluginPanelOpen, setPluginPanelOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [createFlowDone, setCreateFlowDone] = useState(false);
+  const [assistantSession, setAssistantSession] = useState<PipelineAiAssistantSession>(() =>
+    aiCreateMode ? createPipelineAssistantSessionForCreate() : createPipelineAssistantSession(
+      pipeline?.yamlContent ?? DEFAULT_YAML_PIPELINE_TEMPLATE,
+    ),
+  );
+  const [basicForm] = Form.useForm();
+  const [globalVariables, setGlobalVariables] = useState(
+    () => pipeline?.globalVariables ?? DEFAULT_PIPELINE_GLOBAL_VARIABLES,
+  );
+
+  const isYamlMode = orchestrationMode === 'yaml';
+
+  useEffect(() => {
+    if (pipeline) {
+      basicForm.setFieldsValue({
+        name: pipeline.name,
+        groupName: pipeline.groupName,
+        tags: pipeline.tags,
+      });
+      if (pipeline.yamlContent) setYamlText(pipeline.yamlContent);
+      if (pipeline.globalVariables) setGlobalVariables(pipeline.globalVariables);
+    }
+  }, [pipeline, basicForm]);
+
+  const displayName = useMemo(() => {
+    if (isYamlMode) {
+      return parsePipelineName(yamlText) ?? pipeline?.name ?? '流水线名称';
+    }
+    return pipeline?.name ?? '流水线名称';
+  }, [isYamlMode, yamlText, pipeline]);
+
+  const validationErrors = useMemo(() => validatePipelineYaml(yamlText), [yamlText]);
+  const hasAssistantHistory = assistantSession.messages.length > 1;
+
+  const handleSave = useCallback((options?: { silent?: boolean }) => {
+    if (isYamlMode && validationErrors.length > 0) {
+      message.error('保存失败！请调整流水线配置');
+      return;
+    }
+    const basicValues = basicForm.getFieldsValue();
+    onSave({
+      configMode: orchestrationMode,
+      name: isYamlMode ? (parsePipelineName(yamlText) ?? basicValues.name) : basicValues.name,
+      groupName: basicValues.groupName,
+      tags: basicValues.tags,
+      yamlContent: isYamlMode ? yamlText : undefined,
+      stages: isYamlMode ? parseStagesFromYaml(yamlText) : pipeline?.stages,
+      sourceInfo: isYamlMode ? parseSourceInfoFromYaml(yamlText) : pipeline?.sourceInfo,
+      globalVariables: isYamlMode ? undefined : globalVariables,
+    }, options);
+  }, [isYamlMode, orchestrationMode, yamlText, validationErrors, basicForm, onSave, pipeline?.stages, pipeline?.sourceInfo, globalVariables]);
+
+  const handleSaveAndRun = () => {
+    handleSave();
+    message.info('保存并运行（演示）');
+  };
+
+  const handleCreateComplete = (blueprint: AiPipelineBlueprint) => {
+    setCreateFlowDone(true);
+    basicForm.setFieldsValue({ name: blueprint.pipelineName });
+    onSave({
+      name: blueprint.pipelineName,
+      yamlContent: blueprint.yamlContent,
+      stages: parseStagesFromYaml(blueprint.yamlContent),
+      sourceInfo: parseSourceInfoFromYaml(blueprint.yamlContent),
+    }, { silent: true });
+  };
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'basic':
+        return (
+          <div className="pipeline-config__tab-panel">
+            <Form form={basicForm} layout="vertical" className="pipeline-config__form">
+              <Form.Item
+                label="流水线名称"
+                name="name"
+                tooltip={isYamlMode ? 'YAML 模式下请在 YAML 脚本中修改 pipelineName' : undefined}
+              >
+                <Input placeholder="请输入流水线名称" disabled={isYamlMode} />
+              </Form.Item>
+              <Form.Item label="所属分组" name="groupName">
+                <Select
+                  options={[
+                    { label: 'pipe产品走查_备用空间', value: 'pipe产品走查_备用空间' },
+                    { label: '研发一组', value: '研发一组' },
+                    { label: '研发二组', value: '研发二组' },
+                    { label: '运维组', value: '运维组' },
+                    { label: '默认分组', value: '默认分组' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item label="标签" name="tags">
+                <Select mode="tags" placeholder="请输入标签" />
+              </Form.Item>
+            </Form>
+          </div>
+        );
+      case 'variables':
+        return (
+          <div className="pipeline-config__tab-panel">
+            {isYamlMode ? (
+              <div className="pipeline-config__empty-hint">
+                YAML 模式下，请在「流程编排」中通过 variables 定义全局参数
+              </div>
+            ) : (
+              <PipelineGlobalVariables value={globalVariables} onChange={setGlobalVariables} />
+            )}
+          </div>
+        );
+      case 'orchestration':
+        return (
+          <div className="pipeline-config__orchestration-split">
+            {isYamlMode ? (
+              <div className="pipeline-config__editor-pane">
+                <PipelineYamlEditor
+                  value={yamlText}
+                  errors={validationErrors}
+                  onChange={setYamlText}
+                  onPreview={() => setPreviewOpen(true)}
+                />
+              </div>
+            ) : (
+              <div className="pipeline-config__orchestration-visual">
+                <PipelineVisualPlaceholder />
+              </div>
+            )}
+            {isYamlMode && (
+              <PipelinePluginPanel
+                open={pluginPanelOpen}
+                onClose={() => setPluginPanelOpen(false)}
+              />
+            )}
+          </div>
+        );
+      case 'settings':
+        return (
+          <div className="pipeline-config__tab-panel">
+            <Form layout="vertical" className="pipeline-config__form">
+              <h4 className="pipeline-config__section-title">基本设置</h4>
+              <Form.Item label="跟随模板设置">
+                <Select defaultValue="none" options={[{ label: '不跟随', value: 'none' }]} />
+              </Form.Item>
+              <h4 className="pipeline-config__section-title">定时触发</h4>
+              <Form.Item label="Cron 表达式">
+                <Input placeholder="0 2 * * *" />
+              </Form.Item>
+              <h4 className="pipeline-config__section-title">Webhook 触发</h4>
+              <Form.Item label="Webhook 地址">
+                <Input placeholder="https://pipe.example.com/webhook/xxx" readOnly />
+              </Form.Item>
+              {isYamlMode && (
+                <p className="pipeline-config__yaml-hint">
+                  YAML 模式下，构建设置和通知设置请在 YAML 脚本中配置
+                </p>
+              )}
+            </Form>
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  if (view === 'assistant' && isYamlMode) {
+    return (
+      <PipelineAiAssistantPage
+        yamlText={yamlText}
+        session={assistantSession}
+        onSessionChange={setAssistantSession}
+        onBack={() => setView('config')}
+        onYamlChange={setYamlText}
+        onClearSession={() =>
+          setAssistantSession(
+            aiCreateMode && !createFlowDone
+              ? createPipelineAssistantSessionForCreate()
+              : createPipelineAssistantSession(yamlText),
+          )
+        }
+        createMode={aiCreateMode && !createFlowDone}
+        onCreateComplete={handleCreateComplete}
+      />
+    );
+  }
+
+  return (
+    <div className="pipeline-config">
+      <div className="pipeline-config__topbar">
+        <div className="pipeline-config__topbar-left">
+          <Button
+            type="text"
+            className="pipeline-config__back-btn"
+            icon={<ArrowLeftOutlined />}
+            onClick={onBack}
+          />
+          <span className="pipeline-config__pipeline-name">{displayName}</span>
+        </div>
+
+        <nav className="pipeline-config__nav-tabs">
+          {CONFIG_TABS.map((tab) => {
+            const disabled = tab.key === 'variables' && isYamlMode;
+            const label =
+              disabled ? (
+                <Tooltip title='YAML 模式下，请在"流程编排"中定义全局参数'>
+                  <span className="pipeline-config__tab-disabled">{tab.label}</span>
+                </Tooltip>
+              ) : (
+                tab.label
+              );
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                disabled={disabled}
+                className={`pipeline-config__nav-tab${activeTab === tab.key ? ' pipeline-config__nav-tab--active' : ''}${disabled ? ' pipeline-config__nav-tab--disabled' : ''}`}
+                onClick={() => !disabled && setActiveTab(tab.key)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="pipeline-config__topbar-actions">
+          {isYamlMode && (
+            <Button
+              type="primary"
+              icon={<RobotOutlined />}
+              onClick={() => setView('assistant')}
+            >
+              AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
+            </Button>
+          )}
+          <Button onClick={() => handleSave()}>保存</Button>
+          <Button type="primary" onClick={handleSaveAndRun}>
+            保存并运行
+          </Button>
+        </div>
+      </div>
+
+      <div className="pipeline-config__content">
+        {renderTabContent()}
+      </div>
+
+      {isYamlMode && activeTab === 'orchestration' && !pluginPanelOpen && (
+        <button
+          type="button"
+          className="pipeline-config__task-tab"
+          onClick={() => setPluginPanelOpen(true)}
+        >
+          <PlusOutlined />
+          <span>任务</span>
+        </button>
+      )}
+
+      <Tooltip title="帮助文档">
+        <button type="button" className="pipeline-config__help-fab">
+          <QuestionCircleOutlined />
+        </button>
+      </Tooltip>
+
+      <PipelineGraphPreviewModal
+        open={previewOpen}
+        yamlText={yamlText}
+        onClose={() => setPreviewOpen(false)}
+      />
+    </div>
+  );
+}

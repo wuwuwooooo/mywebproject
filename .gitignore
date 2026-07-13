@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.vite/
+coverage/
+*.log
+.docgen_deps/
+.claude/
+lark-auth-qr.png
+.cursor/feishu-docs.json
+.cursor/feishu-docs.mapping.json
+.cursor/feishu-sync.log
