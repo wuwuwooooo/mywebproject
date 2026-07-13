@@ -13,7 +13,6 @@ import { PluginVersionCreateModal, type PluginVersionFormValues } from './Plugin
 import { PluginDevelopPage } from './PluginDevelopPage';
 import { PluginVersionListTable } from './PluginVersionListTable';
 import { PluginPermissionManagement } from './PluginPermissionManagement';
-import { PluginBasicInfo } from './PluginBasicInfo';
 
 const UNPUBLISH_CONFIRM =
   '取消发布后，编排流水线时不可选择此插件版本，确认取消？';

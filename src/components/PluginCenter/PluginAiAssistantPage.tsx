@@ -199,7 +199,9 @@ export function PluginAiAssistantPage({
         const confirmMsg = messages.find(
           (m) => m.role === 'assistant' && m.kind === 'create-identifier-confirm',
         );
-        if (!confirmMsg?.pendingBlueprint) return;
+        if (!confirmMsg || confirmMsg.role !== 'assistant' || !confirmMsg.pendingBlueprint) {
+          return;
+        }
 
         const nextIdentifier = parsePluginIdentifierAdjustment(trimmed);
         if (!nextIdentifier) {
@@ -222,11 +224,12 @@ export function PluginAiAssistantPage({
           ...confirmMsg.pendingBlueprint,
           identifier: nextIdentifier,
         };
+        const confirmMsgId = confirmMsg.id;
         onSessionChange((prev) => ({
           ...prev,
           draft: '',
           messages: prev.messages.map((m) =>
-            m.id === confirmMsg.id && m.role === 'assistant'
+            m.id === confirmMsgId && m.role === 'assistant'
               ? { ...m, pendingBlueprint: nextBlueprint }
               : m,
           ).concat(userMsg),
@@ -234,6 +237,7 @@ export function PluginAiAssistantPage({
         appendMessage({
           id: createMessageId(),
           role: 'assistant',
+          kind: 'success',
           content: `已更新插件标识为「${nextIdentifier}」。请核对后点击「确认并应用配置」。`,
         });
         return;

@@ -8,14 +8,6 @@ interface PipelineRunCandidateListProps {
   candidates: PipelineItem[];
 }
 
-const STATUS_COLOR: Record<string, string> = {
-  success: 'success',
-  failed: 'error',
-  running: 'processing',
-  idle: 'default',
-  cancelled: 'warning',
-};
-
 export function PipelineRunCandidateList({ intent, candidates }: PipelineRunCandidateListProps) {
   const categoryLabel =
     intent.category === 'build'

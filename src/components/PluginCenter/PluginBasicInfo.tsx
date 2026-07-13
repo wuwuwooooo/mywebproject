@@ -7,7 +7,6 @@ import {
   PLUGIN_CATEGORY_OPTIONS,
   PLUGIN_ICON_COLORS,
   getPluginIconText,
-  validatePluginDescription,
   validatePluginName,
 } from '../../utils/pluginUtils';
 
