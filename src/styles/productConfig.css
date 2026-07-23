@@ -136,7 +136,8 @@
 .product-config__content .plugin-center,
 .product-config__content .plugin-detail,
 .product-config__content .plugin-dev,
-.product-config__content .ai-knowledge-audit {
+.product-config__content .ai-knowledge-audit,
+.product-config__content .config-management {
   min-height: 100%;
   flex: 1;
 }

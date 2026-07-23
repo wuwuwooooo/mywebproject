@@ -138,6 +138,14 @@
   margin-top: auto;
 }
 
+.pipeline-app__nav-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
 /* ── Group Sidebar ── */
 .pipeline__group-sidebar {
   width: 240px;

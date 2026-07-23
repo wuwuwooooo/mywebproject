@@ -30,9 +30,9 @@ export function PluginDevComponentPanel({
   if (component.type === 'customHtml') {
     return (
       <aside className="plugin-dev__property-panel">
-        <h3 className="plugin-dev__property-title">组件配置</h3>
+        <h3 className="plugin-dev__property-title">自定义HTML 组件配置</h3>
         <Form layout="vertical" className="plugin-dev__property-form" disabled={readonly}>
-          <Form.Item label="组件名" required>
+          <Form.Item label="组件标题" required>
             <Input
               value={component.label}
               maxLength={20}

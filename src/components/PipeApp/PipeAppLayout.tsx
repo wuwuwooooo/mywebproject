@@ -3,6 +3,7 @@ import { PipelineHome } from '../Pipeline/PipelineHome';
 import { PipelineAppHeader } from '../Pipeline/PipelineAppHeader';
 import { PipelinePrimaryNav, type PipelineNavKey } from '../Pipeline/PipelinePrimaryNav';
 import { ProductConfigLayout } from '../ProductConfig/ProductConfigLayout';
+import { SpaceSettingsLayout } from '../SpaceSettings/SpaceSettingsLayout';
 import { PipeProductAiAssistantPage } from './PipeProductAiAssistantPage';
 import type { ProductConfigMenuKey } from '../../data/productConfigNav';
 import type { PipeAiPipelineEditRequest, PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
@@ -76,6 +77,8 @@ export function PipeAppLayout() {
               pluginEditRequest={pluginEditRequest}
               onPluginEditRequestConsumed={() => setPluginEditRequest(null)}
             />
+          ) : activeNav === 'space-settings' ? (
+            <SpaceSettingsLayout />
           ) : activeNav === 'pipeline' ? (
             <PipelineHome
               editRequest={pipelineEditRequest}

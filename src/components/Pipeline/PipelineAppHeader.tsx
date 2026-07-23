@@ -12,6 +12,7 @@ const BREADCRUMB_LABELS: Record<PipelineNavKey, string> = {
   'pipe-ai': 'Pipe AI',
   approval: '审批待办',
   report: '数据报表',
+  'space-settings': '空间设置',
   settings: '产品配置',
 };
 

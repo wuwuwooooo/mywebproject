@@ -1,0 +1,70 @@
+.config-management {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.config-management__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  background: #fff;
+  overflow: auto;
+}
+
+.config-management__header {
+  margin-bottom: 16px;
+}
+
+.config-management__title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.config-management__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pipe-text-secondary);
+}
+
+.config-management__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.config-management__search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.config-management__search-icon {
+  color: var(--pipe-text-tertiary);
+}
+
+.config-management__toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-management__table .ant-table-thead > tr > th {
+  background: #fafafa;
+}
+
+.config-management__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  color: var(--pipe-text-primary);
+}
+
+.config-management__form {
+  margin-top: 8px;
+}

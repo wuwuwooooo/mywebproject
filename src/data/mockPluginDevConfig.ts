@@ -154,7 +154,7 @@ export function getPluginDevConfig(
       { id: 'cmp_title', label: '结果', name: 'result_title', type: 'title', required: false },
       {
         id: 'cmp_custom_html',
-        label: '自定义html',
+        label: '测试结论',
         name: 'value',
         type: 'customHtml',
         required: false,
@@ -214,7 +214,7 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
       { id: 'cmp_result_title', label: '构建结果', name: 'build_title', type: 'title', required: false },
       {
         id: 'cmp_build_html',
-        label: '自定义html',
+        label: '测试结论',
         name: 'value',
         type: 'customHtml',
         required: false,

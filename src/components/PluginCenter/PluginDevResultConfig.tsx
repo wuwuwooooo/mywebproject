@@ -38,7 +38,7 @@ export function PluginDevResultConfig({
     const id = `cmp_html_${Date.now()}`;
     const next: PluginFormComponent = {
       id,
-      label: '自定义html',
+      label: '测试结论',
       name: 'value',
       type: 'customHtml',
       required: false,
@@ -57,7 +57,7 @@ export function PluginDevResultConfig({
       if (!html) {
         return (
           <div className="plugin-dev__result-html plugin-dev__result-html--empty">
-            {comp.label || '自定义 HTML'}：请配置组件值（如 {'${value}'}）
+            {comp.label || '自定义HTML'}：请配置组件值（如 {'${value}'}）
           </div>
         );
       }
