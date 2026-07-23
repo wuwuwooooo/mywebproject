@@ -1,6 +1,6 @@
 import type { PluginCategory } from '../data/mockPlugins';
 
-const ICON_COLORS = ['#1890ff', '#52c41a', '#722ed1', '#fa8c16', '#eb2f96', '#13c2c2', '#2f54eb'];
+const ICON_COLORS = ['#1677ff', '#52c41a', '#722ed1', '#faad14', '#eb2f96', '#13c2c2', '#0958d9'];
 
 export const PLUGIN_ICON_COLORS = ICON_COLORS;
 

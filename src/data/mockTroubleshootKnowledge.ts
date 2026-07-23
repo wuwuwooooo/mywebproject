@@ -23,6 +23,8 @@ export interface TroubleshootKnowledgeItem {
   fixGuide: string;
   quickVerify?: string;
   errorQuickRef?: { keyword: string; diagnosis: string; checkItems: string }[];
+  pluginId?: string;
+  pluginIdentifier?: string;
 }
 
 export const TROUBLESHOOT_KNOWLEDGE_ITEMS: TroubleshootKnowledgeItem[] = [

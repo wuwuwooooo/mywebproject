@@ -6,9 +6,14 @@ import { PLUGIN_COMPONENT_TYPE_LABELS } from '../../data/pluginComponentLibrary'
 interface PluginDevComponentPanelProps {
   component: PluginFormComponent | null;
   onChange: (component: PluginFormComponent) => void;
+  readonly?: boolean;
 }
 
-export function PluginDevComponentPanel({ component, onChange }: PluginDevComponentPanelProps) {
+export function PluginDevComponentPanel({
+  component,
+  onChange,
+  readonly,
+}: PluginDevComponentPanelProps) {
   if (!component) {
     return (
       <aside className="plugin-dev__property-panel plugin-dev__property-panel--empty">
@@ -17,14 +22,51 @@ export function PluginDevComponentPanel({ component, onChange }: PluginDevCompon
     );
   }
 
-  const patch = (p: Partial<PluginFormComponent>) => onChange({ ...component, ...p });
+  const patch = (p: Partial<PluginFormComponent>) => {
+    if (readonly) return;
+    onChange({ ...component, ...p });
+  };
+
+  if (component.type === 'customHtml') {
+    return (
+      <aside className="plugin-dev__property-panel">
+        <h3 className="plugin-dev__property-title">组件配置</h3>
+        <Form layout="vertical" className="plugin-dev__property-form" disabled={readonly}>
+          <Form.Item label="组件名" required>
+            <Input
+              value={component.label}
+              maxLength={20}
+              showCount
+              onChange={(e) => patch({ label: e.target.value })}
+            />
+          </Form.Item>
+          <Form.Item
+            label={
+              <span>
+                组件值{' '}
+                <Tooltip title="填写后端参数引用（如 ${value}）。当参数值为 HTML 时，结果卡片将直接渲染该 HTML 内容。">
+                  <QuestionCircleOutlined />
+                </Tooltip>
+              </span>
+            }
+          >
+            <Input
+              value={component.defaultValue}
+              placeholder="支持 ${param} 引用后端 HTML 参数"
+              onChange={(e) => patch({ defaultValue: e.target.value })}
+            />
+          </Form.Item>
+        </Form>
+      </aside>
+    );
+  }
 
   return (
     <aside className="plugin-dev__property-panel">
       <h3 className="plugin-dev__property-title">
         {PLUGIN_COMPONENT_TYPE_LABELS[component.type]} 组件配置
       </h3>
-      <Form layout="vertical" className="plugin-dev__property-form">
+      <Form layout="vertical" className="plugin-dev__property-form" disabled={readonly}>
         <Form.Item label="组件标题" required>
           <Input
             value={component.label}
@@ -72,9 +114,11 @@ export function PluginDevComponentPanel({ component, onChange }: PluginDevCompon
                 onChange={(e) => patch({ description: e.target.value })}
               />
             </Form.Item>
-            <Form.Item label="校验规则">
-              <div className="plugin-dev__property-add-link">+ 添加</div>
-            </Form.Item>
+            {!readonly && (
+              <Form.Item label="校验规则">
+                <div className="plugin-dev__property-add-link">+ 添加</div>
+              </Form.Item>
+            )}
             <Form.Item
               label={
                 <span>

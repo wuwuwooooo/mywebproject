@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, message } from 'antd';
+import { Alert, Button, message } from 'antd';
 import { ArrowLeftOutlined, RobotOutlined } from '@ant-design/icons';
 import type { PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
@@ -108,13 +108,31 @@ export function PluginDevelopPage({
   );
   const [createFlowDone, setCreateFlowDone] = useState(false);
 
-  const readonly = version.status === 'reviewing';
+  const readonly = version.status === 'reviewing' || version.status === 'published';
+  const readonlyHint =
+    version.status === 'reviewing'
+      ? '审核中不可修改，请先撤回审核'
+      : version.status === 'published'
+        ? '已发布不可修改，请先取消发布'
+        : '';
+  const readonlyAlertMessage =
+    version.status === 'reviewing'
+      ? '当前版本审核中，配置只读。撤回审核后方可修改。'
+      : '当前版本已发布，配置只读。取消发布后方可修改。';
 
   const patchConfig = (patch: Partial<PluginDevConfig>) => {
+    if (readonly) {
+      message.warning(readonlyHint);
+      return;
+    }
     setConfig((prev) => ({ ...prev, ...patch }));
   };
 
   const handleSave = () => {
+    if (readonly) {
+      message.warning(readonlyHint);
+      return;
+    }
     if (!validateConfig(config, setActiveMenu)) return;
     savePluginDevConfig(config);
     onVersionUpdate({
@@ -149,19 +167,23 @@ export function PluginDevelopPage({
       case 'version':
         return <PluginDevVersionInfo config={config} onChange={patchConfig} readonly={readonly} />;
       case 'environment':
-        return <PluginDevEnvironmentConfig config={config} onChange={patchConfig} />;
+        return (
+          <PluginDevEnvironmentConfig config={config} onChange={patchConfig} readonly={readonly} />
+        );
       case 'steps':
         return (
-          <PluginDevStepConfig steps={config.steps} onChange={(steps) => patchConfig({ steps })} />
+          <PluginDevStepConfig
+            steps={config.steps}
+            onChange={(steps) => patchConfig({ steps })}
+            readonly={readonly}
+          />
         );
       case 'form':
         return (
           <PluginDevFormConfig
-            pluginName={plugin.name}
-            pluginIdentifier={plugin.identifier}
-            version={config.version}
             components={config.configComponents}
             onChange={(c) => patchConfig({ configComponents: c })}
+            readonly={readonly}
           />
         );
       case 'result':
@@ -171,6 +193,7 @@ export function PluginDevelopPage({
             components={config.resultComponents}
             onTabsChange={(tabs) => patchConfig({ resultTabs: tabs })}
             onComponentsChange={(c) => patchConfig({ resultComponents: c })}
+            readonly={readonly}
           />
         );
       case 'callback':
@@ -179,6 +202,7 @@ export function PluginDevelopPage({
             enabled={config.callbackEnabled}
             script={config.callbackScript}
             onChange={patchConfig}
+            readonly={readonly}
           />
         );
       default:
@@ -268,6 +292,14 @@ export function PluginDevelopPage({
       <div className="plugin-dev__body">
         <PluginDevSidebar activeKey={activeMenu} onSelect={setActiveMenu} />
         <main className="plugin-dev__content plugin-dev__content--with-footer">
+          {readonly && (
+            <Alert
+              className="plugin-dev__readonly-alert"
+              type="warning"
+              showIcon
+              message={readonlyAlertMessage}
+            />
+          )}
           {renderVisualContent()}
         </main>
       </div>

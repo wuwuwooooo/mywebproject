@@ -18,60 +18,39 @@ import {
   type CustomKnowledgeInput,
   type PipelineKnowledgeRecord,
 } from '../../data/pipelineKnowledgeStore';
-import type { TroubleshootScenario } from '../../data/mockTroubleshootKnowledge';
 import {
   PipelineKnowledgeFilterBar,
+  matchesPluginFilter,
   matchesSourceFilter,
+  type PluginTypeFilter,
   type SourceFilter,
   type StatusFilter,
 } from './PipelineKnowledgeFilterBar';
 import { PipelineKnowledgeDetailModal } from './PipelineKnowledgeDetailModal';
 import { PipelineKnowledgeFormModal } from './PipelineKnowledgeFormModal';
+import { PipelineKnowledgeReviewModal } from './PipelineKnowledgeReviewModal';
 import { KnowledgePipelineList } from './KnowledgePipelineList';
 import {
-  formatKnowledgePipelineLabel,
-  formatKnowledgeSubmitter,
   formatKnowledgeReviewer,
+  formatKnowledgeSubmitter,
+  getKnowledgeTypeLabel,
 } from '../../utils/troubleshootKnowledgeUtils';
 import '../../styles/troubleshoot.css';
 
-function matchesKeyword(item: PipelineKnowledgeRecord, keyword: string): boolean {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return true;
-  return [
-    item.id,
-    item.scenarioLabel,
-    item.oneLineDiagnosis,
-    item.rootCause,
-    item.fixGuide,
-    ...getKnowledgePipelineRefs(item).flatMap((pipeline) => [
-      pipeline.pipelineName,
-      pipeline.taskName,
-      String(pipeline.runNumber),
-      formatKnowledgePipelineLabel(pipeline),
-    ]),
-    formatKnowledgeSubmitter(item),
-    formatKnowledgeReviewer(item),
-    item.reviewedByName,
-    item.reviewedByUsername,
-    item.submittedByName,
-    item.submittedByUsername,
-    KNOWLEDGE_SOURCE_LABELS[item.sourceType],
-  ]
-    .filter(Boolean)
-    .some((field) => String(field).toLowerCase().includes(kw));
+function getKnowledgeTaskName(item: PipelineKnowledgeRecord): string {
+  return getKnowledgePipelineRefs(item)[0]?.taskName || item.scenarioLabel;
 }
 
 export function AiKnowledgeAuditPage() {
   const [items, setItems] = useState<PipelineKnowledgeRecord[]>(() => listAllKnowledgeRecords());
-  const [keyword, setKeyword] = useState('');
+  const [pluginFilter, setPluginFilter] = useState<PluginTypeFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [scenarioFilter, setScenarioFilter] = useState<TroubleshootScenario | 'all'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [detailItem, setDetailItem] = useState<PipelineKnowledgeRecord | null>(null);
+  const [reviewItem, setReviewItem] = useState<PipelineKnowledgeRecord | null>(null);
   const [formItem, setFormItem] = useState<PipelineKnowledgeRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -87,12 +66,11 @@ export function AiKnowledgeAuditPage() {
     () =>
       items.filter(
         (item) =>
-          matchesKeyword(item, keyword) &&
+          matchesPluginFilter(item.pluginId, pluginFilter) &&
           matchesSourceFilter(item.sourceType, sourceFilter) &&
-          (statusFilter === 'all' || item.status === statusFilter) &&
-          (scenarioFilter === 'all' || item.scenario === scenarioFilter),
+          (statusFilter === 'all' || item.status === statusFilter),
       ),
-    [items, keyword, sourceFilter, statusFilter, scenarioFilter],
+    [items, pluginFilter, sourceFilter, statusFilter],
   );
 
   const selectedRecords = useMemo(
@@ -116,44 +94,34 @@ export function AiKnowledgeAuditPage() {
   };
 
   const resetFilters = () => {
-    setKeyword('');
+    setPluginFilter('all');
     setSourceFilter('all');
     setStatusFilter('all');
-    setScenarioFilter('all');
     setCurrentPage(1);
     setSelectedRowKeys([]);
   };
 
-  const handleApprove = async (record: PipelineKnowledgeRecord) => {
-    setProcessingId(record.id);
+  const handleApprove = async (opinion: string) => {
+    if (!reviewItem) return;
+    setProcessingId(reviewItem.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    approveKnowledgeRecord(record.id);
+    approveKnowledgeRecord(reviewItem.id, opinion);
     message.success('审核已通过，内容已正式归档至知识库');
     setProcessingId(null);
+    setReviewItem(null);
     setDetailItem(null);
-    setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
     refresh();
   };
 
-  const confirmReject = (record: PipelineKnowledgeRecord) => {
-    Modal.confirm({
-      title: '确认驳回该知识条目？',
-      content: '驳回后内容不予入库，条目状态将标记为已驳回。',
-      okText: '确认驳回',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: () => handleReject(record),
-    });
-  };
-
-  const handleReject = async (record: PipelineKnowledgeRecord) => {
-    setProcessingId(record.id);
+  const handleReject = async (opinion: string) => {
+    if (!reviewItem) return;
+    setProcessingId(reviewItem.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    rejectKnowledgeRecord(record.id);
+    rejectKnowledgeRecord(reviewItem.id, opinion);
     message.warning('审核已驳回，内容不予入库');
     setProcessingId(null);
+    setReviewItem(null);
     setDetailItem(null);
-    setSelectedRowKeys((keys) => keys.filter((key) => key !== record.id));
     refresh();
   };
 
@@ -164,23 +132,20 @@ export function AiKnowledgeAuditPage() {
       okText: '确认删除',
       okType: 'danger',
       cancelText: '取消',
-      onOk: () => handleDelete(ids),
+      onOk: async () => {
+        setBatchProcessing(true);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const count = batchDeleteKnowledgeRecords(ids);
+        setBatchProcessing(false);
+        if (count > 0) {
+          message.success(`已删除 ${count} 条知识`);
+        } else {
+          message.warning('没有可删除的知识条目');
+        }
+        setDetailItem(null);
+        refresh();
+      },
     });
-  };
-
-  const handleDelete = async (ids: string[]) => {
-    if (ids.length === 0) return;
-    setBatchProcessing(true);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const count = batchDeleteKnowledgeRecords(ids);
-    setBatchProcessing(false);
-    if (count > 0) {
-      message.success(`已删除 ${count} 条知识`);
-    } else {
-      message.warning('没有可删除的知识条目');
-    }
-    setDetailItem(null);
-    refresh();
   };
 
   const handleBatchApprove = async () => {
@@ -252,33 +217,53 @@ export function AiKnowledgeAuditPage() {
   const columns: ColumnsType<PipelineKnowledgeRecord> = [
     {
       title: '场景',
-      dataIndex: 'scenarioLabel',
-      width: 120,
+      key: 'scene',
+      width: 140,
       ellipsis: true,
+      render: (_, record) => getKnowledgeTaskName(record),
     },
     {
       title: '知识概览',
-      dataIndex: 'oneLineDiagnosis',
-      ellipsis: true,
-      render: (text, record) => (
-        <button
-          type="button"
-          className="ai-knowledge-audit__detail-link"
-          onClick={() => setDetailItem(record)}
+      key: 'overview',
+      width: 440,
+      render: (_, record) => (
+        <div className="ai-knowledge-audit__detail-cell">
+          <button
+            type="button"
+            className="ai-knowledge-audit__detail-link"
+            onClick={() => setDetailItem(record)}
+          >
+            {record.oneLineDiagnosis}
+          </button>
+          <div className="ai-knowledge-audit__detail-meta">
+            提交人：{formatKnowledgeSubmitter(record)}
+            {' · '}
+            更新时间：{record.updatedAt ?? record.submittedAt ?? '—'}
+            {' · '}
+            类型：{getKnowledgeTypeLabel(record)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 100,
+      render: (status: PipelineKnowledgeRecord['status']) => (
+        <Tag
+          className={`ai-knowledge-audit__status-tag ai-knowledge-audit__status-tag--${status}`}
+          bordered={false}
         >
-          {text}
-        </button>
+          {KNOWLEDGE_STATUS_LABELS[status]}
+        </Tag>
       ),
     },
     {
       title: '知识来源',
       dataIndex: 'sourceType',
       width: 130,
-      render: (sourceType: PipelineKnowledgeRecord['sourceType']) => (
-        <Tag color={sourceType === 'system' ? 'blue' : 'default'}>
-          {KNOWLEDGE_SOURCE_LABELS[sourceType]}
-        </Tag>
-      ),
+      render: (sourceType: PipelineKnowledgeRecord['sourceType']) =>
+        KNOWLEDGE_SOURCE_LABELS[sourceType],
     },
     {
       title: '关联流水线',
@@ -289,45 +274,34 @@ export function AiKnowledgeAuditPage() {
       ),
     },
     {
-      title: '状态',
-      dataIndex: 'status',
-      width: 100,
-      render: (status: PipelineKnowledgeRecord['status']) => (
-        <Tag
-          color={
-            status === 'pending_review' ? 'processing' : status === 'published' ? 'success' : 'error'
-          }
-        >
-          {KNOWLEDGE_STATUS_LABELS[status]}
-        </Tag>
-      ),
-    },
-    {
-      title: '提交人',
-      key: 'submitter',
+      title: '审核意见',
+      key: 'review',
       width: 140,
-      ellipsis: true,
-      render: (_, record) => formatKnowledgeSubmitter(record),
-    },
-    {
-      title: '审核人',
-      key: 'reviewer',
-      width: 140,
-      ellipsis: true,
-      render: (_, record) => formatKnowledgeReviewer(record),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updatedAt',
-      width: 170,
-      render: (time, record) => time ?? record.submittedAt ?? '—',
+      render: (_, record) => {
+        const opinion = record.reviewOpinion?.trim();
+        const reviewer = formatKnowledgeReviewer(record);
+        const hasReviewer = reviewer !== '—';
+        if (!opinion && !hasReviewer) return '—';
+        return (
+          <div className="ai-knowledge-audit__person-cell">
+            <div className="ai-knowledge-audit__review-opinion" title={opinion || undefined}>
+              {opinion || '—'}
+            </div>
+            {hasReviewer && (
+              <div className="ai-knowledge-audit__person-time">
+                {reviewer}
+                {record.reviewedAt ? ` · ${record.reviewedAt}` : ''}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: '操作',
       key: 'actions',
-      width: 220,
+      width: 200,
       fixed: 'right',
-      align: 'right',
       render: (_, record) => {
         const editable = isKnowledgeEditable(record);
         const deletable = isKnowledgeDeletable(record);
@@ -348,22 +322,8 @@ export function AiKnowledgeAuditPage() {
                 <Button type="link" size="small" onClick={() => openEditForm(record)}>
                   调整
                 </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  loading={processingId === record.id}
-                  onClick={() => void handleApprove(record)}
-                >
-                  同意
-                </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  loading={processingId === record.id}
-                  onClick={() => confirmReject(record)}
-                >
-                  拒绝
+                <Button type="link" size="small" onClick={() => setReviewItem(record)}>
+                  审核
                 </Button>
               </>
             )}
@@ -386,128 +346,143 @@ export function AiKnowledgeAuditPage() {
 
   return (
     <div className="ai-knowledge-audit">
-      <div className="ai-knowledge-audit__header">
-        <h2 className="ai-knowledge-audit__title">流水线知识库</h2>
-        <p className="ai-knowledge-audit__desc">
-          管理 AI 排错诊断知识：系统预置条目只读；非系统预置知识支持编辑、删除与批量审核。
-        </p>
-      </div>
-
-      {pendingCount > 0 && (
-        <Alert
-          type="info"
-          showIcon
-          className="ai-knowledge-audit__banner"
-          message={`当前待审核 ${pendingCount} 条。可勾选条目进行批量同意或批量驳回。`}
-        />
-      )}
-
-      <PipelineKnowledgeFilterBar
-        keyword={keyword}
-        sourceFilter={sourceFilter}
-        statusFilter={statusFilter}
-        scenarioFilter={scenarioFilter}
-        onKeywordChange={(value) => {
-          setKeyword(value);
-          setCurrentPage(1);
-        }}
-        onSourceFilterChange={(value) => {
-          setSourceFilter(value);
-          setCurrentPage(1);
-        }}
-        onStatusFilterChange={(value) => {
-          setStatusFilter(value);
-          setCurrentPage(1);
-        }}
-        onScenarioFilterChange={(value) => {
-          setScenarioFilter(value);
-          setCurrentPage(1);
-        }}
-        onReset={resetFilters}
-        onRefresh={refresh}
-        onCreate={openCreateForm}
-      />
-
-      {selectedRowKeys.length > 0 && (
-        <div className="ai-knowledge-audit__batch-bar">
-          <span className="ai-knowledge-audit__batch-count">已选 {selectedRowKeys.length} 条</span>
-          <Space size={8}>
-            <Button
-              type="primary"
-              size="small"
-              loading={batchProcessing}
-              disabled={selectedPendingIds.length === 0}
-              onClick={() => void handleBatchApprove()}
-            >
-              批量同意{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
-            </Button>
-            <Button
-              size="small"
-              danger
-              loading={batchProcessing}
-              disabled={selectedPendingIds.length === 0}
-              onClick={handleBatchReject}
-            >
-              批量拒绝{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
-            </Button>
-            <Button
-              size="small"
-              danger
-              loading={batchProcessing}
-              disabled={selectedDeletableIds.length === 0}
-              onClick={() => confirmDelete(selectedDeletableIds, `${selectedDeletableIds.length} 条知识`)}
-            >
-              批量删除{selectedDeletableIds.length > 0 ? `（${selectedDeletableIds.length}）` : ''}
-            </Button>
-            <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>
-              取消选择
-            </Button>
-          </Space>
+      <div className="ai-knowledge-audit__panel">
+        <div className="ai-knowledge-audit__header">
+          <h2 className="ai-knowledge-audit__title">流水线知识库</h2>
+          <p className="ai-knowledge-audit__desc">
+            管理 AI 排错诊断知识：系统预置条目只读；非系统预置知识支持编辑、删除与审核入库。
+          </p>
         </div>
-      )}
 
-      <Table
-        rowKey="id"
-        size="middle"
-        columns={columns}
-        dataSource={filteredItems}
-        rowSelection={{
-          selectedRowKeys,
-          onChange: setSelectedRowKeys,
-          getCheckboxProps: (record) => ({
-            disabled: record.sourceType === 'system',
-          }),
-        }}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={keyword.trim() ? '未找到匹配的知识条目' : '暂无知识条目'}
-            />
-          ),
-        }}
-        pagination={{
-          current: currentPage,
-          pageSize,
-          total: filteredItems.length,
-          showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (page, size) => {
-            setCurrentPage(page);
-            setPageSize(size);
-          },
-        }}
-        scroll={{ x: 1420 }}
-      />
+        {pendingCount > 0 && (
+          <Alert
+            type="info"
+            showIcon
+            className="ai-knowledge-audit__banner"
+            message={`当前待审核 ${pendingCount} 条。可勾选条目进行批量同意或批量驳回。`}
+          />
+        )}
+
+        <PipelineKnowledgeFilterBar
+          pluginFilter={pluginFilter}
+          sourceFilter={sourceFilter}
+          statusFilter={statusFilter}
+          onPluginFilterChange={(value) => {
+            setPluginFilter(value);
+            setCurrentPage(1);
+          }}
+          onSourceFilterChange={(value) => {
+            setSourceFilter(value);
+            setCurrentPage(1);
+          }}
+          onStatusFilterChange={(value) => {
+            setStatusFilter(value);
+            setCurrentPage(1);
+          }}
+          onReset={resetFilters}
+          onRefresh={refresh}
+          onCreate={openCreateForm}
+        />
+
+        {selectedRowKeys.length > 0 && (
+          <div className="ai-knowledge-audit__batch-bar">
+            <span className="ai-knowledge-audit__batch-count">已选 {selectedRowKeys.length} 条</span>
+            <Space size={8}>
+              <Button
+                type="primary"
+                size="small"
+                loading={batchProcessing}
+                disabled={selectedPendingIds.length === 0}
+                onClick={() => void handleBatchApprove()}
+              >
+                批量同意{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
+              </Button>
+              <Button
+                size="small"
+                danger
+                loading={batchProcessing}
+                disabled={selectedPendingIds.length === 0}
+                onClick={handleBatchReject}
+              >
+                批量拒绝{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
+              </Button>
+              <Button
+                size="small"
+                danger
+                loading={batchProcessing}
+                disabled={selectedDeletableIds.length === 0}
+                onClick={() =>
+                  confirmDelete(selectedDeletableIds, `${selectedDeletableIds.length} 条知识`)
+                }
+              >
+                批量删除{selectedDeletableIds.length > 0 ? `（${selectedDeletableIds.length}）` : ''}
+              </Button>
+              <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>
+                取消选择
+              </Button>
+            </Space>
+          </div>
+        )}
+
+        <Table
+          rowKey="id"
+          size="middle"
+          columns={columns}
+          dataSource={filteredItems}
+          className="ai-knowledge-audit__table"
+          rowSelection={{
+            selectedRowKeys,
+            onChange: setSelectedRowKeys,
+            getCheckboxProps: (record) => ({
+              disabled: record.sourceType === 'system',
+            }),
+          }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="暂无知识条目"
+              />
+            ),
+          }}
+          pagination={{
+            current: currentPage,
+            pageSize,
+            total: filteredItems.length,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条`,
+            onChange: (page, size) => {
+              setCurrentPage(page);
+              setPageSize(size);
+            },
+          }}
+          scroll={{ x: 1460 }}
+        />
+      </div>
 
       <PipelineKnowledgeDetailModal
         item={detailItem}
         processingId={processingId}
         onClose={() => setDetailItem(null)}
         onEdit={openEditForm}
-        onApprove={(record) => void handleApprove(record)}
-        onReject={confirmReject}
+        onReview={(record) => {
+          setDetailItem(null);
+          setReviewItem(record);
+        }}
+        onDelete={(record) =>
+          confirmDelete([record.id], record.oneLineDiagnosis.slice(0, 20))
+        }
+      />
+
+      <PipelineKnowledgeReviewModal
+        item={reviewItem}
+        open={Boolean(reviewItem)}
+        loading={Boolean(reviewItem && processingId === reviewItem.id)}
+        onCancel={() => setReviewItem(null)}
+        onApprove={(opinion) => void handleApprove(opinion)}
+        onReject={(opinion) => void handleReject(opinion)}
       />
 
       <PipelineKnowledgeFormModal

@@ -6,9 +6,15 @@ interface PluginDevCallbackConfigProps {
   enabled: boolean;
   script: string;
   onChange: (patch: { callbackEnabled?: boolean; callbackScript?: string }) => void;
+  readonly?: boolean;
 }
 
-export function PluginDevCallbackConfig({ enabled, script, onChange }: PluginDevCallbackConfigProps) {
+export function PluginDevCallbackConfig({
+  enabled,
+  script,
+  onChange,
+  readonly,
+}: PluginDevCallbackConfigProps) {
   const showPreview = () => {
     Modal.info({
       title: '调用示例',
@@ -39,7 +45,11 @@ export function PluginDevCallbackConfig({ enabled, script, onChange }: PluginDev
         </Button>
       </div>
 
-      <Switch checked={enabled} onChange={(checked) => onChange({ callbackEnabled: checked })} />
+      <Switch
+        checked={enabled}
+        disabled={readonly}
+        onChange={(checked) => onChange({ callbackEnabled: checked })}
+      />
 
       {enabled && (
         <Form layout="vertical" className="plugin-dev__form plugin-dev__form--wide plugin-dev__callback-form">
@@ -49,6 +59,7 @@ export function PluginDevCallbackConfig({ enabled, script, onChange }: PluginDev
               rows={18}
               value={script}
               placeholder={CALLBACK_SCRIPT_PLACEHOLDER}
+              disabled={readonly}
               onChange={(e) => onChange({ callbackScript: e.target.value })}
             />
           </Form.Item>

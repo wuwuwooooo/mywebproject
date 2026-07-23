@@ -7,26 +7,18 @@ import {
   getComponentsForPage,
 } from '../../data/pluginComponentLibrary';
 import { PluginDevComponentPanel } from './PluginDevComponentPanel';
-import { PluginDevFormYamlPreview } from './PluginDevFormYamlPreview';
-
-type FormConfigView = 'design' | 'yaml';
 
 interface PluginDevFormConfigProps {
-  pluginName: string;
-  pluginIdentifier: string;
-  version: string;
   components: PluginFormComponent[];
   onChange: (components: PluginFormComponent[]) => void;
+  readonly?: boolean;
 }
 
 export function PluginDevFormConfig({
-  pluginName,
-  pluginIdentifier,
-  version,
   components,
   onChange,
+  readonly,
 }: PluginDevFormConfigProps) {
-  const [view, setView] = useState<FormConfigView>('design');
   const [selectedId, setSelectedId] = useState<string | null>(components[0]?.id ?? null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newType, setNewType] = useState<string>('input');
@@ -43,6 +35,7 @@ export function PluginDevFormConfig({
   }, [components]);
 
   const handleAdd = () => {
+    if (readonly) return;
     const comp: PluginFormComponent = {
       id: `cmp_${Date.now()}`,
       label: '新组件',
@@ -58,71 +51,46 @@ export function PluginDevFormConfig({
   };
 
   const handleUpdate = (updated: PluginFormComponent) => {
+    if (readonly) return;
     onChange(components.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   return (
     <div className="plugin-dev__form-config">
-      <div className="plugin-dev__form-config-tabs">
-        <button
-          type="button"
-          className={`plugin-dev__form-config-tab${view === 'design' ? ' plugin-dev__form-config-tab--active' : ''}`}
-          onClick={() => setView('design')}
-        >
-          表单设计
-        </button>
-        <button
-          type="button"
-          className={`plugin-dev__form-config-tab${view === 'yaml' ? ' plugin-dev__form-config-tab--active' : ''}`}
-          onClick={() => setView('yaml')}
-        >
-          YAML 预览
-        </button>
-      </div>
-
-      {view === 'yaml' ? (
-        <div className="plugin-dev__form-config-yaml-wrap">
-          <PluginDevFormYamlPreview
-            pluginName={pluginName}
-            pluginIdentifier={pluginIdentifier}
-            version={version}
-            components={components}
-          />
-        </div>
-      ) : (
-        <div className="plugin-dev__split-layout">
-          <div className="plugin-dev__canvas">
-            <div className="plugin-dev__canvas-inner">
-              {components.map((comp) => {
-                const isActive = comp.id === selectedId;
-                const isDup = duplicateNames.has(comp.name);
-                return (
-                  <button
-                    key={comp.id}
-                    type="button"
-                    className={`plugin-dev__form-preview-item${
-                      isActive ? ' plugin-dev__form-preview-item--active' : ''
-                    }${isDup ? ' plugin-dev__form-preview-item--error' : ''}`}
-                    onClick={() => setSelectedId(comp.id)}
-                  >
-                    <label className="plugin-dev__form-preview-label">
-                      {comp.required && <span className="plugin-dev__form-preview-required">*</span>}
-                      {comp.label}
-                      {comp.description && (
-                        <Tooltip title={comp.description}>
-                          <QuestionCircleOutlined className="plugin-dev__form-preview-help" />
-                        </Tooltip>
-                      )}
-                    </label>
-                    <Input
-                      readOnly
-                      placeholder={comp.placeholder || '请输入'}
-                      value={comp.defaultValue}
-                      className="plugin-dev__form-preview-input"
-                    />
-                  </button>
-                );
-              })}
+      <div className="plugin-dev__split-layout">
+        <div className="plugin-dev__canvas">
+          <div className="plugin-dev__canvas-inner">
+            {components.map((comp) => {
+              const isActive = comp.id === selectedId;
+              const isDup = duplicateNames.has(comp.name);
+              return (
+                <button
+                  key={comp.id}
+                  type="button"
+                  className={`plugin-dev__form-preview-item${
+                    isActive ? ' plugin-dev__form-preview-item--active' : ''
+                  }${isDup ? ' plugin-dev__form-preview-item--error' : ''}`}
+                  onClick={() => setSelectedId(comp.id)}
+                >
+                  <label className="plugin-dev__form-preview-label">
+                    {comp.required && <span className="plugin-dev__form-preview-required">*</span>}
+                    {comp.label}
+                    {comp.description && (
+                      <Tooltip title={comp.description}>
+                        <QuestionCircleOutlined className="plugin-dev__form-preview-help" />
+                      </Tooltip>
+                    )}
+                  </label>
+                  <Input
+                    readOnly
+                    placeholder={comp.placeholder || '请输入'}
+                    value={comp.defaultValue}
+                    className="plugin-dev__form-preview-input"
+                  />
+                </button>
+              );
+            })}
+            {!readonly && (
               <Button
                 type="dashed"
                 block
@@ -132,11 +100,11 @@ export function PluginDevFormConfig({
               >
                 添加组件
               </Button>
-            </div>
+            )}
           </div>
-          <PluginDevComponentPanel component={selected} onChange={handleUpdate} />
         </div>
-      )}
+        <PluginDevComponentPanel component={selected} onChange={handleUpdate} readonly={readonly} />
+      </div>
 
       <Modal
         title="添加组件"

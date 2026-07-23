@@ -40,6 +40,7 @@ export function buildPipelineItemFromBlueprint(
     isCreatedByMe: true,
     updatedAt: now,
     yamlContent: blueprint.yamlContent,
+    version: '1.0.0',
   };
 }
 

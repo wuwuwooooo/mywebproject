@@ -7,9 +7,10 @@ import type { PluginScriptLanguage } from '../../data/mockPluginDevConfig';
 interface PluginDevStepConfigProps {
   steps: PluginBackendStep[];
   onChange: (steps: PluginBackendStep[]) => void;
+  readonly?: boolean;
 }
 
-export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProps) {
+export function PluginDevStepConfig({ steps, onChange, readonly }: PluginDevStepConfigProps) {
   const customSteps = steps.filter((s) => s.type === 'custom');
   const [editingId, setEditingId] = useState<string | null>(customSteps[0]?.id ?? null);
   const [form] = Form.useForm<{
@@ -40,6 +41,7 @@ export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProp
       setEditingId(step.id);
       return;
     }
+    if (readonly) return;
     const newStep: PluginBackendStep = {
       id: `step_${Date.now()}`,
       type: 'custom',
@@ -53,7 +55,7 @@ export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProp
   };
 
   const handleSave = async () => {
-    if (!editingId) return;
+    if (readonly || !editingId) return;
     const values = await form.validateFields();
     const step: PluginBackendStep = {
       id: editingId,
@@ -87,10 +89,12 @@ export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProp
               <div className="plugin-dev__step-connector" />
             </div>
           ))}
-          <button type="button" className="plugin-dev__step-add" onClick={() => openPanel()}>
-            <PlusOutlined />
-            <span>添加步骤</span>
-          </button>
+          {!readonly && (
+            <button type="button" className="plugin-dev__step-add" onClick={() => openPanel()}>
+              <PlusOutlined />
+              <span>添加步骤</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -107,7 +111,7 @@ export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProp
               <CloseOutlined />
             </button>
           </div>
-          <Form form={form} layout="vertical" className="plugin-dev__step-panel-form">
+          <Form form={form} layout="vertical" className="plugin-dev__step-panel-form" disabled={readonly}>
             <Form.Item label="步骤名称" name="name" rules={[{ required: true }]}>
               <Input placeholder="步骤名称" />
             </Form.Item>
@@ -134,11 +138,13 @@ export function PluginDevStepConfig({ steps, onChange }: PluginDevStepConfigProp
                 </Form.Item>
               </div>
             </Form.Item>
-            <div className="plugin-dev__step-panel-actions">
-              <Button type="primary" onClick={handleSave}>
-                确定
-              </Button>
-            </div>
+            {!readonly && (
+              <div className="plugin-dev__step-panel-actions">
+                <Button type="primary" onClick={handleSave}>
+                  确定
+                </Button>
+              </div>
+            )}
           </Form>
         </aside>
       )}

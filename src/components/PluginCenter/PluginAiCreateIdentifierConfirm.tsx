@@ -13,6 +13,7 @@ interface PluginAiCreateIdentifierConfirmProps {
   versionLabel: string;
   existingIdentifiers: string[];
   disabled?: boolean;
+  confirmLabel?: string;
   onConfirm: (values: PluginAiCreateConfirmValues) => void;
 }
 
@@ -21,6 +22,7 @@ export function PluginAiCreateIdentifierConfirm({
   versionLabel,
   existingIdentifiers,
   disabled,
+  confirmLabel = '确认并应用配置',
   onConfirm,
 }: PluginAiCreateIdentifierConfirmProps) {
   const name = blueprint.name.trim();
@@ -80,7 +82,7 @@ export function PluginAiCreateIdentifierConfirm({
           disabled={disabled || !name || !identifier}
           className="plugin-ai-id-confirm__submit"
         >
-          确认并应用配置
+          {confirmLabel}
         </Button>
       </div>
     </div>

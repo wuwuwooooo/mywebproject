@@ -7,6 +7,11 @@ import type { PipelineRunConfig } from '../utils/pipelineRunConfig';
 import type { AiPipelineBlueprint } from '../utils/aiPipelineGenerator';
 import type { AiPluginBlueprint } from '../utils/aiPluginGenerator';
 import { AI_PROMPT_EXAMPLES } from '../utils/aiPluginGenerator';
+import type {
+  PipeAiCollectedSlots,
+  PipelineCreateDraft,
+  SlotQuestion,
+} from '../utils/pipeAiFollowUpEngine';
 
 export type PipeProductAssistantMessage =
   | {
@@ -28,9 +33,14 @@ export type PipeProductAssistantMessage =
         | 'run-success'
         | 'run-failure'
         | 'pipeline-create-preview'
+        | 'pipeline-modify-preview'
         | 'pipeline-group-select'
+        | 'slot-follow-up'
+        | 'intent-clarify'
         | 'plugin-identifier-confirm'
-        | 'plugin-create-preview';
+        | 'plugin-create-preview'
+        /** 确认/应用保存成功后的位置告知气泡 */
+        | 'create-saved';
       content: string;
       welcomeLead?: string;
       welcomeCapabilities?: string[];
@@ -45,7 +55,25 @@ export type PipeProductAssistantMessage =
       configConfirmed?: boolean;
       awaitingPipelineSelection?: boolean;
       awaitingGroupSelection?: boolean;
+      awaitingIntentClarify?: boolean;
+      awaitingSlotFollowUp?: boolean;
+      /** 创建草稿：确认后才真实保存 */
+      awaitingCreateConfirm?: boolean;
+      /** 修改已有流水线：应用后才保存为新版本 */
+      awaitingApplyConfirm?: boolean;
       pendingCreatePrompt?: string;
+      pendingGroupId?: string;
+      pendingGroupName?: string;
+      basePipelineId?: string;
+      basePipelineVersion?: string;
+      nextPipelineVersion?: string;
+      modifyChanges?: string[];
+      /** 修改前 YAML，用于预览高亮 */
+      baseYaml?: string;
+      createDraft?: PipelineCreateDraft;
+      followUpQuestions?: SlotQuestion[];
+      followUpKind?: 'pipeline' | 'plugin';
+      collectedSlots?: PipeAiCollectedSlots;
       previewBlueprint?: AiPipelineBlueprint | AiPluginBlueprint;
       pendingBlueprint?: AiPluginBlueprint;
       createdPipeline?: PipelineItem;
@@ -76,17 +104,17 @@ export function createPipeProductAssistantSession(): PipeProductAiAssistantSessi
         id: uid(),
         role: 'assistant',
         kind: 'welcome',
-        content: 'Pipe AI',
+        content: 'Gitee Pipe 智能助手',
         welcomeLead:
-          '我是 Gitee Pipe 全产品智能助手，可在对话中理解你的 DevOps 意图，贯穿流水线创建、插件开发与运行调度等环节。',
+          '你好，我是 Gitee Pipe 智能助手，可以用自然语言帮你完成 CI/CD 相关操作。能推断的我尽量不问，缺的信息会用选择题轻轻确认一下。',
         welcomeCapabilities: [
-          '流水线创建：根据场景描述生成 YAML 流水线并写入列表',
-          '插件创建：根据能力描述生成插件开发配置并写入插件中心',
+          '创建流水线：构建、部署、质量、发布场景',
+          '创建插件：根据能力描述生成插件配置',
           '触发运行：检索流水线、确认参数并执行',
-          '运行诊断：分析失败日志，给出根因与修复建议',
+          '智能排错：分析失败日志，给出根因与修复建议',
         ],
         welcomeHint:
-          '直接用自然语言说出目标即可，例如「在 Pipe项目 分组下创建一条 Java 构建流水线」或「创建一个 Maven 构建插件」。',
+          '直接说出目标即可，例如「在 Pipe项目 分组下创建一条 Java 构建流水线」或「创建一个 Maven 构建插件」。',
       },
     ],
     draft: '',

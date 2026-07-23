@@ -98,13 +98,19 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
     [view, plugins],
   );
 
+  // 仅当前用户有管理权限的插件才可见，无管理权限的插件不在列表中出现
+  const manageablePlugins = useMemo(
+    () => plugins.filter((p) => canManagePlugin(p)),
+    [plugins],
+  );
+
   const developerOptions = useMemo(() => {
-    const names = [...new Set(plugins.map((p) => p.developer))].sort();
+    const names = [...new Set(manageablePlugins.map((p) => p.developer))].sort();
     return names.map((name) => ({ label: formatUsernameLabel(name), value: name }));
-  }, [plugins]);
+  }, [manageablePlugins]);
 
   const filteredPlugins = useMemo(() => {
-    let result = [...plugins];
+    let result = [...manageablePlugins];
 
     if (keyword.trim()) {
       const kw = keyword.trim().toLowerCase();
@@ -124,7 +130,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
     }
 
     return result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [plugins, keyword, developerFilter, categoryFilter]);
+  }, [manageablePlugins, keyword, developerFilter, categoryFilter]);
 
   const paginatedPlugins = useMemo(() => {
     const start = (currentPage - 1) * pageSize;

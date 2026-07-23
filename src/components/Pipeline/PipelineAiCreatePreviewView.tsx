@@ -7,12 +7,15 @@ import { PipelineYamlDiffPreview } from './PipelineYamlDiffPreview';
 
 interface PipelineAiCreatePreviewViewProps {
   blueprint: AiPipelineBlueprint;
+  /** 修改前 YAML，传入后高亮新增/修改行 */
+  baseYaml?: string;
   footerHint?: string;
   showFooter?: boolean;
 }
 
 export function PipelineAiCreatePreviewView({
   blueprint,
+  baseYaml,
   footerHint = '配置已同步至编排页，可返回继续编辑 YAML。',
   showFooter = true,
 }: PipelineAiCreatePreviewViewProps) {
@@ -22,10 +25,6 @@ export function PipelineAiCreatePreviewView({
 
   return (
     <div className="pipeline-ai-preview">
-      {blueprint.summary && (
-        <p className="pipeline-ai-preview__summary">{blueprint.summary}</p>
-      )}
-
       {!blueprint.validationPassed && (
         <Alert
           type="warning"
@@ -52,9 +51,16 @@ export function PipelineAiCreatePreviewView({
       )}
 
       <section className="pipeline-ai-preview__section">
-        <h4 className="pipeline-ai-preview__section-title">YAML 预览</h4>
+        <h4 className="pipeline-ai-preview__section-title">
+          YAML 预览
+          {baseYaml ? <span className="pipeline-ai-preview__section-meta">已高亮变更行</span> : null}
+        </h4>
         <div className="pipeline-ai-preview__yaml">
-          <PipelineYamlDiffPreview yamlContent={blueprint.yamlContent} expanded />
+          <PipelineYamlDiffPreview
+            baseYaml={baseYaml}
+            yamlContent={blueprint.yamlContent}
+            expanded
+          />
         </div>
       </section>
 

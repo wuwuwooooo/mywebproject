@@ -50,14 +50,15 @@ export function matchesPermissionMemberKeyword(
 
 export function createDefaultPermissionConfig(
   developer: string,
-  visibility: PluginUsageVisibility = 'enterprise_public',
+  visibility: PluginUsageVisibility = 'private',
 ): PluginPermissionConfig {
   const ownerMember = findUserMember(developer);
 
   return {
     usage: {
       visibility,
-      members: visibility === 'private' ? [ownerMember] : [],
+      // 使用名单仅给「只编排、不管理」的对象；创建者在管理权限中即可隐含使用
+      members: [],
     },
     manage: {
       members: [ownerMember],
@@ -91,6 +92,60 @@ export function canManagePlugin(plugin: PluginItem): boolean {
 
   const config = resolvePluginPermissionConfig(plugin);
   return isCurrentUserInMembers(config.manage.members);
+}
+
+/**
+ * 当前用户是否可在编排侧「正式」使用该插件（不考虑版本状态）。
+ * 规则：企业内公开，或命中使用权限授权，或具备管理权限（管理隐含使用）。
+ */
+export function canUsePlugin(plugin: PluginItem): boolean {
+  if (canManagePlugin(plugin)) {
+    return true;
+  }
+
+  const config = resolvePluginPermissionConfig(plugin);
+  if (config.usage.visibility === 'enterprise_public') {
+    return true;
+  }
+
+  return isCurrentUserInMembers(config.usage.members);
+}
+
+/**
+ * 版本是否处于「正式可用」态：插件已上线 + 版本已发布。
+ * 对齐飞书应用：企业内他人使用 / 上架前须先发布版本。
+ */
+export function isPluginVersionReleased(
+  plugin: PluginItem,
+  version: { status: string },
+): boolean {
+  return plugin.status === 'online' && version.status === 'published';
+}
+
+/**
+ * 开发者调试态：具备管理权限，且插件未上线或版本未发布。
+ * 此时可在编排页调试，插件名称后展示「测试」标签。
+ */
+export function isPluginVersionTestMode(
+  plugin: PluginItem,
+  version: { status: string },
+): boolean {
+  return canManagePlugin(plugin) && !isPluginVersionReleased(plugin, version);
+}
+
+/**
+ * 编排侧是否可选中该插件版本。
+ * - 正式：已上线 + 已发布 + 有使用权；
+ * - 调试：开发者（有管理权）可选用未上线插件或未发布版本。
+ */
+export function canSelectPluginVersion(
+  plugin: PluginItem,
+  version: { status: string },
+): boolean {
+  if (isPluginVersionReleased(plugin, version)) {
+    return canUsePlugin(plugin);
+  }
+  return canManagePlugin(plugin);
 }
 
 /** 将权限配置同步到 PluginItem 的 permission 展示字段 */

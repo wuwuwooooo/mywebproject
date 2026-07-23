@@ -243,6 +243,8 @@ export function PipelineConfigPage({
           )
         }
         createMode={aiCreateMode && !createFlowDone}
+        groupId={pipeline?.groupId}
+        groupName={pipeline?.groupName}
         onCreateComplete={handleCreateComplete}
       />
     );

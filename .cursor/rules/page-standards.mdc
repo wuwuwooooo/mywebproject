@@ -29,7 +29,7 @@ alwaysApply: true
 
 优先使用 `global.css` 中的 CSS 变量，禁止硬编码主色：
 
-- 主色：`var(--pipe-primary)` (#1890ff)
+- 主色：`var(--pipe-primary)` (#1677ff)
 - 文字：`var(--pipe-text-primary)` / `var(--pipe-text-secondary)`
 - 边框：`var(--pipe-border)`
 - 激活背景：`var(--pipe-bg-active)`

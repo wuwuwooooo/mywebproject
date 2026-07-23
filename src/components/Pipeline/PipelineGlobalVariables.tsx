@@ -15,9 +15,14 @@ import {
 } from '../../data/mockPipelineGlobalVariables';
 import {
   getVariableDisplayValue,
+  isSelectVariableType,
   normalizeVariableEncryption,
+  parseMultiSelectDefaultValue,
+  resolveVariableOptions,
+  stringifyMultiSelectDefaultValue,
   supportsVariableEncryption,
 } from '../../utils/pipelineGlobalVariableUtils';
+import { PipelineGlobalVariableOptionsModal } from './PipelineGlobalVariableOptionsModal';
 
 interface PipelineGlobalVariablesProps {
   value: PipelineGlobalVariable[];
@@ -26,6 +31,8 @@ interface PipelineGlobalVariablesProps {
 
 export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVariablesProps) {
   const [editingDefaultId, setEditingDefaultId] = useState<string | null>(null);
+  const [optionsEditingId, setOptionsEditingId] = useState<string | null>(null);
+
   const updateVariable = (id: string, patch: Partial<PipelineGlobalVariable>) => {
     onChange(
       value.map((item) => {
@@ -44,11 +51,110 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
   };
 
   const handleTypeChange = (id: string, type: PipelineGlobalVariableType) => {
-    updateVariable(id, { type });
+    if (isSelectVariableType(type)) {
+      updateVariable(id, {
+        type,
+        defaultValue: '',
+        encrypted: false,
+        optionSource: 'manual',
+        options: [{ label: '', value: '' }],
+        apiOptions: undefined,
+      });
+      return;
+    }
+    updateVariable(id, {
+      type,
+      optionSource: undefined,
+      options: undefined,
+      apiOptions: undefined,
+    });
   };
 
   const toggleEncryption = (variable: PipelineGlobalVariable) => {
     updateVariable(variable.id, { encrypted: !variable.encrypted });
+  };
+
+  const optionsEditingVariable =
+    optionsEditingId == null ? null : (value.find((item) => item.id === optionsEditingId) ?? null);
+
+  const getConfiguredOptionCount = (variable: PipelineGlobalVariable) =>
+    resolveVariableOptions(variable).length;
+
+  const renderDefaultValue = (variable: PipelineGlobalVariable) => {
+    if (isSelectVariableType(variable.type)) {
+      const selectOptions = resolveVariableOptions(variable).map((opt) => ({
+        value: opt.value,
+        label: opt.label || opt.value,
+      }));
+      const placeholder =
+        selectOptions.length === 0
+          ? variable.optionSource === 'api'
+            ? '请先调试获取选项'
+            : '请先配置选项'
+          : '请选择默认值';
+
+      if (variable.type === 'multiSelect') {
+        return (
+          <Select
+            mode="multiple"
+            allowClear
+            placeholder={placeholder}
+            options={selectOptions}
+            value={parseMultiSelectDefaultValue(variable.defaultValue)}
+            onChange={(vals) =>
+              updateVariable(variable.id, {
+                defaultValue: stringifyMultiSelectDefaultValue(vals),
+              })
+            }
+            maxTagCount="responsive"
+          />
+        );
+      }
+
+      return (
+        <Select
+          allowClear
+          placeholder={placeholder}
+          options={selectOptions}
+          value={variable.defaultValue || undefined}
+          onChange={(val) => updateVariable(variable.id, { defaultValue: val ?? '' })}
+        />
+      );
+    }
+
+    const encryptable = supportsVariableEncryption(variable.type);
+    const isEditingDefault = editingDefaultId === variable.id;
+    const displayValue =
+      variable.encrypted && !isEditingDefault
+        ? getVariableDisplayValue(variable)
+        : variable.defaultValue;
+    const placeholder =
+      encryptable && variable.encrypted && !variable.defaultValue
+        ? ENCRYPTED_VALUE_MASK
+        : '请输入默认值';
+
+    if (variable.type === 'textarea') {
+      return (
+        <Input.TextArea
+          value={displayValue}
+          placeholder={placeholder}
+          autoSize={{ minRows: 2, maxRows: 4 }}
+          onChange={(e) => updateVariable(variable.id, { defaultValue: e.target.value })}
+          onFocus={() => setEditingDefaultId(variable.id)}
+          onBlur={() => setEditingDefaultId((current) => (current === variable.id ? null : current))}
+        />
+      );
+    }
+
+    return (
+      <Input
+        value={displayValue}
+        placeholder={placeholder}
+        onChange={(e) => updateVariable(variable.id, { defaultValue: e.target.value })}
+        onFocus={() => setEditingDefaultId(variable.id)}
+        onBlur={() => setEditingDefaultId((current) => (current === variable.id ? null : current))}
+      />
+    );
   };
 
   return (
@@ -78,11 +184,8 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
 
         {value.map((variable) => {
           const encryptable = supportsVariableEncryption(variable.type);
-          const isEditingDefault = editingDefaultId === variable.id;
-          const displayValue =
-            variable.encrypted && !isEditingDefault
-              ? getVariableDisplayValue(variable)
-              : variable.defaultValue;
+          const isSelect = isSelectVariableType(variable.type);
+          const optionCount = getConfiguredOptionCount(variable);
 
           return (
             <div key={variable.id} className="pipeline-global-variables__row">
@@ -110,7 +213,9 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
                       <button
                         type="button"
                         className={`pipeline-global-variables__encrypt-btn${
-                          variable.encrypted ? ' pipeline-global-variables__encrypt-btn--active' : ''
+                          variable.encrypted
+                            ? ' pipeline-global-variables__encrypt-btn--active'
+                            : ''
                         }`}
                         onClick={() => toggleEncryption(variable)}
                         aria-label={variable.encrypted ? '取消加密' : '加密参数'}
@@ -118,6 +223,15 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
                         {variable.encrypted ? <EyeInvisibleOutlined /> : <EyeOutlined />}
                       </button>
                     </Tooltip>
+                  )}
+                  {isSelect && (
+                    <Button
+                      type="link"
+                      className="pipeline-global-variables__options-btn"
+                      onClick={() => setOptionsEditingId(variable.id)}
+                    >
+                      配置选项{optionCount > 0 ? `(${optionCount})` : ''}
+                    </Button>
                   )}
                 </div>
               </div>
@@ -130,28 +244,7 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
               </div>
 
               <div className="pipeline-global-variables__col pipeline-global-variables__col--default">
-                {variable.type === 'textarea' ? (
-                  <Input.TextArea
-                    value={displayValue}
-                    placeholder={
-                      variable.encrypted && !variable.defaultValue ? ENCRYPTED_VALUE_MASK : '请输入默认值'
-                    }
-                    autoSize={{ minRows: 2, maxRows: 4 }}
-                    onChange={(e) => updateVariable(variable.id, { defaultValue: e.target.value })}
-                    onFocus={() => setEditingDefaultId(variable.id)}
-                    onBlur={() => setEditingDefaultId((current) => (current === variable.id ? null : current))}
-                  />
-                ) : (
-                  <Input
-                    value={displayValue}
-                    placeholder={
-                      variable.encrypted && !variable.defaultValue ? ENCRYPTED_VALUE_MASK : '请输入默认值'
-                    }
-                    onChange={(e) => updateVariable(variable.id, { defaultValue: e.target.value })}
-                    onFocus={() => setEditingDefaultId(variable.id)}
-                    onBlur={() => setEditingDefaultId((current) => (current === variable.id ? null : current))}
-                  />
-                )}
+                {renderDefaultValue(variable)}
               </div>
 
               <div className="pipeline-global-variables__col pipeline-global-variables__col--desc">
@@ -180,6 +273,18 @@ export function PipelineGlobalVariables({ value, onChange }: PipelineGlobalVaria
       >
         新建全局参数
       </Button>
+
+      <PipelineGlobalVariableOptionsModal
+        open={optionsEditingId != null}
+        variable={optionsEditingVariable}
+        onCancel={() => setOptionsEditingId(null)}
+        onConfirm={(patch) => {
+          if (optionsEditingId) {
+            updateVariable(optionsEditingId, patch);
+          }
+          setOptionsEditingId(null);
+        }}
+      />
     </div>
   );
 }

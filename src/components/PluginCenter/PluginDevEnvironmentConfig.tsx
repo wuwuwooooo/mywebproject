@@ -40,6 +40,7 @@ const RUNTIME_ICONS: Record<PluginRuntime, ReactNode> = {
 interface PluginDevEnvironmentConfigProps {
   config: PluginDevConfig;
   onChange: (patch: Partial<PluginDevConfig>) => void;
+  readonly?: boolean;
 }
 
 function CollapseLabel({ text }: { text: string }) {
@@ -71,10 +72,15 @@ function RequiredLabel({ children }: { children: ReactNode }) {
   );
 }
 
-export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnvironmentConfigProps) {
+export function PluginDevEnvironmentConfig({
+  config,
+  onChange,
+  readonly,
+}: PluginDevEnvironmentConfigProps) {
   const archSelection = config.k8sConfig.architectures;
 
   const updateK8s = (patch: Partial<PluginK8sRuntimeConfig>) => {
+    if (readonly) return;
     onChange({ k8sConfig: { ...config.k8sConfig, ...patch } });
   };
 
@@ -98,25 +104,29 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
     { title: '规格名称', dataIndex: 'name', key: 'name' },
     { title: 'CPU (C)', dataIndex: 'cpu', key: 'cpu', width: 100 },
     { title: '内存 (Mi)', dataIndex: 'memory', key: 'memory', width: 110 },
-    {
-      title: '操作',
-      key: 'action',
-      width: 80,
-      render: (_, record) =>
-        record.id !== 'spec_default' ? (
-          <Button
-            type="link"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() =>
-              updateK8s({
-                resourceSpecs: config.k8sConfig.resourceSpecs.filter((s) => s.id !== record.id),
-              })
-            }
-          />
-        ) : null,
-    },
+    ...(readonly
+      ? []
+      : [
+          {
+            title: '操作',
+            key: 'action',
+            width: 80,
+            render: (_: unknown, record: PluginResourceSpec) =>
+              record.id !== 'spec_default' ? (
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() =>
+                    updateK8s({
+                      resourceSpecs: config.k8sConfig.resourceSpecs.filter((s) => s.id !== record.id),
+                    })
+                  }
+                />
+              ) : null,
+          } satisfies ColumnsType<PluginResourceSpec>[number],
+        ]),
   ];
 
   const collapseItems = [
@@ -134,10 +144,14 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
                 <button
                   key={card.value}
                   type="button"
+                  disabled={readonly}
                   className={`plugin-dev-env__runtime-card${
                     config.runtime === card.value ? ' plugin-dev-env__runtime-card--active' : ''
-                  }`}
-                  onClick={() => onChange({ runtime: card.value as PluginRuntime })}
+                  }${readonly ? ' plugin-dev-env__runtime-card--readonly' : ''}`}
+                  onClick={() => {
+                    if (readonly) return;
+                    onChange({ runtime: card.value as PluginRuntime });
+                  }}
                 >
                   <span className="plugin-dev-env__runtime-card-icon">{RUNTIME_ICONS[card.value]}</span>
                   <div className="plugin-dev-env__runtime-card-title">{card.title}</div>
@@ -153,7 +167,7 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
       key: 'detail',
       label: <CollapseLabel text="详细配置" />,
       children: (
-        <Form layout="vertical" className="plugin-dev-env__form">
+        <Form layout="vertical" className="plugin-dev-env__form" disabled={readonly}>
           {config.runtime === 'k8s' && (
             <>
               <Form.Item label={<RequiredLabel>调度集群</RequiredLabel>} required>
@@ -176,7 +190,7 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
                     <span key={opt.value} className="plugin-dev-env__arch-tag">
                       <span className="plugin-dev-env__arch-radio" aria-hidden />
                       <span className="plugin-dev-env__arch-tag-text">{opt.label}</span>
-                      {archSelection.length > 1 && (
+                      {!readonly && archSelection.length > 1 && (
                         <button
                           type="button"
                           className="plugin-dev-env__arch-tag-close"
@@ -188,7 +202,7 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
                       )}
                     </span>
                   ))}
-                  {availableArchOptions.length > 0 && (
+                  {!readonly && availableArchOptions.length > 0 && (
                     <Select
                       className="plugin-dev-env__arch-add"
                       placeholder=""
@@ -225,27 +239,29 @@ export function PluginDevEnvironmentConfig({ config, onChange }: PluginDevEnviro
                   <span className="plugin-dev-env__resource-label">
                     <LabelWithTip label="资源规格" tip="定义插件运行时可用的 CPU 与内存规格" />
                   </span>
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<PlusOutlined />}
-                    className="plugin-dev-env__resource-add"
-                    onClick={() =>
-                      updateK8s({
-                        resourceSpecs: [
-                          ...config.k8sConfig.resourceSpecs,
-                          {
-                            id: `spec_${Date.now()}`,
-                            name: '',
-                            cpu: 0.5,
-                            memory: 1024,
-                          },
-                        ],
-                      })
-                    }
-                  >
-                    添加
-                  </Button>
+                  {!readonly && (
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<PlusOutlined />}
+                      className="plugin-dev-env__resource-add"
+                      onClick={() =>
+                        updateK8s({
+                          resourceSpecs: [
+                            ...config.k8sConfig.resourceSpecs,
+                            {
+                              id: `spec_${Date.now()}`,
+                              name: '',
+                              cpu: 0.5,
+                              memory: 1024,
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      添加
+                    </Button>
+                  )}
                 </div>
                 <Table
                   className="plugin-dev-env__resource-table"

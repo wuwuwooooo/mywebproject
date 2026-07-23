@@ -35,6 +35,9 @@ alwaysApply: false
 
 ## 颜色
 
-- 状态色：成功 `#52c41a`，危险 `#ff4d4f`，警告 `#faad14`
+- 主色：`blue-6` `#1677ff`（`--pipe-primary`），激活底 `blue-1` `#e6f4ff`
+- 功能色：成功 `#52c41a`，警告 `#faad14`，危险 `#ff4d4f`，链接/信息同主色
+- 辅助色：teal `#13c2c2` / purple `#722ed1` / magenta `#eb2f96` / yellow `#fadb14`
+- 文本：primary `0.88` / secondary `0.65` / tertiary `0.45` / quaternary `0.25`
 - 资源池标签背景用 pool.color 字段，文字用对应主题色
 - Hover 背景：`rgba(0, 0, 0, 0.04)`

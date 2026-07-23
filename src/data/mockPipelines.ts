@@ -46,6 +46,8 @@ export interface PipelineItem {
   yamlContent?: string;
   /** 图形可视化模式下的全局参数 */
   globalVariables?: PipelineGlobalVariable[];
+  /** 流水线版本号，如 1.0.0 */
+  version?: string;
 }
 
 export const PIPELINE_CONFIG_MODE_LABELS: Record<PipelineConfigMode, string> = {

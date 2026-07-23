@@ -10,7 +10,8 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { PLUGINS } from '../../data/mockPlugins';
-import { PIPELINES, type PipelineItem } from '../../data/mockPipelines';
+import { type PipelineItem } from '../../data/mockPipelines';
+import { PIPELINE_GROUPS } from '../../data/mockPipelineGroups';
 import {
   createPipeProductAssistantSession,
   createPipeProductMessageId,
@@ -19,7 +20,20 @@ import {
   type PipeProductAssistantMessage,
 } from '../../data/pipeProductAiAssistantSession';
 import {
+  createBlankConversation,
+  deriveConversationTitle,
+  loadPipeAiConversations,
+  savePipeAiConversations,
+  upsertConversation,
+  type PipeAiConversationRecord,
+} from '../../data/pipeAiConversationStore';
+import { CURRENT_USER } from '../../data/mockCurrentUser';
+import {
+  applyPipeAiPipelineNewVersion,
+  ensurePipeAiPipelineTracked,
+  getAllPipelinesForAi,
   getPipeAiPluginIdentifiers,
+  peekNextPipelineVersion,
   registerPipeAiPipeline,
   registerPipeAiPlugin,
 } from '../../data/pipeAiAssetRegistry';
@@ -27,6 +41,8 @@ import { analyzePipelineRunIntent, searchPipelinesForRun } from '../../utils/aiP
 import {
   analyzePipeAiIntent,
   getPipeAiMinPromptLength,
+  needsIntentClarify,
+  type PipelineCreateSubtype,
 } from '../../utils/pipeAiIntentAnalyzer';
 import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
 import { analyzePipelineRunFailure } from '../../utils/aiPipelineRunTroubleshooter';
@@ -41,11 +57,23 @@ import {
   parsePipelineSelection,
 } from '../../utils/aiPipelineSelectionParser';
 import {
-  buildPipelineGroupNameExamples,
-  extractPipelineGroupFromPrompt,
-  formatPipelineGroupGuidanceMessage,
-  parsePipelineGroupName,
+  formatIntentClarifyMessage,
+  parseIntentClarifyChoice,
 } from '../../utils/pipeAiPipelineGroupParser';
+import {
+  applyFollowUpAnswers,
+  applyPluginFollowUpAnswers,
+  buildFollowUpExamples,
+  buildSlotQuestion,
+  createPipelineDraft,
+  enrichPromptWithSlots,
+  extractSlotsFromPrompt,
+  formatSlotFollowUpMessage,
+  getPendingQuestions,
+  isConfirmReply,
+  type PipeAiCollectedSlots,
+  type PipelineCreateDraft,
+} from '../../utils/pipeAiFollowUpEngine';
 import {
   buildPipelineItemFromBlueprint,
   buildPluginBundleFromBlueprint,
@@ -54,6 +82,9 @@ import {
   generatePipelineBlueprintAsync,
   type AiPipelineBlueprint,
 } from '../../utils/aiPipelineGenerator';
+import {
+  applyAiPipelineModificationAsync,
+} from '../../utils/aiPipelineModifier';
 import {
   generatePluginBlueprintAsync,
   shouldSkipPluginIdentifierConfirm,
@@ -69,6 +100,9 @@ import { PipelineAiCreatePreviewView } from '../Pipeline/PipelineAiCreatePreview
 import { PluginAiCreatePreviewView } from '../PluginCenter/PluginAiCreatePreviewView';
 import { PluginAiCreateIdentifierConfirm } from '../PluginCenter/PluginAiCreateIdentifierConfirm';
 import { PipeAiCreateLocationFooter } from './PipeAiCreateLocationFooter';
+import { PipeAiPreviewConfirmActions } from './PipeAiPreviewConfirmActions';
+import { PipeAiPipelineDraftSummary } from './PipeAiPipelineDraftSummary';
+import { PipeAiSessionSidebar } from './PipeAiSessionSidebar';
 import { buildPipelineEditUrl, buildPluginEditUrl } from '../../utils/pipeAiDeepLink';
 import '../../styles/pluginCenter.css';
 import '../../styles/pipeline.css';
@@ -82,6 +116,8 @@ interface PendingRunConfig {
 interface PendingPipelineSelection {
   messageId: string;
   candidates: PipelineItem[];
+  purpose: 'run' | 'modify';
+  modifyPrompt?: string;
 }
 
 interface PendingPluginIdentifier {
@@ -104,6 +140,8 @@ function findPendingPipelineSelection(
       return {
         messageId: msg.id,
         candidates: msg.candidates,
+        purpose: msg.pendingCreatePrompt ? 'modify' : 'run',
+        modifyPrompt: msg.pendingCreatePrompt,
       };
     }
   }
@@ -155,6 +193,166 @@ function findPendingPipelineGroupSelection(
   return null;
 }
 
+interface PendingSlotFollowUp {
+  messageId: string;
+  kind: 'pipeline' | 'plugin';
+  draft?: PipelineCreateDraft;
+  prompt: string;
+}
+
+function findPendingSlotFollowUp(messages: PipeProductAssistantMessage[]): PendingSlotFollowUp | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (msg.role === 'assistant' && msg.kind === 'slot-follow-up' && msg.awaitingSlotFollowUp) {
+      const draft =
+        msg.createDraft ??
+        (msg.followUpKind === 'plugin'
+          ? {
+              originalPrompt: msg.pendingCreatePrompt ?? '',
+              subtype: 'build' as const,
+              slots: msg.collectedSlots ?? {},
+              pendingQuestions: msg.followUpQuestions ?? [],
+              phase: 'collect' as const,
+              followUpKind: 'plugin' as const,
+            }
+          : undefined);
+      return {
+        messageId: msg.id,
+        kind: msg.followUpKind ?? 'pipeline',
+        draft,
+        prompt: msg.pendingCreatePrompt ?? msg.createDraft?.originalPrompt ?? '',
+      };
+    }
+  }
+  return null;
+}
+
+interface PendingCreateConfirm {
+  messageId: string;
+  kind: 'pipeline' | 'plugin';
+}
+
+function findPendingCreateConfirm(messages: PipeProductAssistantMessage[]): PendingCreateConfirm | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (
+      msg.role === 'assistant' &&
+      msg.awaitingCreateConfirm &&
+      (msg.kind === 'pipeline-create-preview' || msg.kind === 'plugin-create-preview') &&
+      msg.previewBlueprint
+    ) {
+      return {
+        messageId: msg.id,
+        kind: msg.kind === 'plugin-create-preview' ? 'plugin' : 'pipeline',
+      };
+    }
+  }
+  return null;
+}
+
+interface PendingPipelineDraft {
+  messageId: string;
+  blueprint: AiPipelineBlueprint;
+  groupId: string;
+  groupName?: string;
+  slots?: PipeAiCollectedSlots;
+  prompt: string;
+}
+
+function findPendingPipelineDraft(messages: PipeProductAssistantMessage[]): PendingPipelineDraft | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (
+      msg.role === 'assistant' &&
+      msg.kind === 'pipeline-create-preview' &&
+      msg.awaitingCreateConfirm &&
+      msg.previewBlueprint &&
+      msg.pendingGroupId
+    ) {
+      return {
+        messageId: msg.id,
+        blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+        groupId: msg.pendingGroupId,
+        groupName: msg.pendingGroupName,
+        slots: msg.collectedSlots ?? msg.createDraft?.slots,
+        prompt: msg.pendingCreatePrompt ?? '',
+      };
+    }
+  }
+  return null;
+}
+
+interface PendingApplyConfirm {
+  messageId: string;
+  blueprint: AiPipelineBlueprint;
+  basePipelineId: string;
+  changes: string[];
+}
+
+function findPendingApplyConfirm(messages: PipeProductAssistantMessage[]): PendingApplyConfirm | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (
+      msg.role === 'assistant' &&
+      msg.kind === 'pipeline-modify-preview' &&
+      msg.awaitingApplyConfirm &&
+      msg.previewBlueprint &&
+      msg.basePipelineId
+    ) {
+      return {
+        messageId: msg.id,
+        blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+        basePipelineId: msg.basePipelineId,
+        changes: msg.modifyChanges ?? [],
+      };
+    }
+  }
+  return null;
+}
+
+function findPipelineCandidatesByPrompt(prompt: string): PipelineItem[] {
+  const all = getAllPipelinesForAi();
+  const intent = analyzePipelineRunIntent(prompt);
+  const fromRun = searchPipelinesForRun(intent, all);
+  if (fromRun.length > 0) return fromRun;
+
+  const keyword = prompt
+    .replace(/改一下|修改|调整|更新|加个|加上|给|的|流水线|配置|步骤/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!keyword) return all.slice(0, 8);
+  return all.filter((item) => item.name.toLowerCase().includes(keyword)).slice(0, 8);
+}
+
+function blueprintFromYaml(
+  yamlContent: string,
+  pipelineName: string,
+  summary: string,
+  suggestions: string[] = [],
+  validationPassed = true,
+): AiPipelineBlueprint {
+  return {
+    pipelineName,
+    yamlContent,
+    summary,
+    suggestions,
+    scenario: 'host_script',
+    validationPassed,
+  };
+}
+
+function findPendingIntentClarify(
+  messages: PipeProductAssistantMessage[],
+): { messageId: string } | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (msg.role === 'assistant' && msg.kind === 'intent-clarify' && msg.awaitingIntentClarify) {
+      return { messageId: msg.id };
+    }
+  }
+  return null;
+}
+
 function findPendingPluginIdentifier(
   messages: PipeProductAssistantMessage[],
 ): PendingPluginIdentifier | null {
@@ -179,19 +377,66 @@ function getExistingPluginIdentifiers(): string[] {
 }
 
 export function PipeProductAiAssistantPage() {
-  const [session, setSession] = useState<PipeProductAiAssistantSession>(() => createPipeProductAssistantSession());
+  const [conversations, setConversations] = useState<PipeAiConversationRecord[]>(() =>
+    loadPipeAiConversations(CURRENT_USER.username),
+  );
+  const [activeId, setActiveId] = useState(() => {
+    const list = loadPipeAiConversations(CURRENT_USER.username);
+    return list[0]?.id ?? createBlankConversation().id;
+  });
   const [processing, setProcessing] = useState(false);
   const listEndRef = useRef<HTMLDivElement>(null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
 
+  const activeConversation =
+    conversations.find((item) => item.id === activeId) ?? conversations[0] ?? createBlankConversation();
+  const session = activeConversation.session;
   const { messages, draft: input } = session;
+
+  const persistConversations = useCallback((next: PipeAiConversationRecord[]) => {
+    const sorted = [...next].sort((a, b) => b.updatedAt - a.updatedAt);
+    setConversations(sorted);
+    savePipeAiConversations(sorted, CURRENT_USER.username);
+  }, []);
+
+  const setSession = useCallback(
+    (
+      updater:
+        | PipeProductAiAssistantSession
+        | ((prev: PipeProductAiAssistantSession) => PipeProductAiAssistantSession),
+    ) => {
+      const targetId = activeIdRef.current;
+      setConversations((prev) => {
+        const list = prev.length > 0 ? prev : [createBlankConversation()];
+        const next = list.map((item) => {
+          if (item.id !== targetId) return item;
+          const nextSession = typeof updater === 'function' ? updater(item.session) : updater;
+          return {
+            ...item,
+            session: nextSession,
+            title: deriveConversationTitle(nextSession.messages),
+            updatedAt: Date.now(),
+          };
+        });
+        const sorted = [...next].sort((a, b) => b.updatedAt - a.updatedAt);
+        savePipeAiConversations(sorted, CURRENT_USER.username);
+        return sorted;
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, processing]);
+  }, [messages, processing, activeId]);
 
-  const appendMessage = useCallback((msg: PipeProductAssistantMessage) => {
-    setSession((prev) => ({ ...prev, messages: [...prev.messages, msg] }));
-  }, []);
+  const appendMessage = useCallback(
+    (msg: PipeProductAssistantMessage) => {
+      setSession((prev) => ({ ...prev, messages: [...prev.messages, msg] }));
+    },
+    [setSession],
+  );
 
   const updateMessage = useCallback(
     (id: string, patch: Partial<Extract<PipeProductAssistantMessage, { role: 'assistant' }>>) => {
@@ -202,35 +447,127 @@ export function PipeProductAiAssistantPage() {
         ),
       }));
     },
-    [],
+    [setSession],
   );
 
-  const finalizePluginCreate = useCallback(
+  const confirmPluginSave = useCallback(
     (messageId: string, blueprint: AiPluginBlueprint) => {
       const bundle = buildPluginBundleFromBlueprint(blueprint);
       registerPipeAiPlugin(bundle);
       updateMessage(messageId, {
         kind: 'plugin-create-preview',
-        content: `插件「${bundle.plugin.name}」已创建完成。`,
+        content: '已确认保存。以下为最终配置预览。',
         pendingBlueprint: undefined,
         previewBlueprint: blueprint,
         createdPlugin: bundle.plugin,
         createdPluginVersionId: bundle.version.id,
+        awaitingCreateConfirm: false,
         steps: undefined,
       });
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'create-saved',
+        content: `插件「${bundle.plugin.name}」已保存。\n\n下一步可以：前往编辑完善开发配置，或继续告诉我你想调整的能力。`,
+        createdPlugin: bundle.plugin,
+        createdPluginVersionId: bundle.version.id,
+      });
       message.success(`插件「${bundle.plugin.name}」已创建`);
+    },
+    [appendMessage, updateMessage],
+  );
+
+  const showPluginPreview = useCallback(
+    (messageId: string, blueprint: AiPluginBlueprint) => {
+      updateMessage(messageId, {
+        kind: 'plugin-create-preview',
+        content: `插件「${blueprint.name}」预览已生成，确认后才会保存到插件中心。`,
+        pendingBlueprint: undefined,
+        previewBlueprint: blueprint,
+        createdPlugin: undefined,
+        createdPluginVersionId: undefined,
+        awaitingCreateConfirm: true,
+        followUpKind: 'plugin',
+        steps: undefined,
+      });
     },
     [updateMessage],
   );
 
+  const confirmPipelineSave = useCallback(
+    (messageId: string, blueprint: AiPipelineBlueprint, groupId: string) => {
+      const createdPipeline = buildPipelineItemFromBlueprint(blueprint, groupId);
+      registerPipeAiPipeline(createdPipeline);
+      updateMessage(messageId, {
+        kind: 'pipeline-create-preview',
+        content: '已确认保存。以下为最终配置预览。',
+        previewBlueprint: blueprint,
+        createdPipeline,
+        pendingGroupId: undefined,
+        awaitingCreateConfirm: false,
+        steps: undefined,
+      });
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'create-saved',
+        content: `流水线「${createdPipeline.name}」已保存（v${createdPipeline.version ?? '1.0.0'}）。\n\n下一步可以：前往编辑完善配置，或告诉我「运行这条流水线」试跑一次。`,
+        createdPipeline,
+      });
+      message.success(`流水线「${createdPipeline.name}」已创建`);
+    },
+    [appendMessage, updateMessage],
+  );
+
+  const confirmPipelineApply = useCallback(
+    (pending: PendingApplyConfirm) => {
+      const source = getAllPipelinesForAi().find((item) => item.id === pending.basePipelineId);
+      if (!source) {
+        message.error('应用失败：未找到目标流水线');
+        return;
+      }
+      ensurePipeAiPipelineTracked(source);
+      const updated = applyPipeAiPipelineNewVersion(
+        pending.basePipelineId,
+        pending.blueprint.yamlContent,
+        pending.changes.join('；') || pending.blueprint.summary,
+        pending.blueprint.pipelineName,
+      );
+      if (!updated) {
+        message.error('应用失败：未能写入新版本');
+        return;
+      }
+      updateMessage(pending.messageId, {
+        kind: 'pipeline-modify-preview',
+        content: '已应用修改。以下为最终配置预览。',
+        previewBlueprint: pending.blueprint,
+        createdPipeline: updated,
+        awaitingApplyConfirm: false,
+        basePipelineVersion: updated.version,
+        nextPipelineVersion: undefined,
+        steps: undefined,
+      });
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'create-saved',
+        content: `已保存为新版本 v${updated.version}。未点击「应用」前的修改不会写入流水线。`,
+        createdPipeline: updated,
+      });
+      message.success(`已保存流水线新版本 v${updated.version}`);
+    },
+    [appendMessage, updateMessage],
+  );
+
   const handleCreatePipeline = useCallback(
-    async (prompt: string, groupId: string) => {
+    async (prompt: string, groupId: string, slots?: PipeAiCollectedSlots) => {
+      const groupName = PIPELINE_GROUPS.find((g) => g.id === groupId)?.name;
       const workingId = createPipeProductMessageId();
       appendMessage({
         id: workingId,
         role: 'assistant',
         kind: 'working',
-        content: '正在根据您的描述生成流水线…',
+        content: '正在生成流水线草稿预览…',
         steps: [],
       });
       setProcessing(true);
@@ -248,50 +585,269 @@ export function PipeProductAiAssistantPage() {
           }));
         });
 
-        const createdPipeline = buildPipelineItemFromBlueprint(blueprint, groupId);
-        registerPipeAiPipeline(createdPipeline);
-
         updateMessage(workingId, {
           kind: 'pipeline-create-preview',
-          content: `流水线「${createdPipeline.name}」已创建完成。`,
+          content:
+            '已生成配置草稿与预览（尚未保存）。可继续对话修改草稿；点击「确认」后才会真实创建流水线。',
           previewBlueprint: blueprint,
-          createdPipeline,
+          pendingGroupId: groupId,
+          pendingGroupName: groupName,
+          pendingCreatePrompt: prompt,
+          collectedSlots: slots,
+          awaitingCreateConfirm: true,
+          followUpKind: 'pipeline',
           steps: undefined,
         });
-        message.success(`流水线「${createdPipeline.name}」已创建`);
       } catch {
         updateMessage(workingId, {
           kind: 'error',
-          content: '流水线生成失败，请稍后重试或补充更具体的场景描述',
+          content:
+            '这次没能生成流水线草稿。建议补充语言、构建工具或触发方式后再试，例如「在 Pipe项目 分组下创建一条 Maven 构建流水线」。',
           steps: undefined,
         });
       } finally {
         setProcessing(false);
       }
     },
-    [appendMessage, updateMessage],
+    [appendMessage, setSession, updateMessage],
   );
 
-  const handlePipelineGroupSelection = useCallback(
-    async (selection: string, pending: PendingPipelineGroupSelection) => {
-      const result = parsePipelineGroupName(selection);
-
-      if (!result.ok) {
+  const beginPipelineFromDraft = useCallback(
+    async (draft: PipelineCreateDraft) => {
+      const groupId = draft.slots.groupId;
+      if (!groupId) {
         appendMessage({
           id: createPipeProductMessageId(),
           role: 'assistant',
-          kind: 'pipeline-group-select',
-          content: result.reason,
+          kind: 'slot-follow-up',
+          content: formatSlotFollowUpMessage([buildSlotQuestion('group', draft.slots)]),
+          createDraft: {
+            ...draft,
+            phase: 'collect',
+            pendingQuestions: [buildSlotQuestion('group', draft.slots)],
+          },
+          followUpKind: 'pipeline',
+          pendingCreatePrompt: draft.originalPrompt,
+          awaitingSlotFollowUp: true,
+        });
+        return;
+      }
+      const enriched = enrichPromptWithSlots(draft.originalPrompt, draft.slots);
+      await handleCreatePipeline(enriched, groupId, draft.slots);
+    },
+    [appendMessage, handleCreatePipeline],
+  );
+
+  const handleModifyPipelineDraft = useCallback(
+    async (prompt: string, pending: PendingPipelineDraft) => {
+      updateMessage(pending.messageId, { awaitingCreateConfirm: false });
+      const workingId = createPipeProductMessageId();
+      appendMessage({
+        id: workingId,
+        role: 'assistant',
+        kind: 'working',
+        content: '正在按你的说明更新草稿…',
+        steps: [],
+      });
+      setProcessing(true);
+
+      try {
+        const result = await applyAiPipelineModificationAsync(
+          prompt,
+          pending.blueprint.yamlContent,
+          (_idx, stepMsg) => {
+            setSession((prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) => {
+                if (m.id !== workingId || m.role !== 'assistant') return m;
+                const steps = [...(m.steps ?? [])];
+                if (!steps.includes(stepMsg)) steps.push(stepMsg);
+                return { ...m, steps, content: stepMsg };
+              }),
+            }));
+          },
+        );
+
+        if (!result.ok) {
+          updateMessage(workingId, {
+            kind: 'error',
+            content: result.error ?? '未能更新草稿，请换种方式描述',
+            steps: undefined,
+          });
+          updateMessage(pending.messageId, { awaitingCreateConfirm: true });
+          return;
+        }
+
+        const nextBlueprint = blueprintFromYaml(
+          result.yamlContent,
+          pending.blueprint.pipelineName,
+          result.summary,
+          pending.blueprint.suggestions,
+          result.validationPassed,
+        );
+
+        updateMessage(workingId, {
+          kind: 'pipeline-create-preview',
+          content:
+            '草稿已更新（仍未保存）。可继续对话修改，或点击「确认」真实创建流水线。',
+          previewBlueprint: nextBlueprint,
+          pendingGroupId: pending.groupId,
+          pendingGroupName: pending.groupName,
           pendingCreatePrompt: pending.prompt,
-          awaitingGroupSelection: true,
+          collectedSlots: pending.slots,
+          modifyChanges: result.changes,
+          baseYaml: pending.blueprint.yamlContent,
+          awaitingCreateConfirm: true,
+          followUpKind: 'pipeline',
+          steps: undefined,
+        });
+      } catch {
+        updateMessage(workingId, {
+          kind: 'error',
+          content: '更新草稿失败，请稍后重试。',
+          steps: undefined,
+        });
+        updateMessage(pending.messageId, { awaitingCreateConfirm: true });
+      } finally {
+        setProcessing(false);
+      }
+    },
+    [appendMessage, setSession, updateMessage],
+  );
+
+  const handleModifyExistingPipeline = useCallback(
+    async (prompt: string, pipeline: PipelineItem) => {
+      const tracked = ensurePipeAiPipelineTracked(pipeline);
+      const yaml = tracked.yamlContent;
+      if (!yaml) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: `流水线「${tracked.name}」暂无 YAML 配置，无法在对话中修改。请先到编排页完善配置。`,
         });
         return;
       }
 
-      updateMessage(pending.messageId, { awaitingGroupSelection: false });
-      await handleCreatePipeline(pending.prompt, result.group.id);
+      const workingId = createPipeProductMessageId();
+      appendMessage({
+        id: workingId,
+        role: 'assistant',
+        kind: 'working',
+        content: `正在修改流水线「${tracked.name}」…`,
+        steps: [],
+      });
+      setProcessing(true);
+
+      try {
+        const result = await applyAiPipelineModificationAsync(prompt, yaml, (_idx, stepMsg) => {
+          setSession((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) => {
+              if (m.id !== workingId || m.role !== 'assistant') return m;
+              const steps = [...(m.steps ?? [])];
+              if (!steps.includes(stepMsg)) steps.push(stepMsg);
+              return { ...m, steps, content: stepMsg };
+            }),
+          }));
+        });
+
+        if (!result.ok) {
+          updateMessage(workingId, {
+            kind: 'error',
+            content: result.error ?? '未能完成修改，请换种方式描述',
+            steps: undefined,
+          });
+          return;
+        }
+
+        const nextBlueprint = blueprintFromYaml(
+          result.yamlContent,
+          tracked.name,
+          result.summary,
+          [],
+          result.validationPassed,
+        );
+        const nextVersion = peekNextPipelineVersion(tracked.id);
+
+        updateMessage(workingId, {
+          kind: 'pipeline-modify-preview',
+          content: `已生成修改预览（尚未写入）。点击「应用」将保存为新版本 v${nextVersion}；不应用则不会保存修改。`,
+          previewBlueprint: nextBlueprint,
+          basePipelineId: tracked.id,
+          basePipelineVersion: tracked.version ?? '1.0.0',
+          nextPipelineVersion: nextVersion,
+          modifyChanges: result.changes,
+          baseYaml: yaml,
+          awaitingApplyConfirm: true,
+          selectedPipeline: tracked,
+          steps: undefined,
+        });
+      } catch {
+        updateMessage(workingId, {
+          kind: 'error',
+          content: '修改失败，请稍后重试。',
+          steps: undefined,
+        });
+      } finally {
+        setProcessing(false);
+      }
     },
-    [appendMessage, handleCreatePipeline, updateMessage],
+    [appendMessage, setSession, updateMessage],
+  );
+
+  const startModifyPipelineFlow = useCallback(
+    async (prompt: string) => {
+      const candidates = findPipelineCandidatesByPrompt(prompt);
+      if (candidates.length === 0) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content:
+            '没有找到可修改的流水线。请补充名称，例如「给 Pipe_Java_编译构建-日常 加一个单元测试步骤」。',
+        });
+        return;
+      }
+      if (candidates.length === 1) {
+        await handleModifyExistingPipeline(prompt, candidates[0]);
+        return;
+      }
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'pipeline-candidates',
+        content: `找到 ${candidates.length} 条可能要修改的流水线，请先选择：`,
+        intent: analyzePipelineRunIntent(prompt),
+        candidates,
+        awaitingPipelineSelection: true,
+        pendingCreatePrompt: prompt,
+        followUpKind: 'pipeline',
+      });
+    },
+    [appendMessage, handleModifyExistingPipeline],
+  );
+
+  const startPipelineFollowUp = useCallback(
+    (prompt: string, subtype: PipelineCreateSubtype = 'build') => {
+      const draft = createPipelineDraft(prompt, subtype);
+      if (draft.phase === 'confirm') {
+        void beginPipelineFromDraft(draft);
+        return;
+      }
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'slot-follow-up',
+        content: formatSlotFollowUpMessage(draft.pendingQuestions),
+        createDraft: draft,
+        followUpQuestions: draft.pendingQuestions,
+        followUpKind: 'pipeline',
+        pendingCreatePrompt: prompt,
+        awaitingSlotFollowUp: true,
+      });
+    },
+    [appendMessage, beginPipelineFromDraft],
   );
 
   const handleCreatePlugin = useCallback(
@@ -302,7 +858,7 @@ export function PipeProductAiAssistantPage() {
         id: workingId,
         role: 'assistant',
         kind: 'working',
-        content: '正在根据您的描述生成插件配置…',
+        content: '正在根据你的描述生成插件预览…',
         steps: [],
       });
       setProcessing(true);
@@ -325,27 +881,265 @@ export function PipeProductAiAssistantPage() {
         );
 
         if (shouldSkipPluginIdentifierConfirm(prompt, blueprint, existingIdentifiers)) {
-          finalizePluginCreate(workingId, blueprint);
+          showPluginPreview(workingId, blueprint);
           return;
         }
 
         updateMessage(workingId, {
           kind: 'plugin-identifier-confirm',
-          content: '插件配置已生成，请确认插件名称与标识。',
+          content: '插件配置已生成，请先确认名称与标识，再进入预览确认保存。',
           pendingBlueprint: blueprint,
           steps: undefined,
         });
       } catch {
         updateMessage(workingId, {
           kind: 'error',
-          content: '插件生成失败，请稍后重试或补充更具体的能力描述',
+          content:
+            '这次没能生成插件，可能是能力描述还不够具体。\n建议：补充插件用途或技术栈后再试，例如「创建一个 Maven 构建插件」。\n也可以直接重试当前描述。',
           steps: undefined,
         });
       } finally {
         setProcessing(false);
       }
     },
-    [appendMessage, finalizePluginCreate, updateMessage],
+    [appendMessage, showPluginPreview, updateMessage],
+  );
+
+  const startPluginFollowUp = useCallback(
+    (prompt: string) => {
+      const slots = extractSlotsFromPrompt(prompt);
+      const pending = getPendingQuestions(slots, 'plugin');
+      if (pending.length === 0) {
+        void handleCreatePlugin(enrichPromptWithSlots(prompt, slots));
+        return;
+      }
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'slot-follow-up',
+        content: formatSlotFollowUpMessage(pending, '好的，我们来创建插件。先确认一下用途～'),
+        collectedSlots: slots,
+        followUpQuestions: pending,
+        followUpKind: 'plugin',
+        pendingCreatePrompt: prompt,
+        awaitingSlotFollowUp: true,
+      });
+    },
+    [appendMessage, handleCreatePlugin],
+  );
+
+  const handlePipelineGroupSelection = useCallback(
+    async (selection: string, pending: PendingPipelineGroupSelection) => {
+      updateMessage(pending.messageId, { awaitingGroupSelection: false });
+      const draft = createPipelineDraft(pending.prompt, 'build');
+      const withGroupQuestion =
+        draft.pendingQuestions.length > 0
+          ? draft
+          : {
+              ...draft,
+              pendingQuestions: [buildSlotQuestion('group', draft.slots)],
+              phase: 'collect' as const,
+            };
+      const result = applyFollowUpAnswers(selection, {
+        ...withGroupQuestion,
+        pendingQuestions:
+          withGroupQuestion.pendingQuestions[0]?.slot === 'group'
+            ? withGroupQuestion.pendingQuestions
+            : [buildSlotQuestion('group', withGroupQuestion.slots), ...withGroupQuestion.pendingQuestions].slice(
+                0,
+                3,
+              ),
+      });
+
+      if (!result.ok) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'slot-follow-up',
+          content: result.reason,
+          createDraft: withGroupQuestion,
+          followUpQuestions: withGroupQuestion.pendingQuestions,
+          followUpKind: 'pipeline',
+          pendingCreatePrompt: pending.prompt,
+          awaitingSlotFollowUp: true,
+        });
+        return;
+      }
+
+      if (result.draft.phase === 'collect') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'slot-follow-up',
+          content: formatSlotFollowUpMessage(result.draft.pendingQuestions),
+          createDraft: result.draft,
+          followUpQuestions: result.draft.pendingQuestions,
+          followUpKind: 'pipeline',
+          pendingCreatePrompt: pending.prompt,
+          awaitingSlotFollowUp: true,
+        });
+        return;
+      }
+
+      await beginPipelineFromDraft(result.draft);
+    },
+    [appendMessage, beginPipelineFromDraft, updateMessage],
+  );
+
+  const handleSlotFollowUp = useCallback(
+    async (selection: string, pending: PendingSlotFollowUp) => {
+      updateMessage(pending.messageId, { awaitingSlotFollowUp: false });
+
+      if (pending.kind === 'plugin') {
+        const slots = pending.draft?.slots ?? extractSlotsFromPrompt(pending.prompt);
+        const questions =
+          pending.draft?.pendingQuestions ??
+          getPendingQuestions(slots, 'plugin');
+        const result = applyPluginFollowUpAnswers(selection, slots, questions, pending.prompt);
+        if (!result.ok) {
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'slot-follow-up',
+            content: result.reason,
+            collectedSlots: slots,
+            followUpQuestions: questions,
+            followUpKind: 'plugin',
+            pendingCreatePrompt: pending.prompt,
+            awaitingSlotFollowUp: true,
+          });
+          return;
+        }
+        if (result.phase === 'collect') {
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'slot-follow-up',
+            content: formatSlotFollowUpMessage(result.pendingQuestions),
+            collectedSlots: result.slots,
+            followUpQuestions: result.pendingQuestions,
+            followUpKind: 'plugin',
+            pendingCreatePrompt: pending.prompt,
+            awaitingSlotFollowUp: true,
+          });
+          return;
+        }
+        await handleCreatePlugin(enrichPromptWithSlots(pending.prompt, result.slots));
+        return;
+      }
+
+      const draft = pending.draft ?? createPipelineDraft(pending.prompt, 'build');
+      const result = applyFollowUpAnswers(selection, draft);
+      if (!result.ok) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'slot-follow-up',
+          content: result.reason,
+          createDraft: draft,
+          followUpQuestions: draft.pendingQuestions,
+          followUpKind: 'pipeline',
+          pendingCreatePrompt: pending.prompt,
+          awaitingSlotFollowUp: true,
+        });
+        return;
+      }
+
+      if (result.draft.phase === 'collect') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'slot-follow-up',
+          content: formatSlotFollowUpMessage(result.draft.pendingQuestions),
+          createDraft: result.draft,
+          followUpQuestions: result.draft.pendingQuestions,
+          followUpKind: 'pipeline',
+          pendingCreatePrompt: pending.prompt,
+          awaitingSlotFollowUp: true,
+        });
+        return;
+      }
+
+      await beginPipelineFromDraft(result.draft);
+    },
+    [appendMessage, beginPipelineFromDraft, handleCreatePlugin, updateMessage],
+  );
+
+  const handlePreviewConfirm = useCallback(
+    (pending: PendingCreateConfirm) => {
+      const target = messages.find((m) => m.id === pending.messageId && m.role === 'assistant');
+      if (!target || target.role !== 'assistant' || !target.previewBlueprint) return;
+
+      if (pending.kind === 'pipeline') {
+        const groupId = target.pendingGroupId;
+        if (!groupId) {
+          message.warning('缺少目标分组，请重新创建');
+          return;
+        }
+        confirmPipelineSave(
+          pending.messageId,
+          target.previewBlueprint as AiPipelineBlueprint,
+          groupId,
+        );
+        return;
+      }
+
+      confirmPluginSave(pending.messageId, target.previewBlueprint as AiPluginBlueprint);
+    },
+    [confirmPipelineSave, confirmPluginSave, messages],
+  );
+
+  const handleCreateConfirm = useCallback(
+    async (selection: string, pending: PendingCreateConfirm) => {
+      if (isConfirmReply(selection)) {
+        handlePreviewConfirm(pending);
+        return;
+      }
+
+      if (pending.kind === 'pipeline') {
+        const draft = findPendingPipelineDraft(messages);
+        if (draft) {
+          await handleModifyPipelineDraft(selection, draft);
+          return;
+        }
+      }
+
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'error',
+        content:
+          '草稿模式下可直接描述要改的内容；确认保存请点击「确认」或回复「确认」。',
+      });
+    },
+    [appendMessage, handleModifyPipelineDraft, handlePreviewConfirm, messages],
+  );
+
+  const handleApplyConfirm = useCallback(
+    async (selection: string, pending: PendingApplyConfirm) => {
+      if (isConfirmReply(selection) || /^(应用|应用修改|保存版本)$/i.test(selection.trim())) {
+        confirmPipelineApply(pending);
+        return;
+      }
+
+      // 继续对话修改：基于当前修改预览再改一版，仍需应用
+      updateMessage(pending.messageId, { awaitingApplyConfirm: false });
+      const source = getAllPipelinesForAi().find((item) => item.id === pending.basePipelineId);
+      if (!source) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: '未找到原流水线，无法继续修改。',
+        });
+        return;
+      }
+      await handleModifyExistingPipeline(selection, {
+        ...source,
+        yamlContent: pending.blueprint.yamlContent,
+      });
+    },
+    [appendMessage, confirmPipelineApply, handleModifyExistingPipeline, updateMessage],
   );
 
   const handlePluginIdentifierAdjustment = useCallback(
@@ -393,6 +1187,15 @@ export function PipeProductAiAssistantPage() {
       }
 
       updateMessage(pending.messageId, { awaitingPipelineSelection: false });
+
+      if (pending.purpose === 'modify') {
+        await handleModifyExistingPipeline(
+          pending.modifyPrompt ?? prompt,
+          result.pipeline,
+        );
+        return;
+      }
+
       appendMessage({
         id: createPipeProductMessageId(),
         role: 'assistant',
@@ -403,7 +1206,7 @@ export function PipeProductAiAssistantPage() {
         configConfirmed: false,
       });
     },
-    [appendMessage, updateMessage],
+    [appendMessage, handleModifyExistingPipeline, updateMessage],
   );
 
   const handleRunPipeline = useCallback(
@@ -513,12 +1316,12 @@ export function PipeProductAiAssistantPage() {
 
       await new Promise((resolve) => setTimeout(resolve, 600));
 
-      const candidates = searchPipelinesForRun(intent, PIPELINES);
+      const candidates = searchPipelinesForRun(intent, getAllPipelinesForAi());
 
       if (candidates.length === 0) {
         updateMessage(workingId, {
           kind: 'error',
-          content: `未在${intent.groupName ? `「${intent.groupName}」` : '当前空间'}找到匹配的流水线，请补充流水线名称或更换分组后重试。`,
+          content: `在${intent.groupName ? `「${intent.groupName}」` : '当前空间'}里暂时没找到匹配的流水线。\n可以换个更完整的名称再试，或先说一下分组，例如「运行 Pipe项目 的 Java 编译构建流水线」。`,
           steps: undefined,
         });
         setProcessing(false);
@@ -551,63 +1354,202 @@ export function PipeProductAiAssistantPage() {
     [appendMessage, updateMessage],
   );
 
-  const handleDiagnoseIntent = useCallback(() => {
-    appendMessage({
-      id: createPipeProductMessageId(),
-      role: 'assistant',
-      kind: 'error',
-      content:
-        '智能排错需在流水线运行失败后查看。你可以先发送「运行 xxx 流水线」触发一次运行；若失败，我将自动给出根因分析与修复建议。也可在图形化运行详情页的 Devtool 中查看 AI 排错侧栏。',
-    });
-  }, [appendMessage]);
+  const handleDiagnoseIntent = useCallback(
+    (primary?: string) => {
+      if (primary === 'troubleshoot.slow') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content:
+            '好的，我来帮你看耗时问题～\n目前可以先「运行 xxx 流水线」收集一次完整日志；跑完后告诉我卡在哪个阶段，我会给出加速建议。也可以在运行详情页的 Devtool 中查看 AI 排错侧栏。',
+        });
+        return;
+      }
+      if (primary === 'troubleshoot.deploy') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content:
+            '收到，我先帮你看部署失败～\n你可以发「运行 xxx 流水线」复现一次；失败后我会分析部署阶段日志。也可以直接打开最近失败的运行详情页查看 AI 排错。',
+        });
+        return;
+      }
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'error',
+        content:
+          '好的，我先帮你排查问题～\n智能排错会在流水线运行失败后自动出现。你可以先发「运行 xxx 流水线」试跑一次；若失败，我会给出根因分析与修复建议。',
+      });
+    },
+    [appendMessage],
+  );
 
   const handleUserPrompt = useCallback(
     async (prompt: string) => {
       const intent = analyzePipeAiIntent(prompt);
 
+      if (intent.deferredHint && intent.action !== 'diagnose') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: `${intent.deferredHint}。`,
+        });
+      }
+
+      if (needsIntentClarify(intent)) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'intent-clarify',
+          content: formatIntentClarifyMessage(),
+          awaitingIntentClarify: true,
+        });
+        return;
+      }
+
       switch (intent.action) {
-        case 'create_pipeline': {
-          const group = extractPipelineGroupFromPrompt(prompt);
-          if (!group) {
-            appendMessage({
-              id: createPipeProductMessageId(),
-              role: 'assistant',
-              kind: 'pipeline-group-select',
-              content: formatPipelineGroupGuidanceMessage(),
-              pendingCreatePrompt: prompt,
-              awaitingGroupSelection: true,
-            });
-            return;
-          }
-          await handleCreatePipeline(prompt, group.id);
+        case 'create_pipeline':
+          startPipelineFollowUp(prompt, intent.subtype ?? 'build');
           return;
-        }
         case 'create_plugin':
-          await handleCreatePlugin(prompt);
+          startPluginFollowUp(prompt);
           return;
         case 'run':
           await handleSearchPipelines(prompt);
           return;
         case 'diagnose':
-          handleDiagnoseIntent();
+          if (intent.deferredHint) {
+            appendMessage({
+              id: createPipeProductMessageId(),
+              role: 'assistant',
+              kind: 'error',
+              content: `${intent.deferredHint}。\n你可以先发「运行 xxx 流水线」复现问题；失败后我会给出根因与修复建议。`,
+            });
+          } else {
+            handleDiagnoseIntent(intent.primary);
+          }
           return;
-        default:
+        case 'modify_pipeline':
+          await startModifyPipelineFlow(prompt);
+          return;
+        case 'delete_pipeline':
           appendMessage({
             id: createPipeProductMessageId(),
             role: 'assistant',
             kind: 'error',
             content:
-              '暂未理解你的意图。你可以尝试：「创建一条 Java 构建流水线」「创建一个 Maven 构建插件」，或「运行 Pipe 项目的 Java 编译构建流水线」。',
+              '删除流水线需要二次确认，且不可恢复。请回复完整流水线名称，例如「确认删除流水线 Pipe_Java_编译构建-日常」。',
+          });
+          return;
+        case 'modify_plugin':
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'error',
+            content:
+              '好的。请描述要改的插件与改动点，例如「给 Maven 构建插件加一个跳过测试的开关」。也可在插件开发页打开 AI 助手继续改。',
+          });
+          return;
+        case 'search_plugin':
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'error',
+            content:
+              '我可以帮你找插件～请补充关键词，例如「有没有 Maven 构建插件」或「找个 Sonar 扫描插件」。也可直接去插件中心搜索。',
+          });
+          return;
+        case 'query':
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'error',
+            content:
+              intent.primary === 'query.history'
+                ? '好的。可以说「最近跑了什么」或指定流水线名称；也可以先「运行 xxx 流水线」后再看结果摘要。'
+                : '好的。可以说「看看某某流水线状态」，或直接「运行 xxx 流水线」查看最新运行结果。',
+          });
+          return;
+        case 'knowledge':
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'error',
+            content: [
+              '我可以帮你：',
+              'A. 创建构建 / 部署 / 质量流水线',
+              'B. 创建或查找插件',
+              'C. 触发运行并排错',
+              'D. 查询流水线状态 / 历史',
+              '',
+              '直接说出目标即可，例如「在 Pipe项目 分组下创建一条 Java 构建流水线」。',
+            ].join('\n'),
+          });
+          return;
+        default:
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'intent-clarify',
+            content: formatIntentClarifyMessage(),
+            awaitingIntentClarify: true,
           });
       }
     },
     [
       appendMessage,
-      handleCreatePipeline,
-      handleCreatePlugin,
       handleDiagnoseIntent,
       handleSearchPipelines,
+      startModifyPipelineFlow,
+      startPipelineFollowUp,
+      startPluginFollowUp,
     ],
+  );
+
+  const handleIntentClarify = useCallback(
+    async (selection: string, pending: { messageId: string }) => {
+      const clarified = parseIntentClarifyChoice(selection);
+      updateMessage(pending.messageId, { awaitingIntentClarify: false });
+
+      if (!clarified) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'intent-clarify',
+          content: formatIntentClarifyMessage(),
+          awaitingIntentClarify: true,
+        });
+        return;
+      }
+
+      if (clarified === 'create_pipeline') {
+        startPipelineFollowUp('创建一条构建流水线', 'build');
+        return;
+      }
+
+      if (clarified === 'create_plugin') {
+        startPluginFollowUp('创建一个插件');
+        return;
+      }
+
+      if (clarified === 'diagnose') {
+        handleDiagnoseIntent();
+        return;
+      }
+
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'error',
+        content:
+          '好的。你可以告诉我流水线名称来触发运行，例如「运行 Pipe 项目的 Java 编译构建流水线」；也可以说「看看最近构建状态」。',
+      });
+    },
+    [appendMessage, handleDiagnoseIntent, startPipelineFollowUp, startPluginFollowUp, updateMessage],
   );
 
   const handleSend = async () => {
@@ -617,16 +1559,25 @@ export function PipeProductAiAssistantPage() {
     const pendingConfig = findPendingRunConfig(messages);
     const pendingSelection = findPendingPipelineSelection(messages);
     const pendingGroupSelection = findPendingPipelineGroupSelection(messages);
+    const pendingSlotFollowUp = findPendingSlotFollowUp(messages);
+    const pendingCreateConfirm = findPendingCreateConfirm(messages);
+    const pendingApplyConfirm = findPendingApplyConfirm(messages);
+    const pendingIntentClarify = findPendingIntentClarify(messages);
     const pendingPluginId = findPendingPluginIdentifier(messages);
     const minLength =
-      pendingConfig || pendingSelection || pendingGroupSelection || pendingPluginId
+      pendingConfig ||
+      pendingSelection ||
+      pendingGroupSelection ||
+      pendingSlotFollowUp ||
+      pendingCreateConfirm ||
+      pendingApplyConfirm ||
+      pendingIntentClarify ||
+      pendingPluginId
         ? 1
         : getPipeAiMinPromptLength(analyzePipeAiIntent(trimmed));
 
     if (trimmed.length < minLength) {
-      if (minLength === 8) {
-        message.warning('请至少用 8 个字描述要创建的流水线或插件');
-      }
+      message.warning('再多写几个字描述一下目标会更准确～');
       return;
     }
 
@@ -641,8 +1592,28 @@ export function PipeProductAiAssistantPage() {
       return;
     }
 
+    if (pendingSlotFollowUp) {
+      await handleSlotFollowUp(trimmed, pendingSlotFollowUp);
+      return;
+    }
+
+    if (pendingCreateConfirm) {
+      await handleCreateConfirm(trimmed, pendingCreateConfirm);
+      return;
+    }
+
+    if (pendingApplyConfirm) {
+      await handleApplyConfirm(trimmed, pendingApplyConfirm);
+      return;
+    }
+
     if (pendingGroupSelection) {
       await handlePipelineGroupSelection(trimmed, pendingGroupSelection);
+      return;
+    }
+
+    if (pendingIntentClarify) {
+      await handleIntentClarify(trimmed, pendingIntentClarify);
       return;
     }
 
@@ -670,12 +1641,53 @@ export function PipeProductAiAssistantPage() {
     setSession(createPipeProductAssistantSession());
   };
 
+  const handleCreateConversation = () => {
+    if (processing) {
+      message.warning('请等待当前回复完成后再新建会话');
+      return;
+    }
+    const blank = createBlankConversation();
+    persistConversations(upsertConversation(conversations, blank));
+    setActiveId(blank.id);
+  };
+
+  const handleSelectConversation = (id: string) => {
+    if (id === activeId) return;
+    if (processing) {
+      message.warning('请等待当前回复完成后再切换会话');
+      return;
+    }
+    setActiveId(id);
+  };
+
+  const handleDeleteConversation = (id: string) => {
+    if (processing && id === activeId) {
+      message.warning('请等待当前回复完成后再删除');
+      return;
+    }
+    const remaining = conversations.filter((item) => item.id !== id);
+    if (remaining.length === 0) {
+      const blank = createBlankConversation();
+      persistConversations([blank]);
+      setActiveId(blank.id);
+      return;
+    }
+    persistConversations(remaining);
+    if (id === activeId) {
+      setActiveId(remaining[0].id);
+    }
+  };
+
   const pendingRunConfig = useMemo(() => findPendingRunConfig(messages), [messages]);
   const pendingPipelineSelection = useMemo(() => findPendingPipelineSelection(messages), [messages]);
   const pendingPipelineGroupSelection = useMemo(
     () => findPendingPipelineGroupSelection(messages),
     [messages],
   );
+  const pendingSlotFollowUp = useMemo(() => findPendingSlotFollowUp(messages), [messages]);
+  const pendingCreateConfirm = useMemo(() => findPendingCreateConfirm(messages), [messages]);
+  const pendingApplyConfirm = useMemo(() => findPendingApplyConfirm(messages), [messages]);
+  const pendingIntentClarify = useMemo(() => findPendingIntentClarify(messages), [messages]);
   const pendingPluginIdentifier = useMemo(() => findPendingPluginIdentifier(messages), [messages]);
   const hasConversation = messages.length > 1;
   const minInputLength = useMemo(() => {
@@ -683,19 +1695,27 @@ export function PipeProductAiAssistantPage() {
       pendingRunConfig ||
       pendingPipelineSelection ||
       pendingPipelineGroupSelection ||
+      pendingSlotFollowUp ||
+      pendingCreateConfirm ||
+      pendingApplyConfirm ||
+      pendingIntentClarify ||
       pendingPluginIdentifier
     ) {
       return 1;
     }
     const trimmed = input.trim();
-    if (!trimmed) return 6;
+    if (!trimmed) return 4;
     return getPipeAiMinPromptLength(analyzePipeAiIntent(trimmed));
   }, [
     input,
+    pendingApplyConfirm,
+    pendingCreateConfirm,
+    pendingIntentClarify,
     pendingPipelineGroupSelection,
     pendingPipelineSelection,
     pendingPluginIdentifier,
     pendingRunConfig,
+    pendingSlotFollowUp,
   ]);
   const sendDisabled = processing || !input.trim() || input.trim().length < minInputLength;
 
@@ -704,67 +1724,130 @@ export function PipeProductAiAssistantPage() {
     if (pendingPipelineSelection) {
       return buildPipelineSelectionExamples(pendingPipelineSelection.candidates);
     }
+    if (pendingSlotFollowUp) {
+      const questions =
+        pendingSlotFollowUp.draft?.pendingQuestions ??
+        (messages.find((m) => m.id === pendingSlotFollowUp.messageId && m.role === 'assistant') as
+          | Extract<PipeProductAssistantMessage, { role: 'assistant' }>
+          | undefined)?.followUpQuestions ??
+        [];
+      return buildFollowUpExamples(questions);
+    }
+    if (pendingCreateConfirm) {
+      return ['确认', '加一个单元测试步骤', '触发改成手动'];
+    }
+    if (pendingApplyConfirm) {
+      return ['应用', '再加一个通知步骤'];
+    }
     if (pendingPipelineGroupSelection) {
-      return buildPipelineGroupNameExamples();
+      return ['A', '随便', 'Pipe项目'];
+    }
+    if (pendingIntentClarify) {
+      return ['A', 'B', 'C', 'D'];
     }
     return PIPE_PRODUCT_AI_PROMPT_EXAMPLES;
-  }, [pendingPipelineGroupSelection, pendingPipelineSelection, pendingRunConfig]);
+  }, [
+    messages,
+    pendingApplyConfirm,
+    pendingCreateConfirm,
+    pendingIntentClarify,
+    pendingPipelineGroupSelection,
+    pendingPipelineSelection,
+    pendingRunConfig,
+    pendingSlotFollowUp,
+  ]);
 
   const composerPlaceholder = pendingRunConfig
     ? '以 key:value 调整并运行，例如 branch: release、JDK_VERSION: 11；默认配置发送「确认运行」'
     : pendingPipelineSelection
       ? '输入序号或流水线名称，例如 1 或 Pipe_Java_编译构建-日常'
-      : pendingPipelineGroupSelection
-        ? '补充分组名，例如 Pipe项目 或 在 Pipe项目 分组下创建…'
-        : pendingPluginIdentifier
-          ? '输入标识调整，例如：标识改为 maven_custom_build'
-          : '描述你的 DevOps 目标，例如：创建流水线、创建插件、触发运行…';
+      : pendingSlotFollowUp
+        ? '回复字母（如 A 或 1A 2B），或说「随便」'
+        : pendingCreateConfirm
+          ? '草稿可继续修改，例如「加单元测试」；保存请回复「确认」'
+          : pendingApplyConfirm
+            ? '可继续描述修改，或回复「应用」保存为新版本'
+            : pendingPipelineGroupSelection
+              ? '回复 A / 分组名，或说「随便」使用推荐项'
+              : pendingIntentClarify
+                ? '回复 A / B / C / D，或直接说出具体需求'
+                : pendingPluginIdentifier
+                  ? '输入标识调整，例如：标识改为 maven_custom_build'
+                  : '描述你的目标，例如：创建流水线、创建插件、触发运行…';
 
   const composerHint = pendingRunConfig
     ? 'Enter 发送 · key:value 发送即应用并运行'
     : pendingPipelineSelection
       ? 'Enter 发送 · 输入序号或名称选择流水线'
-      : pendingPipelineGroupSelection
-        ? 'Enter 发送 · 在对话中补充分组名'
-        : pendingPluginIdentifier
-          ? 'Enter 发送 · 仅可调整插件标识'
-          : 'Enter 发送 · Shift+Enter 换行 · 创建场景至少 8 字';
+      : pendingSlotFollowUp
+        ? 'Enter 发送 · 选择题回复即可'
+        : pendingCreateConfirm
+          ? 'Enter 发送 · 确认后真实创建，否则保持草稿'
+          : pendingApplyConfirm
+            ? 'Enter 发送 · 应用后保存新版本'
+            : pendingPipelineGroupSelection
+              ? 'Enter 发送 · 选择题回复即可'
+              : pendingIntentClarify
+                ? 'Enter 发送 · 回复字母即可'
+                : pendingPluginIdentifier
+                  ? 'Enter 发送 · 仅可调整插件标识'
+                  : 'Enter 发送 · Shift+Enter 换行';
 
   const suggestionsLabel = pendingRunConfig
     ? '可以继续说'
-    : pendingPipelineSelection || pendingPipelineGroupSelection
-      ? '选择示例'
+    : pendingPipelineSelection ||
+        pendingPipelineGroupSelection ||
+        pendingSlotFollowUp ||
+        pendingCreateConfirm ||
+        pendingApplyConfirm ||
+        pendingIntentClarify
+      ? '快捷选项'
       : '试试这些示例';
 
   return (
     <div className="plugin-ai-assistant pipe-product-ai-assistant">
-      <header className="plugin-ai-assistant__topbar">
-        <div className="plugin-ai-assistant__topbar-left">
-          <div className="plugin-ai-assistant__brand">
-            <div className="plugin-ai-assistant__brand-icon">
-              <RobotOutlined />
-            </div>
-            <span className="plugin-ai-assistant__title">Pipe AI</span>
-          </div>
-        </div>
-        <div className="plugin-ai-assistant__topbar-right">
-          {hasConversation && (
-            <Button
-              size="small"
-              type="text"
-              className="plugin-ai-assistant__clear-btn"
-              icon={<DeleteOutlined />}
-              onClick={handleClearSession}
-            >
-              清空会话
-            </Button>
-          )}
-        </div>
-      </header>
+      <div className="pipe-product-ai-assistant__layout">
+        <PipeAiSessionSidebar
+          conversations={conversations}
+          activeId={activeConversation.id}
+          onSelect={handleSelectConversation}
+          onCreate={handleCreateConversation}
+          onDelete={handleDeleteConversation}
+        />
 
-      <div className="plugin-ai-assistant__body">
-        <div className="plugin-ai-assistant__chat">
-          {messages.map((msg) => {
+        <div className="pipe-product-ai-assistant__main">
+          <header className="plugin-ai-assistant__topbar">
+            <div className="plugin-ai-assistant__topbar-left">
+              <div className="plugin-ai-assistant__brand">
+                <div className="plugin-ai-assistant__brand-icon">
+                  <RobotOutlined />
+                </div>
+                <div className="pipe-product-ai-assistant__title-wrap">
+                  <span className="plugin-ai-assistant__title">Pipe AI</span>
+                  <span className="pipe-product-ai-assistant__subtitle" title={activeConversation.title}>
+                    {activeConversation.title}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="plugin-ai-assistant__topbar-right">
+              {hasConversation && (
+                <Button
+                  size="small"
+                  type="text"
+                  className="plugin-ai-assistant__clear-btn"
+                  icon={<DeleteOutlined />}
+                  onClick={handleClearSession}
+                >
+                  清空当前会话
+                </Button>
+              )}
+            </div>
+          </header>
+
+          <div className="plugin-ai-assistant__body">
+            <div className="plugin-ai-assistant__chat">
+              {messages.map((msg) => {
             if (msg.role === 'user') {
               return (
                 <div key={msg.id} className="plugin-ai-assistant__row plugin-ai-assistant__row--user">
@@ -785,6 +1868,7 @@ export function PipeProductAiAssistantPage() {
               msg.kind === 'run-success' ||
               msg.kind === 'run-failure' ||
               msg.kind === 'pipeline-create-preview' ||
+              msg.kind === 'pipeline-modify-preview' ||
               msg.kind === 'plugin-create-preview' ||
               msg.kind === 'plugin-identifier-confirm';
             const isWelcome = msg.kind === 'welcome';
@@ -802,7 +1886,7 @@ export function PipeProductAiAssistantPage() {
                 </div>
                 <div className="plugin-ai-assistant__message">
                   {!isWelcome && !isWide && (
-                    <span className="plugin-ai-assistant__sender">Pipe AI</span>
+                    <span className="plugin-ai-assistant__sender">Gitee Pipe 智能助手</span>
                   )}
                   <div
                     className={`plugin-ai-assistant__bubble plugin-ai-assistant__bubble--assistant${
@@ -860,8 +1944,10 @@ export function PipeProductAiAssistantPage() {
                         'run-success',
                         'run-failure',
                         'pipeline-create-preview',
+                        'pipeline-modify-preview',
                         'plugin-create-preview',
                         'plugin-identifier-confirm',
+                        'create-saved',
                       ].includes(msg.kind) &&
                       msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
 
@@ -876,6 +1962,7 @@ export function PipeProductAiAssistantPage() {
                               'run-success',
                               'run-failure',
                               'pipeline-create-preview',
+                              'pipeline-modify-preview',
                               'plugin-create-preview',
                             ].includes(msg.kind) ? (
                               <CheckCircleOutlined className="plugin-ai-assistant__step-done" />
@@ -929,15 +2016,62 @@ export function PipeProductAiAssistantPage() {
                     {msg.kind === 'pipeline-create-preview' && msg.previewBlueprint && (
                       <>
                         {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
+                        <PipeAiPipelineDraftSummary
+                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
+                          slots={msg.collectedSlots ?? msg.createDraft?.slots}
+                          groupName={msg.pendingGroupName ?? msg.createdPipeline?.groupName}
+                          mode="create"
+                          changes={msg.modifyChanges}
+                          saved={Boolean(msg.createdPipeline && !msg.awaitingCreateConfirm)}
+                        />
                         <PipelineAiCreatePreviewView
                           blueprint={msg.previewBlueprint as AiPipelineBlueprint}
+                          baseYaml={msg.baseYaml}
                           showFooter={false}
                         />
-                        {msg.createdPipeline && (
-                          <PipeAiCreateLocationFooter
-                            location={`侧栏「流水线」> 分组「${msg.createdPipeline.groupName}」> 流水线列表`}
-                            linkLabel={`前往编辑「${msg.createdPipeline.name}」`}
-                            href={buildPipelineEditUrl(msg.createdPipeline.id)}
+                        {msg.awaitingCreateConfirm && (
+                          <PipeAiPreviewConfirmActions
+                            hint="当前为草稿模式：可继续对话修改配置。点击「确认」后才会真实创建流水线；不确认则不会保存。"
+                            confirmLabel="确认"
+                            disabled={processing}
+                            onConfirm={() =>
+                              handlePreviewConfirm({ messageId: msg.id, kind: 'pipeline' })
+                            }
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {msg.kind === 'pipeline-modify-preview' && msg.previewBlueprint && (
+                      <>
+                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
+                        <PipeAiPipelineDraftSummary
+                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
+                          mode="modify"
+                          baseVersion={msg.basePipelineVersion}
+                          nextVersion={msg.nextPipelineVersion}
+                          changes={msg.modifyChanges}
+                          groupName={msg.selectedPipeline?.groupName ?? msg.createdPipeline?.groupName}
+                          saved={Boolean(msg.createdPipeline && !msg.awaitingApplyConfirm)}
+                        />
+                        <PipelineAiCreatePreviewView
+                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
+                          baseYaml={msg.baseYaml}
+                          showFooter={false}
+                        />
+                        {msg.awaitingApplyConfirm && msg.basePipelineId && (
+                          <PipeAiPreviewConfirmActions
+                            hint={`修改尚未写入。点击「应用」将保存为新版本 v${msg.nextPipelineVersion ?? ''}；也可继续对话调整后再应用。`}
+                            confirmLabel="应用"
+                            disabled={processing}
+                            onConfirm={() =>
+                              confirmPipelineApply({
+                                messageId: msg.id,
+                                blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+                                basePipelineId: msg.basePipelineId!,
+                                changes: msg.modifyChanges ?? [],
+                              })
+                            }
                           />
                         )}
                       </>
@@ -951,13 +2085,14 @@ export function PipeProductAiAssistantPage() {
                           versionLabel="v1.0.0"
                           existingIdentifiers={getExistingPluginIdentifiers()}
                           disabled={processing}
+                          confirmLabel="确认标识，进入预览"
                           onConfirm={(values) => {
                             const finalBlueprint = {
                               ...msg.pendingBlueprint!,
                               name: values.name,
                               identifier: values.identifier,
                             };
-                            finalizePluginCreate(msg.id, finalBlueprint);
+                            showPluginPreview(msg.id, finalBlueprint);
                           }}
                         />
                       </>
@@ -970,6 +2105,37 @@ export function PipeProductAiAssistantPage() {
                           blueprint={msg.previewBlueprint as AiPluginBlueprint}
                           showFooter={false}
                         />
+                        {msg.awaitingCreateConfirm && (
+                          <PipeAiPreviewConfirmActions
+                            hint="请确认预览内容。确认后才会保存到插件中心；也可直接回复「确认」。"
+                            confirmLabel="确认并保存插件"
+                            disabled={processing}
+                            onConfirm={() =>
+                              handlePreviewConfirm({ messageId: msg.id, kind: 'plugin' })
+                            }
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {msg.kind === 'create-saved' && (
+                      <>
+                        {msg.content && (
+                          <p className="plugin-ai-assistant__text" style={{ whiteSpace: 'pre-wrap' }}>
+                            {msg.content}
+                          </p>
+                        )}
+                        {msg.createdPipeline && (
+                          <PipeAiCreateLocationFooter
+                            location={`侧栏「流水线」> 分组「${msg.createdPipeline.groupName}」> 流水线列表`}
+                            linkLabel={`前往编辑「${msg.createdPipeline.name}」${
+                              msg.createdPipeline.version
+                                ? `（v${msg.createdPipeline.version}）`
+                                : ''
+                            }`}
+                            href={buildPipelineEditUrl(msg.createdPipeline.id)}
+                          />
+                        )}
                         {msg.createdPlugin && msg.createdPluginVersionId && (
                           <PipeAiCreateLocationFooter
                             location={`左下角「产品配置」> 插件开发平台 > 插件「${msg.createdPlugin.name}」`}
@@ -1040,6 +2206,8 @@ export function PipeProductAiAssistantPage() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
         </div>
       </div>
     </div>

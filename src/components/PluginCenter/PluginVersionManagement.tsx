@@ -198,7 +198,12 @@ export function PluginVersionManagement({
       return (
         <>
           <div className="plugin-detail__content-header">
-            <h2 className="plugin-detail__content-title">版本管理</h2>
+            <div className="plugin-detail__content-heading">
+              <h2 className="plugin-detail__content-title">版本管理与发布</h2>
+              <p className="plugin-detail__content-tip">
+                若需要供企业内其他用户使用，须先发布版本。
+              </p>
+            </div>
             <Button
               type="primary"
               icon={<PlusOutlined />}

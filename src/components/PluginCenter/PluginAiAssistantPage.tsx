@@ -548,7 +548,9 @@ export function PluginAiAssistantPage({
               className="plugin-ai-assistant__input"
               placeholder={
                 readonly
-                  ? '当前版本审核中，不可修改'
+                  ? version.status === 'published'
+                    ? '当前版本已发布，不可修改，请先取消发布'
+                    : '当前版本审核中，不可修改，请先撤回审核'
                   : canStartCreate
                     ? '描述您想创建的插件，例如 HTTP API 调用、表单字段与执行步骤…'
                     : awaitingIdentifierConfirm

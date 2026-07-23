@@ -1,7 +1,7 @@
 import { PIPELINE_GROUPS, type PipelineGroup } from '../data/mockPipelineGroups';
 
 export type PipelineGroupSelectionResult =
-  | { ok: true; group: PipelineGroup; matchedBy: 'name' }
+  | { ok: true; group: PipelineGroup; matchedBy: 'choice' | 'name' }
   | { ok: false; reason: string };
 
 function normalize(text: string): string {
@@ -61,7 +61,22 @@ export function extractPipelineGroupFromPrompt(prompt: string): PipelineGroup | 
   return null;
 }
 
-/** 从用户输入中解析分组名称（不含序号选择） */
+function parseChoiceLetter(input: string): number | null {
+  const trimmed = input.trim();
+  const letter = trimmed.match(/^[AaBbCcDd]$/)?.[0];
+  if (letter) return letter.toUpperCase().charCodeAt(0) - 65;
+
+  const withPrefix = trimmed.match(/^[选]?[择]?[选项]?\s*([AaBbCcDd])(?:[.、)）]|$)/);
+  if (withPrefix) return withPrefix[1].toUpperCase().charCodeAt(0) - 65;
+
+  return null;
+}
+
+function isDefaultReply(input: string): boolean {
+  return /^(随便|默认|推荐|都行|都可以|就这样|用推荐)$/i.test(input.trim());
+}
+
+/** 从用户输入中解析分组（支持 A/B/C/D、分组名、「随便/默认」） */
 export function parsePipelineGroupName(
   input: string,
   groups: PipelineGroup[] = PIPELINE_GROUPS,
@@ -70,8 +85,30 @@ export function parsePipelineGroupName(
   if (!trimmed) {
     return {
       ok: false,
-      reason: '请在对话中说明目标分组名，例如「Pipe项目」或「在 Pipe项目 分组下创建…」',
+      reason: formatPipelineGroupGuidanceMessage(groups, 'empty'),
     };
+  }
+
+  if (isDefaultReply(trimmed)) {
+    const recommended = groups[0];
+    if (recommended) {
+      return { ok: true, group: recommended, matchedBy: 'choice' };
+    }
+  }
+
+  const choiceIndex = parseChoiceLetter(trimmed);
+  if (choiceIndex !== null) {
+    // A/B/C 对应前 3 个分组；D 为「其他」，需写名称
+    if (choiceIndex >= 0 && choiceIndex <= 2 && groups[choiceIndex]) {
+      return { ok: true, group: groups[choiceIndex], matchedBy: 'choice' };
+    }
+    if (choiceIndex === 3) {
+      return {
+        ok: false,
+        reason:
+          '好的，请直接告诉我分组名称，例如「YAML」或「研发一组」，我再继续帮你创建。',
+      };
+    }
   }
 
   const fromPrompt = extractPipelineGroupFromPrompt(trimmed);
@@ -91,26 +128,81 @@ export function parsePipelineGroupName(
   }).length;
 
   if (partialCount > 1) {
-    return { ok: false, reason: '匹配到多个分组，请写出更完整的分组名称' };
+    return {
+      ok: false,
+      reason: formatPipelineGroupGuidanceMessage(groups, 'ambiguous'),
+    };
   }
 
-  return { ok: false, reason: '未找到对应分组，请检查分组名称后重试' };
+  return {
+    ok: false,
+    reason: formatPipelineGroupGuidanceMessage(groups, 'not_found'),
+  };
 }
 
+export type GroupGuidanceReason = 'missing' | 'empty' | 'ambiguous' | 'not_found';
+
+/** 柔和追问：选择题形式，每轮只问必填分组 */
 export function formatPipelineGroupGuidanceMessage(
   groups: PipelineGroup[] = PIPELINE_GROUPS,
+  reason: GroupGuidanceReason = 'missing',
 ): string {
-  const sampleGroup = groups[0]?.name ?? 'Pipe项目';
-  const nameHints = groups
-    .slice(0, 4)
-    .map((group) => `「${group.name}」`)
-    .join('、');
-  return `创建流水线需要指定目标分组。请在对话中补充分组名，例如：在 ${sampleGroup} 分组下创建一条 Java 构建流水线。当前可用分组包括：${nameHints} 等。`;
+  const options = groups.slice(0, 3);
+  const lines = options.map((group, index) => {
+    const letter = String.fromCharCode(65 + index);
+    const recommend = index === 0 ? '（推荐）' : '';
+    return `   ${letter}. ${group.name}${recommend}`;
+  });
+  lines.push('   D. 其他分组（直接告诉我名称即可）');
+
+  const lead =
+    reason === 'ambiguous'
+      ? '看起来有几个分组名称比较接近，帮我再确认一下就好～'
+      : reason === 'not_found'
+        ? '我暂时没匹配到这个分组，我们换个方式确认一下～'
+        : reason === 'empty'
+          ? '收到～还差一个信息，确认后我就可以继续创建了。'
+          : '好的，我来帮你创建流水线。还差一个信息，确认后就可以继续～';
+
+  return [
+    lead,
+    '',
+    '1. 【目标分组】希望把流水线放在哪个分组？',
+    ...lines,
+    '',
+    '回复字母（如 A）或分组名都可以；说「随便」我会用推荐项。',
+  ].join('\n');
 }
 
 export function buildPipelineGroupNameExamples(
   groups: PipelineGroup[] = PIPELINE_GROUPS,
 ): string[] {
   const sampleGroup = groups[0]?.name ?? 'Pipe项目';
-  return [sampleGroup, `在 ${sampleGroup} 分组下创建 Java 构建流水线`];
+  return ['A', sampleGroup, '随便'];
+}
+
+/** 意图模糊时的澄清话术（对齐 System Prompt §3.3） */
+export function formatIntentClarifyMessage(): string {
+  return [
+    '想先确认一下你的目标，方便我更准确地帮你～',
+    '',
+    '你想做的是：',
+    'A. 创建或修改流水线',
+    'B. 创建或查找插件',
+    'C. 排查流水线问题',
+    'D. 查看流水线信息 / 触发运行',
+    '',
+    '回复字母即可，也可以直接说出具体需求。',
+  ].join('\n');
+}
+
+export type IntentClarifyAction = 'create_pipeline' | 'create_plugin' | 'diagnose' | 'run' | null;
+
+export function parseIntentClarifyChoice(input: string): IntentClarifyAction {
+  const trimmed = input.trim();
+  if (/^[Aa]$|^创建|^流水线/.test(trimmed)) return 'create_pipeline';
+  if (/^[Bb]$|^插件/.test(trimmed)) return 'create_plugin';
+  if (/^[Cc]$|^排错|^排查|^失败/.test(trimmed)) return 'diagnose';
+  if (/^[Dd]$|^运行|^查看|^状态|^历史/.test(trimmed)) return 'run';
+  return null;
 }

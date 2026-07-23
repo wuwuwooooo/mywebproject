@@ -1,11 +1,14 @@
 import { TROUBLESHOOT_KNOWLEDGE_ITEMS } from './mockTroubleshootKnowledge';
 import type { TroubleshootScenario } from './mockTroubleshootKnowledge';
 import { CURRENT_USER } from './mockCurrentUser';
+import { PLUGINS, type PluginItem } from './mockPlugins';
 import {
   compileLogPatterns,
   extractAutoDiscoverSignature,
   formatKnowledgePipelineLabel,
   getScenarioLabel,
+  mapPluginToTroubleshootScenario,
+  resolveKnowledgePlugin,
 } from '../utils/troubleshootKnowledgeUtils';
 
 export type KnowledgeSourceType = 'system' | 'custom' | 'auto_discovered' | 'user_contribution';
@@ -21,6 +24,7 @@ export interface PipelineKnowledgeRecord {
   id: string;
   sourceType: KnowledgeSourceType;
   scenario: TroubleshootScenario;
+  /** 场景展示名（任务名 / 自定义输入） */
   scenarioLabel: string;
   status: KnowledgeStatus;
   oneLineDiagnosis: string;
@@ -34,6 +38,10 @@ export interface PipelineKnowledgeRecord {
   logPatternStrings: string[];
   confidenceScore: number;
   verifiedBySme: boolean;
+  /** 类型：关联插件，用于 AI 排错按插件过滤匹配 */
+  pluginId?: string;
+  pluginName?: string;
+  pluginIdentifier?: string;
   /** 关联流水线（含合并后的多条） */
   relatedPipelines?: KnowledgePipelineRef[];
   autoDiscoverSignature?: string;
@@ -43,11 +51,16 @@ export interface PipelineKnowledgeRecord {
   reviewedByName?: string;
   reviewedByUsername?: string;
   reviewedAt?: string;
+  /** 审批意见 */
+  reviewOpinion?: string;
   updatedAt?: string;
 }
 
 export interface CustomKnowledgeInput {
-  scenario: TroubleshootScenario;
+  /** 场景名称（自由输入，通常对应任务名） */
+  scenarioLabel: string;
+  /** 类型：插件 id */
+  pluginId: string;
   oneLineDiagnosis: string;
   rootCause: string;
   fixGuide: string;
@@ -69,6 +82,7 @@ export interface AutoDiscoverInput {
   scenario: TroubleshootScenario;
   pipelineRef: KnowledgePipelineRef;
   logExcerpt: string;
+  pluginId?: string;
 }
 
 export const KNOWLEDGE_SOURCE_LABELS: Record<KnowledgeSourceType, string> = {
@@ -121,13 +135,17 @@ function syncPrimaryPipeline(
   };
 }
 
-function applyReviewMeta<T extends PipelineKnowledgeRecord>(item: T): T {
+function applyReviewMeta<T extends PipelineKnowledgeRecord>(
+  item: T,
+  reviewOpinion?: string,
+): T {
   return {
     ...item,
     reviewedByName: CURRENT_USER.displayName,
     reviewedByUsername: CURRENT_USER.username,
     reviewedAt: nowString(),
     updatedAt: nowString(),
+    reviewOpinion: reviewOpinion?.trim() || item.reviewOpinion,
   };
 }
 
@@ -138,25 +156,45 @@ function buildAutoDiscoverOneLineDiagnosis(signature: string): string {
 }
 
 function seedSystemRecords(): PipelineKnowledgeRecord[] {
-  return TROUBLESHOOT_KNOWLEDGE_ITEMS.map((item) => ({
-    id: item.id,
-    sourceType: 'system' as const,
-    scenario: item.scenario,
-    scenarioLabel: item.scenarioLabel,
-    status: 'published' as const,
-    oneLineDiagnosis: item.oneLineDiagnosis,
-    rootCause: item.rootCause,
-    fixGuide: item.fixGuide,
-    intro: item.intro,
-    goodNews: item.goodNews,
-    quickVerify: item.quickVerify,
-    errorQuickRef: item.errorQuickRef,
-    tags: item.tags,
-    logPatternStrings: item.logPatterns.map((pattern) => pattern.source),
-    confidenceScore: item.confidenceScore,
-    verifiedBySme: item.verifiedBySme,
-    updatedAt: '2026-01-01 00:00:00',
-  }));
+  return TROUBLESHOOT_KNOWLEDGE_ITEMS.map((item) => {
+    const plugin = resolveDefaultPluginForScenario(item.scenario);
+    return {
+      id: item.id,
+      sourceType: 'system' as const,
+      scenario: item.scenario,
+      scenarioLabel: item.scenarioLabel,
+      status: 'published' as const,
+      oneLineDiagnosis: item.oneLineDiagnosis,
+      rootCause: item.rootCause,
+      fixGuide: item.fixGuide,
+      intro: item.intro,
+      goodNews: item.goodNews,
+      quickVerify: item.quickVerify,
+      errorQuickRef: item.errorQuickRef,
+      tags: item.tags,
+      logPatternStrings: item.logPatterns.map((pattern) => pattern.source),
+      confidenceScore: item.confidenceScore,
+      verifiedBySme: item.verifiedBySme,
+      pluginId: plugin?.id,
+      pluginName: plugin?.name,
+      pluginIdentifier: plugin?.identifier,
+      updatedAt: '2026-01-01 00:00:00',
+    };
+  });
+}
+
+function resolveDefaultPluginForScenario(scenario: TroubleshootScenario): PluginItem | undefined {
+  const byIdentifier: Partial<Record<TroubleshootScenario, string>> = {
+    'maven-compile': 'maven_build',
+    'maven-test': 'unit_test',
+    'npm-install': 'npm_build',
+    'artifact-upload': 'artifact_promotion',
+    'agent-offline': 'shell_script',
+    'git-clone': 'shell_script',
+    generic: 'maven_build',
+  };
+  const identifier = byIdentifier[scenario];
+  return identifier ? PLUGINS.find((item) => item.identifier === identifier) : undefined;
 }
 
 const INITIAL_CUSTOM_PENDING: PipelineKnowledgeRecord[] = [
@@ -179,10 +217,10 @@ const INITIAL_CUSTOM_PENDING: PipelineKnowledgeRecord[] = [
     relatedPipelines: [
       { pipelineName: 'Pipe_Java_编译构建-日常', taskName: 'Maven 编译', runNumber: 1284 },
     ],
-    submittedByName: '张伟',
-    submittedByUsername: 'zhangwei',
-    submittedAt: '2026-07-02 14:30:00',
-    updatedAt: '2026-07-02 14:30:00',
+    submittedByName: '赵婷',
+    submittedByUsername: 'zhaoting',
+    submittedAt: '2026-05-26 15:40:00',
+    updatedAt: '2026-05-26 15:40:00',
   },
   {
     id: 'contrib-002',
@@ -203,10 +241,31 @@ const INITIAL_CUSTOM_PENDING: PipelineKnowledgeRecord[] = [
     relatedPipelines: [
       { pipelineName: 'Pipe_Frontend_构建发布', taskName: '前端构建', runNumber: 892 },
     ],
-    submittedByName: '李四',
-    submittedByUsername: 'lisi',
-    submittedAt: '2026-07-05 09:15:22',
-    updatedAt: '2026-07-05 09:15:22',
+    submittedByName: '李昊',
+    submittedByUsername: 'lihao',
+    submittedAt: '2026-05-25 11:20:00',
+    updatedAt: '2026-05-25 11:20:00',
+  },
+  {
+    id: 'contrib-003',
+    sourceType: 'user_contribution',
+    scenario: 'artifact-upload',
+    scenarioLabel: '制品发布',
+    status: 'pending_review',
+    oneLineDiagnosis: '灰度发布阶段制品库返回 401，流水线无法完成镜像推送。',
+    rootCause: '制品库 Token 过期，或 settings 中 server id 与仓库配置不一致。',
+    fixGuide: '更新凭证并核对 distributionManagement 与 settings.xml 的 server id 一致后重试。',
+    tags: ['artifact', 'auth'],
+    logPatternStrings: ['401 Unauthorized'],
+    confidenceScore: 50,
+    verifiedBySme: false,
+    relatedPipelines: [
+      { pipelineName: 'Pipe_灰度发布', taskName: '镜像推送', runNumber: 66 },
+    ],
+    submittedByName: '王倩',
+    submittedByUsername: 'wangqian',
+    submittedAt: '2026-05-24 09:12:00',
+    updatedAt: '2026-05-24 09:12:00',
   },
   {
     id: 'auto-disc-001',
@@ -230,12 +289,44 @@ const INITIAL_CUSTOM_PENDING: PipelineKnowledgeRecord[] = [
     autoDiscoverSignature: 'failed to solve with frontend dockerfile.v0',
     submittedByName: '系统',
     submittedByUsername: 'system',
-    submittedAt: '2026-07-07 18:20:11',
-    updatedAt: '2026-07-07 18:20:11',
+    submittedAt: '2026-05-23 18:20:11',
+    updatedAt: '2026-05-23 18:20:11',
+  },
+  {
+    id: 'contrib-004',
+    sourceType: 'user_contribution',
+    scenario: 'maven-test',
+    scenarioLabel: 'Maven 单元测试',
+    status: 'pending_review',
+    oneLineDiagnosis: '接口用例执行失败，Surefire 报告显示断言与实际响应不一致。',
+    rootCause: '接口契约变更后测试未同步更新，或测试环境依赖数据未就绪。',
+    fixGuide: '对照最新接口文档更新断言；补充测试数据初始化后再执行 mvn test。',
+    tags: ['test', 'api'],
+    logPatternStrings: ['AssertionError|Tests run:'],
+    confidenceScore: 50,
+    verifiedBySme: false,
+    relatedPipelines: [
+      { pipelineName: 'Pipe_接口回归', taskName: '接口用例', runNumber: 301 },
+    ],
+    submittedByName: '陈晨',
+    submittedByUsername: 'chenchen',
+    submittedAt: '2026-05-22 16:05:00',
+    updatedAt: '2026-05-22 16:05:00',
   },
 ];
 
-let records: PipelineKnowledgeRecord[] = [...seedSystemRecords(), ...INITIAL_CUSTOM_PENDING];
+let records: PipelineKnowledgeRecord[] = [
+  ...seedSystemRecords(),
+  ...INITIAL_CUSTOM_PENDING.map((item) => {
+    const plugin = resolveDefaultPluginForScenario(item.scenario);
+    return {
+      ...item,
+      pluginId: plugin?.id,
+      pluginName: plugin?.name,
+      pluginIdentifier: plugin?.identifier,
+    };
+  }),
+];
 
 export function listAllKnowledgeRecords(): PipelineKnowledgeRecord[] {
   return [...records];
@@ -267,11 +358,13 @@ export function isKnowledgeDeletable(record: PipelineKnowledgeRecord): boolean {
 
 export function addCustomKnowledge(input: CustomKnowledgeInput): PipelineKnowledgeRecord {
   const ts = nowString();
+  const plugin = resolveKnowledgePlugin(input.pluginId);
+  const scenario = mapPluginToTroubleshootScenario(plugin);
   const created: PipelineKnowledgeRecord = {
     id: `custom-${Date.now()}`,
     sourceType: 'custom',
-    scenario: input.scenario,
-    scenarioLabel: getScenarioLabel(input.scenario),
+    scenario,
+    scenarioLabel: input.scenarioLabel.trim(),
     status: 'published',
     oneLineDiagnosis: input.oneLineDiagnosis,
     rootCause: input.rootCause,
@@ -280,6 +373,9 @@ export function addCustomKnowledge(input: CustomKnowledgeInput): PipelineKnowled
     logPatternStrings: input.logPatternStrings ?? [],
     confidenceScore: 80,
     verifiedBySme: true,
+    pluginId: plugin?.id,
+    pluginName: plugin?.name,
+    pluginIdentifier: plugin?.identifier,
     submittedByName: CURRENT_USER.displayName,
     submittedByUsername: CURRENT_USER.username,
     submittedAt: ts,
@@ -296,15 +392,20 @@ export function updateKnowledgeRecord(
   const existing = records.find((item) => item.id === id);
   if (!existing || existing.sourceType === 'system') return undefined;
 
+  const plugin = resolveKnowledgePlugin(input.pluginId);
+  const scenario = mapPluginToTroubleshootScenario(plugin);
   const updated: PipelineKnowledgeRecord = {
     ...existing,
-    scenario: input.scenario,
-    scenarioLabel: getScenarioLabel(input.scenario),
+    scenario,
+    scenarioLabel: input.scenarioLabel.trim(),
     oneLineDiagnosis: input.oneLineDiagnosis,
     rootCause: input.rootCause,
     fixGuide: input.fixGuide,
     tags: input.tags ?? existing.tags,
     logPatternStrings: input.logPatternStrings ?? existing.logPatternStrings,
+    pluginId: plugin?.id,
+    pluginName: plugin?.name,
+    pluginIdentifier: plugin?.identifier,
     updatedAt: nowString(),
   };
   records = records.map((item) => (item.id === id ? updated : item));
@@ -371,6 +472,7 @@ export function addAutoDiscoveredKnowledge(input: AutoDiscoverInput): PipelineKn
   }
 
   const ts = nowString();
+  const plugin = resolveKnowledgePlugin(input.pluginId);
   const created = syncPrimaryPipeline(
     {
       id: `auto-${Date.now()}`,
@@ -386,6 +488,9 @@ export function addAutoDiscoveredKnowledge(input: AutoDiscoverInput): PipelineKn
       logPatternStrings: [signature.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 80)],
       confidenceScore: 45,
       verifiedBySme: false,
+      pluginId: plugin?.id,
+      pluginName: plugin?.name,
+      pluginIdentifier: plugin?.identifier,
       autoDiscoverSignature: signature,
       submittedByName: '系统',
       submittedByUsername: 'system',
@@ -398,27 +503,39 @@ export function addAutoDiscoveredKnowledge(input: AutoDiscoverInput): PipelineKn
   return created;
 }
 
-export function approveKnowledgeRecord(id: string): PipelineKnowledgeRecord | undefined {
+export function approveKnowledgeRecord(
+  id: string,
+  reviewOpinion?: string,
+): PipelineKnowledgeRecord | undefined {
   records = records.map((item) =>
     item.id === id && item.status === 'pending_review'
-      ? applyReviewMeta({
-          ...item,
-          status: 'published',
-          verifiedBySme: true,
-          confidenceScore: Math.max(item.confidenceScore, 75),
-        })
+      ? applyReviewMeta(
+          {
+            ...item,
+            status: 'published',
+            verifiedBySme: true,
+            confidenceScore: Math.max(item.confidenceScore, 75),
+          },
+          reviewOpinion,
+        )
       : item,
   );
   return records.find((item) => item.id === id);
 }
 
-export function rejectKnowledgeRecord(id: string): PipelineKnowledgeRecord | undefined {
+export function rejectKnowledgeRecord(
+  id: string,
+  reviewOpinion?: string,
+): PipelineKnowledgeRecord | undefined {
   records = records.map((item) =>
     item.id === id && item.status === 'pending_review'
-      ? applyReviewMeta({
-          ...item,
-          status: 'rejected',
-        })
+      ? applyReviewMeta(
+          {
+            ...item,
+            status: 'rejected',
+          },
+          reviewOpinion,
+        )
       : item,
   );
   return records.find((item) => item.id === id);

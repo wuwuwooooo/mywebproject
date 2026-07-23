@@ -6,7 +6,7 @@
 | 模块 | AI 智能排错（Devtool 分析 / 用户反馈 / 知识库审核） |
 | 版本 | **V1.1**（精简版） |
 | 状态 | 原型已实现（规则引擎 + 知识库 Mock，可演进 LLM） |
-| 关联文档 | [流水线 YAML 编排 AI 智能助手需求说明书](./流水线YAML编排AI智能助手需求说明书.md) |
+| 关联文档 | [流水线 YAML 编排 AI 智能助手需求说明书](./流水线YAML编排AI智能助手需求说明书.md)；[【申万贯标】AI智能排错需求说明书](./【申万贯标】AI智能排错需求说明书.md)（飞书原文：[docx](https://giteecode.feishu.cn/docx/Bk6Ed40r3o6au2xiOEZcL13Hnsd)） |
 
 ---
 

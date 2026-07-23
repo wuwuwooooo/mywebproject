@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Input, message } from 'antd';
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import {
-  PIPELINE_PLUGIN_CATALOG,
   PIPELINE_PLUGIN_CATEGORIES,
+  listOrchestrationPlugins,
   type PipelinePluginCatalogItem,
   type PipelinePluginCategoryKey,
 } from '../../data/mockPipelinePluginCatalog';
@@ -18,8 +18,10 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
   const [keyword, setKeyword] = useState('');
   const [activeCategory, setActiveCategory] = useState<PipelinePluginCategoryKey>('security');
 
+  const catalog = useMemo(() => listOrchestrationPlugins(), []);
+
   const filtered = useMemo(() => {
-    let result = PIPELINE_PLUGIN_CATALOG.filter((p) => p.category === activeCategory);
+    let result = catalog.filter((p) => p.category === activeCategory);
     if (keyword.trim()) {
       const kw = keyword.trim().toLowerCase();
       result = result.filter(
@@ -27,13 +29,17 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
       );
     }
     return result;
-  }, [activeCategory, keyword]);
+  }, [activeCategory, catalog, keyword]);
 
   const handlePluginClick = async (plugin: PipelinePluginCatalogItem) => {
     onSelectPlugin?.(plugin);
     try {
       await navigator.clipboard.writeText(plugin.yamlExample);
-      message.success(`已复制「${plugin.name}」示例代码`);
+      message.success(
+        plugin.isTest
+          ? `已复制「${plugin.name}」调试示例（测试）`
+          : `已复制「${plugin.name}」示例代码`,
+      );
     } catch {
       message.info(`已选择「${plugin.name}」`);
     }
@@ -86,8 +92,15 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
                 {plugin.iconText}
               </div>
               <div className="pipeline-plugin-panel__card-body">
-                <div className="pipeline-plugin-panel__card-name">{plugin.name}</div>
-                <div className="pipeline-plugin-panel__card-desc">{plugin.description}</div>
+                <div className="pipeline-plugin-panel__card-name">
+                  <span>{plugin.name}</span>
+                  {plugin.isTest && (
+                    <span className="pipeline-plugin-panel__test-tag">测试</span>
+                  )}
+                </div>
+                <div className="pipeline-plugin-panel__card-desc">
+                  {plugin.version ? `v${plugin.version} · ${plugin.description}` : plugin.description}
+                </div>
               </div>
             </div>
           ))}

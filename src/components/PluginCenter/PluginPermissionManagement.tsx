@@ -13,7 +13,6 @@ import {
   PLUGIN_PERMISSION_MEMBER_TYPE_LABELS,
   applyManagePermissionSave,
   ensureOwnerInManageMembers,
-  findUserMember,
   formatPermissionMemberLabel,
   formatUsernameLabel,
   matchesPermissionMemberKeyword,
@@ -101,11 +100,6 @@ export function PluginPermissionManagement({
   }, [addScope, draft.manage.members, draft.usage.members, usageMemberTab]);
 
   const commitUsage = (usage: PluginUsagePermission, successMessage = '使用权限已更新') => {
-    if (usage.visibility === 'private' && usage.members.length === 0) {
-      message.warning('非公开插件需至少配置一名使用权限成员');
-      return false;
-    }
-
     const saved = resolvePluginPermissionConfig(plugin);
     const updated = syncPluginPermissionField(plugin, {
       usage,
@@ -206,10 +200,7 @@ export function PluginPermissionManagement({
   };
 
   const handleVisibilityChange = (visibility: PluginUsagePermission['visibility']) => {
-    let members = visibility === 'enterprise_public' ? [] : draft.usage.members;
-    if (visibility === 'private' && members.length === 0) {
-      members = [findUserMember(plugin.developer)];
-    }
+    const members = visibility === 'enterprise_public' ? [] : draft.usage.members;
 
     commitUsage(
       { visibility, members },
@@ -273,7 +264,7 @@ export function PluginPermissionManagement({
   const usagePanel = (
     <div className="plugin-permission__tab-panel">
       <p className="plugin-permission__section-desc">
-        控制插件在流水线编排中的可见与可用范围
+        控制插件在流水线编排中的可见与可用范围。具备该插件管理权限的用户自动拥有使用权限，无需再加入下方名单。
       </p>
       <Radio.Group
         className="plugin-permission__visibility"
@@ -322,7 +313,7 @@ export function PluginPermissionManagement({
   const managePanel = (
     <div className="plugin-permission__tab-panel">
       <p className="plugin-permission__section-desc">
-        仅被授权的用户可进入插件详情页进行增删改查；无管理权限的用户可在列表中看到插件，但无法点击进入
+        仅被授权的用户可进入插件详情页进行增删改查；具备管理权限的用户同时自动拥有编排侧使用权限。无管理权限的用户可在列表中被过滤掉，无法点击进入。
       </p>
 
       <div className="plugin-permission__toolbar">

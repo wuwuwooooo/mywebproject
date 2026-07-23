@@ -10,7 +10,7 @@ interface PluginPermissionManageMemberListProps {
   onRemove: (member: PluginPermissionMember) => void;
 }
 
-const AVATAR_COLORS = ['#1890ff', '#52c41a', '#722ed1', '#fa8c16', '#13c2c2'];
+const AVATAR_COLORS = ['#1677ff', '#52c41a', '#722ed1', '#faad14', '#13c2c2'];
 
 function getAvatarColor(id: string): string {
   let hash = 0;

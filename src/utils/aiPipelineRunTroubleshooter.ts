@@ -6,6 +6,8 @@ import {
   listPublishedKnowledgeRecords,
 } from '../data/pipelineKnowledgeStore';
 import {
+  inferPluginFromPipelineFailure,
+  mapPluginToTroubleshootScenario,
   toTroubleshootKnowledgeItem,
 } from './troubleshootKnowledgeUtils';
 import type { TroubleshootKnowledgeItem } from '../data/mockTroubleshootKnowledge';
@@ -53,6 +55,9 @@ function inferScenario(
   pipeline: PipelineItem,
   runResult: PipelineRunResult,
 ): TroubleshootScenario {
+  const plugin = inferPluginFromPipelineFailure(pipeline, runResult.failedJob);
+  if (plugin) return mapPluginToTroubleshootScenario(plugin);
+
   const text = `${logExcerpt} ${pipeline.name} ${runResult.failedJob ?? ''} ${runResult.failedStage ?? ''}`;
   for (const item of getPublishedKnowledgeItems()) {
     if (item.logPatterns.some((pattern) => pattern.test(text))) {
@@ -68,8 +73,27 @@ function inferScenario(
   return 'generic';
 }
 
-function matchKnowledge(scenario: TroubleshootScenario, logExcerpt: string): TroubleshootKnowledgeItem | undefined {
-  const candidates = getPublishedKnowledgeItems().filter((item) => item.scenario === scenario);
+/**
+ * 优先按插件类型过滤知识，再按日志规则匹配；
+ * 无插件信息时回退到场景匹配。
+ */
+function matchKnowledge(
+  scenario: TroubleshootScenario,
+  logExcerpt: string,
+  pluginId?: string,
+  pluginIdentifier?: string,
+): TroubleshootKnowledgeItem | undefined {
+  const published = getPublishedKnowledgeItems();
+  const byPlugin =
+    pluginId || pluginIdentifier
+      ? published.filter(
+          (item) =>
+            (pluginId && item.pluginId === pluginId) ||
+            (pluginIdentifier && item.pluginIdentifier === pluginIdentifier),
+        )
+      : [];
+
+  const candidates = byPlugin.length > 0 ? byPlugin : published.filter((item) => item.scenario === scenario);
   const byLog = candidates.find((item) => item.logPatterns.some((p) => p.test(logExcerpt)));
   return byLog ?? candidates[0];
 }
@@ -109,13 +133,18 @@ export function analyzePipelineRunFailure(
 ): AiTroubleshootAnalysis {
   const logExcerpt = runResult.logExcerpt ?? '未获取到详细日志，请前往运行详情查看完整输出。';
   const failedLocation = `${runResult.failedStage ?? '未知阶段'} / ${runResult.failedJob ?? '未知任务'}`;
+  const plugin = inferPluginFromPipelineFailure(pipeline, runResult.failedJob);
   const scenario = inferScenario(logExcerpt, pipeline, runResult);
-  const knowledge = matchKnowledge(scenario, logExcerpt);
+  const knowledge = matchKnowledge(scenario, logExcerpt, plugin?.id, plugin?.identifier);
 
-  const publishedForScenario = getPublishedKnowledgeItems().filter((item) => item.scenario === scenario);
-  const logMatched = publishedForScenario.some((item) =>
-    item.logPatterns.some((pattern) => pattern.test(logExcerpt)),
-  );
+  const typedPool =
+    plugin
+      ? getPublishedKnowledgeItems().filter(
+          (item) => item.pluginId === plugin.id || item.pluginIdentifier === plugin.identifier,
+        )
+      : getPublishedKnowledgeItems().filter((item) => item.scenario === scenario);
+
+  const logMatched = typedPool.some((item) => item.logPatterns.some((pattern) => pattern.test(logExcerpt)));
 
   if (!logMatched) {
     addAutoDiscoveredKnowledge({
@@ -126,6 +155,7 @@ export function analyzePipelineRunFailure(
         runNumber: runResult.runNumber,
       },
       logExcerpt,
+      pluginId: plugin?.id,
     });
   }
 

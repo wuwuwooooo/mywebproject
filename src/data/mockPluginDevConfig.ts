@@ -153,12 +153,12 @@ export function getPluginDevConfig(
     resultComponents: [
       { id: 'cmp_title', label: '结果', name: 'result_title', type: 'title', required: false },
       {
-        id: 'cmp_text',
-        label: '计算结果',
-        name: 'result_text',
-        type: 'text',
+        id: 'cmp_custom_html',
+        label: '自定义html',
+        name: 'value',
+        type: 'customHtml',
         required: false,
-        defaultValue: '${result}',
+        defaultValue: '${value}',
       },
     ],
     resultTabs: [...DEFAULT_RESULT_TABS],
@@ -212,6 +212,14 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
     ],
     resultComponents: [
       { id: 'cmp_result_title', label: '构建结果', name: 'build_title', type: 'title', required: false },
+      {
+        id: 'cmp_build_html',
+        label: '自定义html',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
     ],
     resultTabs: [...DEFAULT_RESULT_TABS],
     steps: [

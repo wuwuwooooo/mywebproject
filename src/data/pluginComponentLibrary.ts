@@ -23,6 +23,7 @@ export type PluginComponentType =
   | 'codeScan'
   | 'title'
   | 'text'
+  | 'customHtml'
   | 'report'
   | 'artifact'
   | 'table';
@@ -52,6 +53,7 @@ export const PLUGIN_COMPONENT_TYPES: PluginComponentTypeItem[] = [
   { type: 'codeScan', label: '代码扫描', category: 'business', pages: ['config'] },
   { type: 'title', label: '标题', category: 'basic', pages: ['result'] },
   { type: 'text', label: '文本', category: 'basic', pages: ['result'] },
+  { type: 'customHtml', label: '自定义 HTML', category: 'basic', pages: ['result'] },
   { type: 'report', label: '报告', category: 'basic', pages: ['result'] },
   { type: 'table', label: '表格', category: 'basic', pages: ['result'] },
 ];
