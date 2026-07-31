@@ -142,5 +142,5 @@ export function getPluginVersions(pluginId: string): PluginVersionItem[] {
   ];
 }
 
-/** 是否开启插件审核（Mock：部分企业开启） */
-export const PLUGIN_AUDIT_ENABLED = false;
+/** 是否开启插件审核（Mock：部分企业开启；开启后已发布版本页展示下线提示） */
+export const PLUGIN_AUDIT_ENABLED = true;

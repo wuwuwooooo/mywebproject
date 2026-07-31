@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, Empty, Modal, Space, Table, Tag, message } from 'antd';
+import { Alert, Button, Dropdown, Empty, Modal, Space, Table, Tag, message } from 'antd';
+import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { MoreOutlined } from '@ant-design/icons';
 import {
   KNOWLEDGE_SOURCE_LABELS,
   KNOWLEDGE_STATUS_LABELS,
@@ -300,43 +302,53 @@ export function AiKnowledgeAuditPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 200,
+      width: 100,
       fixed: 'right',
+      align: 'right',
       render: (_, record) => {
         const editable = isKnowledgeEditable(record);
         const deletable = isKnowledgeDeletable(record);
         const pending = record.status === 'pending_review';
+        const showReview = editable && pending;
+
+        const moreItems: MenuProps['items'] = [];
+        if (editable) {
+          moreItems.push({
+            key: 'edit',
+            label: '编辑',
+            onClick: () => openEditForm(record),
+          });
+        }
+        if (deletable) {
+          moreItems.push({
+            key: 'delete',
+            label: '删除',
+            danger: true,
+            disabled: batchProcessing,
+            onClick: () => confirmDelete([record.id], record.oneLineDiagnosis.slice(0, 20)),
+          });
+        }
+
+        const hasMore = moreItems.length > 0;
+        if (!showReview && !hasMore) return '—';
 
         return (
-          <Space size={4}>
-            <Button type="link" size="small" onClick={() => setDetailItem(record)}>
-              查看
-            </Button>
-            {editable && record.status === 'published' && (
-              <Button type="link" size="small" onClick={() => openEditForm(record)}>
-                编辑
+          <Space size={0} className="ai-knowledge-audit__actions">
+            {showReview && (
+              <Button type="link" size="small" onClick={() => setReviewItem(record)}>
+                审核
               </Button>
             )}
-            {editable && pending && (
-              <>
-                <Button type="link" size="small" onClick={() => openEditForm(record)}>
-                  调整
-                </Button>
-                <Button type="link" size="small" onClick={() => setReviewItem(record)}>
-                  审核
-                </Button>
-              </>
-            )}
-            {deletable && (
-              <Button
-                type="link"
-                size="small"
-                danger
-                disabled={batchProcessing}
-                onClick={() => confirmDelete([record.id], record.oneLineDiagnosis.slice(0, 20))}
-              >
-                删除
-              </Button>
+            {hasMore && (
+              <Dropdown menu={{ items: moreItems }} trigger={['click']}>
+                <Button
+                  type="link"
+                  size="small"
+                  className="ai-knowledge-audit__actions-more"
+                  icon={<MoreOutlined />}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              </Dropdown>
             )}
           </Space>
         );
@@ -458,7 +470,7 @@ export function AiKnowledgeAuditPage() {
               setPageSize(size);
             },
           }}
-          scroll={{ x: 1460 }}
+          scroll={{ x: 1360 }}
         />
       </div>
 

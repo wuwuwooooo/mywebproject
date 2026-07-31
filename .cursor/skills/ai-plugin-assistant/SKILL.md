@@ -273,7 +273,7 @@ AI 生成引擎的直接输出，经 `blueprintToDevConfig` 写入工作台。
 - 会话更新必须用函数式 `onSessionChange(prev => ...)`。
 - `createFlowDone` 防止创建完成后切视图重复触发生成。
 - **不自动发布、不自动上架**；不修改已发布版本的 ID/版本号。
-- `version.status === 'reviewing'` 时整页只读。
+- 已发布版本保存时仅可「创建为新版本」；未发布/驳回/审核中可覆盖或新建。开启审核时已发布页顶部可「下线」当前版本。
 - 创建未完成标识确认前，仅禁止全量重生成；确认中允许底部输入框发送标识/名称调整
 
 ### 消息类型（`pluginAiAssistantSession.ts`）

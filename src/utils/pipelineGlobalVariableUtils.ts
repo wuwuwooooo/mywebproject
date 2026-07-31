@@ -133,20 +133,44 @@ export function sanitizeDefaultValueForOptions(
   return values.has(defaultValue) ? defaultValue : '';
 }
 
-/** 原型：根据接口配置模拟拉取选项 */
-export async function fetchVariableOptionsFromApi(
+/** 原型：调试接口并返回响应体与解析后的选项 */
+export interface PipelineVariableApiDebugResult {
+  /** 解析出的选项（解析失败时为空） */
+  options: PipelineVariableOption[];
+  /** 接口响应体（JSON 文本，便于填写提取规则 / 查看报错） */
+  responseBody: string;
+  /** 是否解析成功 */
+  ok: boolean;
+  /** 失败原因 */
+  errorMessage?: string;
+}
+
+function buildMockResponsePayload(
   config: PipelineVariableApiOptionsConfig,
-): Promise<PipelineVariableOption[]> {
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  options: PipelineVariableOption[],
+): Record<string, unknown> {
+  const list = options.map((opt) => ({
+    label: opt.label,
+    value: opt.value,
+    name: opt.label,
+    id: opt.value,
+  }));
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      list,
+      total: list.length,
+      url: config.url.trim(),
+      extract: {
+        labelPath: config.labelPath.trim() || null,
+        valuePath: config.valuePath.trim() || null,
+      },
+    },
+  };
+}
 
-  const url = config.url.trim();
-  if (!url) {
-    throw new Error('请先填写接口地址');
-  }
-  if (!config.labelPath.trim() || !config.valuePath.trim()) {
-    throw new Error('请完善提取规则');
-  }
-
+function resolveMockOptions(url: string): PipelineVariableOption[] {
   if (/env|deploy/i.test(url)) {
     return [
       { label: '开发环境', value: 'dev' },
@@ -175,6 +199,10 @@ export async function fetchVariableOptionsFromApi(
     ];
   }
 
+  if (/fail|error|500/i.test(url)) {
+    return [];
+  }
+
   return [
     { label: '选项 A', value: 'option_a' },
     { label: '选项 B', value: 'option_b' },
@@ -184,4 +212,60 @@ export async function fetchVariableOptionsFromApi(
     { label: '选项 F', value: 'option_f' },
     { label: '选项 G', value: 'option_g' },
   ];
+}
+
+export async function fetchVariableOptionsFromApi(
+  config: PipelineVariableApiOptionsConfig,
+): Promise<PipelineVariableApiDebugResult> {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+
+  const url = config.url.trim();
+  if (!url) {
+    return {
+      ok: false,
+      options: [],
+      responseBody: JSON.stringify(
+        { code: 400, message: '请先填写接口地址', data: null },
+        null,
+        2,
+      ),
+      errorMessage: '请先填写接口地址',
+    };
+  }
+
+  if (/fail|error|500/i.test(url)) {
+    return {
+      ok: false,
+      options: [],
+      responseBody: JSON.stringify(
+        {
+          code: 500,
+          message: 'Internal Server Error',
+          error: '模拟接口调用失败，请检查接口地址或服务状态',
+          path: url,
+        },
+        null,
+        2,
+      ),
+      errorMessage: '接口调用失败（HTTP 500）',
+    };
+  }
+
+  const options = resolveMockOptions(url);
+  const responseBody = JSON.stringify(buildMockResponsePayload(config, options), null, 2);
+
+  if (!config.labelPath.trim() || !config.valuePath.trim()) {
+    return {
+      ok: false,
+      options: [],
+      responseBody,
+      errorMessage: '请完善提取规则后再解析选项',
+    };
+  }
+
+  return {
+    ok: true,
+    options,
+    responseBody,
+  };
 }

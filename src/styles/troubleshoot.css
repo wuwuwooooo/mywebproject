@@ -430,17 +430,16 @@
   background: var(--pipe-danger-bg);
 }
 
-.ai-knowledge-audit__action-link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--pipe-primary);
-  cursor: pointer;
-  font-size: 14px;
+.ai-knowledge-audit__actions {
+  justify-content: flex-end;
 }
 
-.ai-knowledge-audit__action-link:hover {
-  text-decoration: underline;
+.ai-knowledge-audit__actions-more {
+  color: var(--pipe-text-secondary);
+}
+
+.ai-knowledge-audit__actions-more:hover {
+  color: var(--pipe-primary);
 }
 
 .ai-knowledge-audit__review-form {

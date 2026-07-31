@@ -42,7 +42,6 @@ interface PluginAiAssistantPageProps {
   onBack: () => void;
   onConfigChange: (config: PluginDevConfig) => void;
   onClearSession: () => void;
-  readonly?: boolean;
   /** 首次 AI 创建：用户在会话中输入 prompt 后触发生成 */
   createMode?: boolean;
   existingPluginIdentifiers?: string[];
@@ -58,7 +57,6 @@ export function PluginAiAssistantPage({
   onBack,
   onConfigChange,
   onClearSession,
-  readonly,
   createMode,
   existingPluginIdentifiers = [],
   onCreateComplete,
@@ -192,7 +190,7 @@ export function PluginAiAssistantPage({
 
   const handleSend = async () => {
     const trimmed = input.trim();
-    if (!trimmed || processing || readonly) return;
+    if (!trimmed || processing) return;
 
     if (createMode) {
       if (awaitingIdentifierConfirm) {
@@ -500,7 +498,7 @@ export function PluginAiAssistantPage({
         </div>
 
         <div className="plugin-ai-assistant__footer">
-        {!readonly && canStartCreate && (
+        {canStartCreate && (
           <div className="plugin-ai-assistant__suggestions">
             <span className="plugin-ai-assistant__suggestions-label">
               <BulbOutlined /> 试试这些示例
@@ -521,7 +519,7 @@ export function PluginAiAssistantPage({
           </div>
         )}
 
-        {!readonly && !createMode && suggestions.length > 0 && (
+        {!createMode && suggestions.length > 0 && (
           <div className="plugin-ai-assistant__suggestions">
             <span className="plugin-ai-assistant__suggestions-label">
               <BulbOutlined /> 优化建议
@@ -547,21 +545,17 @@ export function PluginAiAssistantPage({
             <Input.TextArea
               className="plugin-ai-assistant__input"
               placeholder={
-                readonly
-                  ? version.status === 'published'
-                    ? '当前版本已发布，不可修改，请先取消发布'
-                    : '当前版本审核中，不可修改，请先撤回审核'
-                  : canStartCreate
-                    ? '描述您想创建的插件，例如 HTTP API 调用、表单字段与执行步骤…'
-                    : awaitingIdentifierConfirm
-                      ? '修改插件标识，例如：标识改为 maven_custom_build'
-                      : '描述您希望调整的内容，Enter 发送，Shift+Enter 换行'
+                canStartCreate
+                  ? '描述您想创建的插件，例如 HTTP API 调用、表单字段与执行步骤…'
+                  : awaitingIdentifierConfirm
+                    ? '修改插件标识，例如：标识改为 maven_custom_build'
+                    : '描述您希望调整的内容，Enter 发送，Shift+Enter 换行'
               }
               rows={2}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              disabled={readonly || processing}
+              disabled={processing}
               maxLength={500}
               autoSize={{ minRows: 2, maxRows: 6 }}
             />
@@ -577,7 +571,7 @@ export function PluginAiAssistantPage({
                 type="primary"
                 icon={<SendOutlined />}
                 onClick={() => void handleSend()}
-                disabled={readonly || processing || !input.trim()}
+                disabled={processing || !input.trim()}
                 className="plugin-ai-assistant__send"
               >
                 {canStartCreate ? '开始创建' : awaitingIdentifierConfirm ? '应用调整' : '发送'}

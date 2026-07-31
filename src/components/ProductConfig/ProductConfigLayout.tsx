@@ -25,6 +25,7 @@ export function ProductConfigLayout({
   const [activeKey, setActiveKey] = useState<ProductConfigMenuKey>(
     initialMenuKey ?? DEFAULT_PRODUCT_CONFIG_MENU,
   );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (initialMenuKey) {
@@ -33,8 +34,26 @@ export function ProductConfigLayout({
   }, [initialMenuKey]);
 
   return (
-    <div className="product-config">
-      <ProductConfigSidebar activeKey={activeKey} onSelect={setActiveKey} />
+    <div
+      className={`product-config${sidebarCollapsed ? ' product-config--sidebar-collapsed' : ''}`}
+    >
+      {sidebarCollapsed ? (
+        <button
+          type="button"
+          className="product-config__sidebar-expand"
+          onClick={() => setSidebarCollapsed(false)}
+          aria-label="展开侧边栏"
+          title="展开侧边栏"
+        >
+          {'>'}
+        </button>
+      ) : (
+        <ProductConfigSidebar
+          activeKey={activeKey}
+          onSelect={setActiveKey}
+          onCollapse={() => setSidebarCollapsed(true)}
+        />
+      )}
       <div className="product-config__content">
         {activeKey === 'host' ? (
           <HostManagement />

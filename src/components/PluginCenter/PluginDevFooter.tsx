@@ -5,7 +5,7 @@ interface PluginDevFooterProps {
   activeKey: PluginDevMenuKey;
   onNavigate: (key: PluginDevMenuKey) => void;
   onSave: () => void;
-  readonly?: boolean;
+  saveDisabled?: boolean;
   hideNavigate?: boolean;
 }
 
@@ -13,7 +13,7 @@ export function PluginDevFooter({
   activeKey,
   onNavigate,
   onSave,
-  readonly,
+  saveDisabled,
   hideNavigate,
 }: PluginDevFooterProps) {
   const index = PLUGIN_DEV_MENU_ORDER.indexOf(activeKey);
@@ -34,7 +34,7 @@ export function PluginDevFooter({
             </Button>
           </>
         )}
-        <Button type="primary" onClick={onSave} disabled={readonly}>
+        <Button type="primary" onClick={onSave} disabled={saveDisabled}>
           保存
         </Button>
       </div>

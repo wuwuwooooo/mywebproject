@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Input, Modal, Radio, Tooltip, message } from 'antd';
+import { Button, Empty, Input, Modal, Radio, Tabs, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import {
   PIPELINE_VARIABLE_OPTION_SOURCE_OPTIONS,
@@ -30,7 +30,9 @@ interface PipelineGlobalVariableOptionsModalProps {
   onConfirm: (patch: Partial<PipelineGlobalVariable>) => void;
 }
 
-/** 选项内容示例默认最多展示条数 */
+type DebugResultTab = 'options' | 'response';
+
+/** 选项示例默认最多展示条数 */
 const PREVIEW_OPTION_LIMIT = 5;
 
 function buildDraft(variable: PipelineGlobalVariable): OptionsDraft {
@@ -57,22 +59,30 @@ export function PipelineGlobalVariableOptionsModal({
 }: PipelineGlobalVariableOptionsModalProps) {
   const [draft, setDraft] = useState<OptionsDraft | null>(null);
   const [fetching, setFetching] = useState(false);
-  /** 本次弹窗内是否已点击「调试」并成功展示示例表 */
-  const [previewVisible, setPreviewVisible] = useState(false);
+  /** 本次弹窗内是否已点击「调试」并展示结果区 */
+  const [debugVisible, setDebugVisible] = useState(false);
+  const [debugTab, setDebugTab] = useState<DebugResultTab>('options');
+  const [responseBody, setResponseBody] = useState('');
+  const [debugError, setDebugError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && variable) {
       setDraft(buildDraft(variable));
       setFetching(false);
-      // 重新打开时：仅当接口模式且此前已有拉取结果时展示示例表
-      setPreviewVisible(
+      const hasFetched =
         (variable.optionSource ?? 'manual') === 'api' &&
-          (variable.apiOptions?.fetchedOptions?.length ?? 0) > 0,
-      );
+        (variable.apiOptions?.fetchedOptions?.length ?? 0) > 0;
+      setDebugVisible(hasFetched);
+      setDebugTab('options');
+      setResponseBody('');
+      setDebugError(null);
     }
     if (!open) {
       setDraft(null);
-      setPreviewVisible(false);
+      setDebugVisible(false);
+      setDebugTab('options');
+      setResponseBody('');
+      setDebugError(null);
     }
   }, [open, variable]);
 
@@ -91,13 +101,10 @@ export function PipelineGlobalVariableOptionsModal({
     );
   }, [draft]);
 
+  /** 调试仅需接口地址；提取规则可在查看响应后再补 */
   const canFetch = useMemo(() => {
     if (!draft || draft.optionSource !== 'api') return false;
-    return (
-      Boolean(draft.apiOptions.url.trim()) &&
-      Boolean(draft.apiOptions.labelPath.trim()) &&
-      Boolean(draft.apiOptions.valuePath.trim())
-    );
+    return Boolean(draft.apiOptions.url.trim());
   }, [draft]);
 
   if (!variable || !draft) {
@@ -113,6 +120,13 @@ export function PipelineGlobalVariableOptionsModal({
     );
   }
 
+  const resetDebugPanel = () => {
+    setDebugVisible(false);
+    setDebugTab('options');
+    setResponseBody('');
+    setDebugError(null);
+  };
+
   const handleSourceChange = (optionSource: PipelineVariableOptionSource) => {
     const next = createOptionDraftBySource(optionSource, {
       options: draft.options,
@@ -123,9 +137,12 @@ export function PipelineGlobalVariableOptionsModal({
       options: next.options ?? [createEmptyVariableOption()],
       apiOptions: next.apiOptions ?? createDefaultApiOptionsConfig(),
     });
-    setPreviewVisible(
-      optionSource === 'api' && (next.apiOptions?.fetchedOptions?.length ?? 0) > 0,
-    );
+    if (optionSource === 'api' && (next.apiOptions?.fetchedOptions?.length ?? 0) > 0) {
+      setDebugVisible(true);
+      setDebugTab('options');
+    } else {
+      resetDebugPanel();
+    }
   };
 
   const updateOption = (index: number, patch: Partial<PipelineVariableOption>) => {
@@ -158,7 +175,7 @@ export function PipelineGlobalVariableOptionsModal({
 
   const patchApiOptions = (patch: Partial<PipelineVariableApiOptionsConfig>) => {
     if ('fetchedOptions' in patch && patch.fetchedOptions === undefined) {
-      setPreviewVisible(false);
+      resetDebugPanel();
     }
     setDraft((prev) => {
       if (!prev) return prev;
@@ -172,21 +189,45 @@ export function PipelineGlobalVariableOptionsModal({
   const handleFetch = async () => {
     setFetching(true);
     try {
-      const fetched = await fetchVariableOptionsFromApi(draft.apiOptions);
+      const result = await fetchVariableOptionsFromApi(draft.apiOptions);
       setDraft((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          apiOptions: { ...prev.apiOptions, fetchedOptions: fetched },
+          apiOptions: {
+            ...prev.apiOptions,
+            fetchedOptions: result.ok ? result.options : undefined,
+          },
         };
       });
-      setPreviewVisible(true);
-      message.success(
-        `共获取${fetched.length}条，仅展示前${PREVIEW_OPTION_LIMIT}条`,
-      );
+      setResponseBody(result.responseBody);
+      setDebugError(result.ok ? null : (result.errorMessage ?? '调试失败'));
+      setDebugVisible(true);
+      setDebugTab(result.ok ? 'options' : 'response');
+
+      if (result.ok) {
+        message.success(
+          `共获取${result.options.length}条，仅展示前${PREVIEW_OPTION_LIMIT}条`,
+        );
+      } else {
+        message.warning(result.errorMessage ?? '调试未完全成功，请查看接口响应');
+      }
     } catch (err) {
-      setPreviewVisible(false);
-      message.error(err instanceof Error ? err.message : '调试失败');
+      const msg = err instanceof Error ? err.message : '调试失败';
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          apiOptions: { ...prev.apiOptions, fetchedOptions: undefined },
+        };
+      });
+      setResponseBody(
+        JSON.stringify({ code: -1, message: msg, data: null }, null, 2),
+      );
+      setDebugError(msg);
+      setDebugVisible(true);
+      setDebugTab('response');
+      message.error(msg);
     } finally {
       setFetching(false);
     }
@@ -347,37 +388,74 @@ export function PipelineGlobalVariableOptionsModal({
               </Button>
             </div>
 
-            {previewVisible && (
-              <div className="pipeline-global-var-options-modal__preview">
-                <div className="pipeline-global-var-options-modal__preview-title">
-                  <span className="pipeline-global-var-options-modal__label">选项内容示例</span>
-                  <span className="pipeline-global-var-options-modal__preview-hint">
-                    {previewOptions.length > PREVIEW_OPTION_LIMIT
-                      ? `共获取${previewOptions.length}条，仅展示前${PREVIEW_OPTION_LIMIT}条`
-                      : `共获取${previewOptions.length}条`}
-                  </span>
-                </div>
-                <div className="pipeline-global-var-options-modal__preview-table">
-                  <div className="pipeline-global-var-options-modal__preview-head">
-                    <span>选项标题</span>
-                    <span>选项值</span>
-                  </div>
-                  {previewOptions.length === 0 ? (
-                    <div className="pipeline-global-var-options-modal__preview-empty">
-                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />
-                    </div>
-                  ) : (
-                    previewOptions.slice(0, PREVIEW_OPTION_LIMIT).map((opt, index) => (
-                      <div
-                        key={`${opt.value}-${index}`}
-                        className="pipeline-global-var-options-modal__preview-row"
-                      >
-                        <span title={opt.label}>{opt.label || '-'}</span>
-                        <span title={opt.value}>{opt.value}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
+            {debugVisible && (
+              <div className="pipeline-global-var-options-modal__debug">
+                <Tabs
+                  activeKey={debugTab}
+                  onChange={(key) => setDebugTab(key as DebugResultTab)}
+                  size="small"
+                  items={[
+                    {
+                      key: 'options',
+                      label: '选项示例',
+                      children: (
+                        <div className="pipeline-global-var-options-modal__preview">
+                          <div className="pipeline-global-var-options-modal__preview-title">
+                            <span className="pipeline-global-var-options-modal__preview-hint">
+                              {previewOptions.length > PREVIEW_OPTION_LIMIT
+                                ? `共获取${previewOptions.length}条，仅展示前${PREVIEW_OPTION_LIMIT}条`
+                                : previewOptions.length > 0
+                                  ? `共获取${previewOptions.length}条`
+                                  : debugError
+                                    ? debugError
+                                    : '暂无解析结果，请检查提取规则后重新调试'}
+                            </span>
+                          </div>
+                          <div className="pipeline-global-var-options-modal__preview-table">
+                            <div className="pipeline-global-var-options-modal__preview-head">
+                              <span>选项标题</span>
+                              <span>选项值</span>
+                            </div>
+                            {previewOptions.length === 0 ? (
+                              <div className="pipeline-global-var-options-modal__preview-empty">
+                                <Empty
+                                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                  description="暂无数据"
+                                />
+                              </div>
+                            ) : (
+                              previewOptions.slice(0, PREVIEW_OPTION_LIMIT).map((opt, index) => (
+                                <div
+                                  key={`${opt.value}-${index}`}
+                                  className="pipeline-global-var-options-modal__preview-row"
+                                >
+                                  <span title={opt.label}>{opt.label || '-'}</span>
+                                  <span title={opt.value}>{opt.value}</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'response',
+                      label: '接口响应',
+                      children: (
+                        <div className="pipeline-global-var-options-modal__response">
+                          {debugError && (
+                            <div className="pipeline-global-var-options-modal__response-error">
+                              {debugError}
+                            </div>
+                          )}
+                          <pre className="pipeline-global-var-options-modal__response-body">
+                            {responseBody || '暂无响应体，请点击调试'}
+                          </pre>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
               </div>
             )}
           </>

@@ -258,11 +258,18 @@ export function PluginVersionManagement({
   if (developVersion) {
     return (
       <PluginDevelopPage
+        key={developVersion.id}
         plugin={plugin}
         version={developVersion}
+        existingVersions={existingVersionNumbers}
+        auditEnabled={PLUGIN_AUDIT_ENABLED}
         onBack={() => setDevelopVersionId(null)}
         onVersionUpdate={(updated) => {
           setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+        }}
+        onVersionCreate={(created) => {
+          setVersions((prev) => [created, ...prev]);
+          setDevelopVersionId(created.id);
         }}
         onPluginUpdate={onPluginUpdate}
         aiCreateMode={aiCreateMode}

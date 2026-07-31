@@ -912,6 +912,12 @@
 .plugin-dev__readonly-alert {
   margin-bottom: 16px;
 }
+.plugin-dev__offline-link {
+  padding: 0;
+  height: auto;
+  line-height: inherit;
+  vertical-align: baseline;
+}
 .plugin-dev__panel {
   flex: 1;
   padding: 24px;

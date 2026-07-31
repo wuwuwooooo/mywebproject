@@ -1,0 +1,86 @@
+# Gitee Pipe 原型 — Harness CI
+# 配置来源：.harness/config.yaml
+# 导入：Harness → Pipelines → Create Pipeline → YAML
+
+pipeline:
+  name: Gitee Pipe CI
+  identifier: gitee_pipe_ci
+  description: React + Vite 原型站 CI，对齐 GitHub Actions
+  projectIdentifier: default
+  orgIdentifier: default
+  tags:
+    stack: react-vite
+    purpose: ci
+  variables:
+    - name: NODE_VERSION
+      type: String
+      description: Node.js 版本
+      value: "20"
+    - name: BUILD_OUTPUT_DIR
+      type: String
+      description: 构建产物目录
+      value: dist
+  properties:
+    ci:
+      codebase:
+        connectorRef: gitee_connector
+        repoName: gitee-pipe-prototype
+        build: <+input>
+  stages:
+    - stage:
+        name: Build
+        identifier: build
+        description: Install dependencies, typecheck, and production build
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Install dependencies
+                  identifier: npm_ci
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: node:<+pipeline.variables.NODE_VERSION>
+                    shell: Bash
+                    command: npm ci
+              - step:
+                  type: Run
+                  name: Typecheck and build
+                  identifier: npm_build
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: node:<+pipeline.variables.NODE_VERSION>
+                    shell: Bash
+                    command: npm run build
+                    envVariables:
+                      GITHUB_ACTIONS: "true"
+                      GITHUB_REPOSITORY: wuwuwooooo/mywebproject
+              - step:
+                  type: Run
+                  name: Archive build output
+                  identifier: archive_dist
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: alpine:3.20
+                    shell: Sh
+                    command: |-
+                      set -eu
+                      test -d <+pipeline.variables.BUILD_OUTPUT_DIR>
+                      tar -czf artifact_<+pipeline.variables.BUILD_OUTPUT_DIR>.tar.gz <+pipeline.variables.BUILD_OUTPUT_DIR>
+                      ls -lh artifact_<+pipeline.variables.BUILD_OUTPUT_DIR>.tar.gz
+        failureStrategies:
+          - onFailure:
+              errors:
+                - AllErrors
+              action:
+                type: MarkAsFailure

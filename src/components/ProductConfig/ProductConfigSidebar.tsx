@@ -10,9 +10,10 @@ import '../../styles/productConfig.css';
 interface ProductConfigSidebarProps {
   activeKey: ProductConfigMenuKey;
   onSelect: (key: ProductConfigMenuKey) => void;
+  onCollapse?: () => void;
 }
 
-export function ProductConfigSidebar({ activeKey, onSelect }: ProductConfigSidebarProps) {
+export function ProductConfigSidebar({ activeKey, onSelect, onCollapse }: ProductConfigSidebarProps) {
   const [searchText, setSearchText] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(PRODUCT_CONFIG_MENU_GROUPS.map((g) => [g.key, true])),
@@ -38,7 +39,18 @@ export function ProductConfigSidebar({ activeKey, onSelect }: ProductConfigSideb
 
   return (
     <aside className="product-config__sidebar">
-      <div className="product-config__sidebar-header">产品配置</div>
+      <div className="product-config__sidebar-header">
+        <span>产品配置</span>
+        <button
+          type="button"
+          className="product-config__sidebar-collapse"
+          onClick={onCollapse}
+          aria-label="收起侧边栏"
+          title="收起侧边栏"
+        >
+          {'<'}
+        </button>
+      </div>
       <div className="product-config__sidebar-search">
         <Input
           size="middle"

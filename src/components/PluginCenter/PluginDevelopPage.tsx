@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, message } from 'antd';
+import { Alert, Button, Modal, message } from 'antd';
 import { ArrowLeftOutlined, RobotOutlined } from '@ant-design/icons';
 import type { PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
@@ -26,6 +26,10 @@ import { PluginDevCallbackConfig } from './PluginDevCallbackConfig';
 import { PluginDevFooter } from './PluginDevFooter';
 import { PluginAiAssistantPage } from './PluginAiAssistantPage';
 import {
+  PluginDevSaveModal,
+  type PluginDevSaveFormValues,
+} from './PluginDevSaveModal';
+import {
   createAssistantSession,
   createAssistantSessionForCreate,
   type PluginAiAssistantSession,
@@ -36,8 +40,12 @@ type DevelopView = 'config' | 'assistant';
 interface PluginDevelopPageProps {
   plugin: PluginItem;
   version: PluginVersionItem;
+  existingVersions: string[];
+  /** 企业是否开启插件审核；开启后已发布版本顶部展示下线提示 */
+  auditEnabled?: boolean;
   onBack: () => void;
   onVersionUpdate: (version: PluginVersionItem) => void;
+  onVersionCreate: (version: PluginVersionItem, config: PluginDevConfig) => void;
   onPluginUpdate?: (plugin: PluginItem) => void;
   aiCreateMode?: boolean;
   autoOpenAssistant?: boolean;
@@ -80,11 +88,19 @@ function validateConfig(config: PluginDevConfig, setActiveMenu: (k: PluginDevMen
   return true;
 }
 
+/** 未发布与驳回同等对待；审核中也可覆盖保存 */
+function canOverwriteVersion(status: PluginVersionItem['status']): boolean {
+  return status !== 'published';
+}
+
 export function PluginDevelopPage({
   plugin,
   version,
+  existingVersions,
+  auditEnabled = false,
   onBack,
   onVersionUpdate,
+  onVersionCreate,
   onPluginUpdate,
   aiCreateMode,
   autoOpenAssistant,
@@ -107,33 +123,18 @@ export function PluginDevelopPage({
         ),
   );
   const [createFlowDone, setCreateFlowDone] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
 
-  const readonly = version.status === 'reviewing' || version.status === 'published';
-  const readonlyHint =
-    version.status === 'reviewing'
-      ? '审核中不可修改，请先撤回审核'
-      : version.status === 'published'
-        ? '已发布不可修改，请先取消发布'
-        : '';
-  const readonlyAlertMessage =
-    version.status === 'reviewing'
-      ? '当前版本审核中，配置只读。撤回审核后方可修改。'
-      : '当前版本已发布，配置只读。取消发布后方可修改。';
+  const isPublished = version.status === 'published';
+  const isReviewing = version.status === 'reviewing';
+  const allowOverwrite = canOverwriteVersion(version.status);
+  const showPublishedTip = auditEnabled && isPublished;
 
   const patchConfig = (patch: Partial<PluginDevConfig>) => {
-    if (readonly) {
-      message.warning(readonlyHint);
-      return;
-    }
     setConfig((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleSave = () => {
-    if (readonly) {
-      message.warning(readonlyHint);
-      return;
-    }
-    if (!validateConfig(config, setActiveMenu)) return;
+  const applyOverwriteSave = () => {
     savePluginDevConfig(config);
     onVersionUpdate({
       ...version,
@@ -144,6 +145,80 @@ export function PluginDevelopPage({
       updatedBy: '当前用户',
     });
     message.success('已保存');
+  };
+
+  const applyCreateSave = (newVersionNumber: string, description: string) => {
+    const newVersion: PluginVersionItem = {
+      id: `v-${plugin.id}-${Date.now()}`,
+      pluginId: plugin.id,
+      version: newVersionNumber,
+      description,
+      runtime: config.runtime,
+      status: 'unpublished',
+      updatedAt: nowStr(),
+      updatedBy: '当前用户',
+      pipelineRefCount: 0,
+      templateRefCount: 0,
+    };
+    const nextConfig: PluginDevConfig = {
+      ...config,
+      versionId: newVersion.id,
+      version: newVersionNumber,
+      description,
+    };
+    savePluginDevConfig(nextConfig);
+    onVersionCreate(newVersion, nextConfig);
+    setConfig(nextConfig);
+    message.success(`已保存为新版本 v${newVersionNumber}`);
+  };
+
+  const handleSave = () => {
+    if (isReviewing) {
+      message.warning('审核中不可保存，请先撤回审核');
+      return;
+    }
+    if (!validateConfig(config, setActiveMenu)) return;
+    setSaveModalOpen(true);
+  };
+
+  const handleSaveSubmit = (values: PluginDevSaveFormValues) => {
+    if (values.mode === 'overwrite') {
+      if (!allowOverwrite) {
+        message.warning('已发布版本不可覆盖，请保存为新版本或先下线');
+        return;
+      }
+      const nextVersion = config.version.replace(/^v/, '');
+      if (nextVersion !== version.version && existingVersions.includes(nextVersion)) {
+        message.error('版本号已存在');
+        setActiveMenu('version');
+        return;
+      }
+      applyOverwriteSave();
+      setSaveModalOpen(false);
+      return;
+    }
+
+    if (!values.version || !values.description) return;
+    applyCreateSave(values.version, values.description);
+    setSaveModalOpen(false);
+  };
+
+  const handleOfflineVersion = () => {
+    Modal.confirm({
+      title: '确认下线',
+      content: '下线后，编排流水线时不可选择此插件版本，确认下线？',
+      okText: '确认',
+      cancelText: '取消',
+      onOk: () => {
+        onVersionUpdate({
+          ...version,
+          status: 'unpublished',
+          updatedAt: nowStr(),
+          updatedBy: '当前用户',
+        });
+        message.success(`版本 v${version.version} 已下线`);
+      },
+    });
   };
 
   const statusClass = useMemo(() => {
@@ -165,25 +240,18 @@ export function PluginDevelopPage({
   const renderVisualContent = () => {
     switch (activeMenu) {
       case 'version':
-        return <PluginDevVersionInfo config={config} onChange={patchConfig} readonly={readonly} />;
+        return <PluginDevVersionInfo config={config} onChange={patchConfig} />;
       case 'environment':
-        return (
-          <PluginDevEnvironmentConfig config={config} onChange={patchConfig} readonly={readonly} />
-        );
+        return <PluginDevEnvironmentConfig config={config} onChange={patchConfig} />;
       case 'steps':
         return (
-          <PluginDevStepConfig
-            steps={config.steps}
-            onChange={(steps) => patchConfig({ steps })}
-            readonly={readonly}
-          />
+          <PluginDevStepConfig steps={config.steps} onChange={(steps) => patchConfig({ steps })} />
         );
       case 'form':
         return (
           <PluginDevFormConfig
             components={config.configComponents}
             onChange={(c) => patchConfig({ configComponents: c })}
-            readonly={readonly}
           />
         );
       case 'result':
@@ -193,7 +261,6 @@ export function PluginDevelopPage({
             components={config.resultComponents}
             onTabsChange={(tabs) => patchConfig({ resultTabs: tabs })}
             onComponentsChange={(c) => patchConfig({ resultComponents: c })}
-            readonly={readonly}
           />
         );
       case 'callback':
@@ -202,7 +269,6 @@ export function PluginDevelopPage({
             enabled={config.callbackEnabled}
             script={config.callbackScript}
             onChange={patchConfig}
-            readonly={readonly}
           />
         );
       default:
@@ -245,7 +311,6 @@ export function PluginDevelopPage({
         config={config}
         session={assistantSession}
         onSessionChange={setAssistantSession}
-        readonly={readonly}
         onBack={() => setView('config')}
         onConfigChange={setConfig}
         onClearSession={() =>
@@ -278,12 +343,7 @@ export function PluginDevelopPage({
           </span>
         </div>
         <div className="plugin-dev__topbar-right">
-          <Button
-            type="primary"
-            icon={<RobotOutlined />}
-            onClick={() => setView('assistant')}
-            disabled={readonly}
-          >
+          <Button type="primary" icon={<RobotOutlined />} onClick={() => setView('assistant')}>
             AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
           </Button>
         </div>
@@ -292,12 +352,20 @@ export function PluginDevelopPage({
       <div className="plugin-dev__body">
         <PluginDevSidebar activeKey={activeMenu} onSelect={setActiveMenu} />
         <main className="plugin-dev__content plugin-dev__content--with-footer">
-          {readonly && (
+          {showPublishedTip && (
             <Alert
               className="plugin-dev__readonly-alert"
-              type="warning"
+              type="info"
               showIcon
-              message={readonlyAlertMessage}
+              message={
+                <span>
+                  所有配置已发布，若要修改请先{' '}
+                  <Button type="link" className="plugin-dev__offline-link" onClick={handleOfflineVersion}>
+                    下线
+                  </Button>{' '}
+                  当前版本，或者保存为新版本
+                </span>
+              }
             />
           )}
           {renderVisualContent()}
@@ -308,7 +376,17 @@ export function PluginDevelopPage({
         activeKey={activeMenu}
         onNavigate={navigateMenu}
         onSave={handleSave}
-        readonly={readonly}
+        saveDisabled={isReviewing}
+      />
+
+      <PluginDevSaveModal
+        open={saveModalOpen}
+        allowOverwrite={allowOverwrite}
+        currentVersion={config.version.replace(/^v/, '')}
+        currentDescription={config.description}
+        existingVersions={existingVersions}
+        onCancel={() => setSaveModalOpen(false)}
+        onSubmit={handleSaveSubmit}
       />
     </div>
   );

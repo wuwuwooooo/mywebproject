@@ -1,0 +1,37 @@
+# Pull Request 触发器 — 配置来源：.harness/config.yaml
+# 导入：Pipeline → Triggers → Create Trigger → YAML
+
+trigger:
+  name: Gitee Pipe CI on pull request
+  identifier: gitee_pipe_ci_on_pr
+  enabled: true
+  tags: {}
+  orgIdentifier: default
+  projectIdentifier: default
+  pipelineIdentifier: gitee_pipe_ci
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Repository
+        spec:
+          connectorRef: gitee_connector
+          repoName: gitee-pipe-prototype
+          autoAbortPreviousExecutions: true
+          actions: []
+          event: PullRequest
+          payloadConditions:
+            - key: targetBranch
+              operator: In
+              value: main, master
+  inputYaml: |
+    pipeline:
+      identifier: gitee_pipe_ci
+      properties:
+        ci:
+          codebase:
+            build:
+              type: PR
+              spec:
+                number: <+trigger.prNumber>

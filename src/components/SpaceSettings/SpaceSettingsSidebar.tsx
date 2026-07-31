@@ -10,9 +10,10 @@ import '../../styles/productConfig.css';
 interface SpaceSettingsSidebarProps {
   activeKey: SpaceSettingsMenuKey;
   onSelect: (key: SpaceSettingsMenuKey) => void;
+  onCollapse?: () => void;
 }
 
-export function SpaceSettingsSidebar({ activeKey, onSelect }: SpaceSettingsSidebarProps) {
+export function SpaceSettingsSidebar({ activeKey, onSelect, onCollapse }: SpaceSettingsSidebarProps) {
   const [searchText, setSearchText] = useState('');
 
   const filteredItems = SPACE_SETTINGS_MENU_ITEMS.filter((item) => {
@@ -23,7 +24,18 @@ export function SpaceSettingsSidebar({ activeKey, onSelect }: SpaceSettingsSideb
 
   return (
     <aside className="product-config__sidebar">
-      <div className="product-config__sidebar-header">空间设置</div>
+      <div className="product-config__sidebar-header">
+        <span>空间设置</span>
+        <button
+          type="button"
+          className="product-config__sidebar-collapse"
+          onClick={onCollapse}
+          aria-label="收起侧边栏"
+          title="收起侧边栏"
+        >
+          {'<'}
+        </button>
+      </div>
       <div className="product-config__sidebar-search">
         <Input
           size="middle"

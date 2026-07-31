@@ -1,0 +1,56 @@
+# Harness 项目级配置（单一来源）
+# 修改本文件后，同步更新 pipelines/ 与 triggers/ 下 YAML 中的对应字段
+
+harness:
+  orgIdentifier: default
+  projectIdentifier: default
+
+pipeline:
+  identifier: gitee_pipe_ci
+  name: Gitee Pipe CI
+  description: React + Vite 原型站 CI，对齐 GitHub Actions
+
+# 代码库：按实际使用的 Connector 选择其一
+codebase:
+  # 主仓库（Gitee 企业版）
+  primary: gitee
+  gitee:
+    connectorRef: gitee_connector
+    repoName: gitee-pipe-prototype
+    url: https://osc.gitee.work/enterprise/wumaojia/gitee-pipe-prototype.git
+  # 备用（GitHub）
+  github:
+    connectorRef: github_connector
+    repoName: mywebproject
+    owner: wuwuwooooo
+    url: https://github.com/wuwuwooooo/mywebproject.git
+
+build:
+  nodeVersion: "20"
+  image: node:20
+  installCommand: npm ci
+  buildCommand: npm run build
+  outputDir: dist
+  env:
+    GITHUB_ACTIONS: "true"
+    # Vite base 与 GitHub Pages 一致；仅用 Gitee 时可改为 gitee-pipe-prototype
+    GITHUB_REPOSITORY: wuwuwooooo/mywebproject
+
+triggers:
+  branches:
+    - main
+    - master
+  events:
+    - push
+    - pull_request
+  autoAbortPreviousExecutions: true
+
+# 可选：构建产物上传（留空则仅打包 tar，不上传外部存储）
+artifacts:
+  enabled: false
+  # type: S3Upload | GCSUpload | ArtifactoryUpload
+  type: S3Upload
+  connectorRef: aws_connector
+  bucket: YOUR_S3_BUCKET
+  region: ap-southeast-1
+  targetPrefix: gitee-pipe-prototype/<+pipeline.sequenceId>
