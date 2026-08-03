@@ -1,4 +1,4 @@
-# Gitee Pipe 主机管理（前端原型）
+# Gitee Pipe （原型）
 
 Gitee Pipe 流水线编排与插件中心 AI 助手的前端原型项目（React + Vite + Ant Design）。
 
