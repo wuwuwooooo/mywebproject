@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>插件开发平台 — 插件状态筛选 · 高保真原型</title>
+  <title>插件开放平台 — 插件状态筛选 · 高保真原型</title>
   <style>
     :root {
       --pipe-primary: #1677ff;
@@ -465,7 +465,7 @@
   <div class="plugin-center">
     <header class="plugin-center__header">
       <div class="plugin-center__header-top">
-        <h1 class="plugin-center__title">插件开发平台</h1>
+        <h1 class="plugin-center__title">插件开放平台</h1>
         <button type="button" class="plugin-center__btn-primary">
           <svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M482 152h60q8 0 8 8v704q0 8-8 8h-60q-8 0-8-8V160q0-8 8-8z"/><path d="M192 474h672q8 0 8 8v60q0 8-8 8H160q-8 0-8-8v-60q0-8 8-8z"/></svg>
           创建企业自建插件
@@ -561,17 +561,17 @@
 
     const PLUGINS = [
       { id: 'password_component_680', name: '密码组件680', developer: 'bukaiwen_rw (郜凯文_rw)', category: 'tool', status: 'online', permission: '企业内公开', description: '插件创建于 2026-07-28', updatedAt: '2026-07-28 22:00:38', iconColor: '#1677ff', iconText: '密码' },
-      { id: 'android_build', name: 'Android 构建', developer: 'poc-admin (超管)', category: 'build', status: 'online', permission: '企业内公开', description: 'Android 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#3ddc84', iconText: 'And' },
-      { id: 'rust_build', name: 'Rust 构建', developer: 'poc-admin (超管)', category: 'build', status: 'online', permission: '企业内公开', description: 'Rust 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#000000', iconText: 'Rust' },
-      { id: 'host_script', name: '主机脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '在主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#722ed1', iconText: '脚本' },
-      { id: 'multi_tenant_verify', name: '验证插件多租户', developer: 'poc-admin (超管)', category: 'tool', status: 'offline', permission: '企业内公开', description: '插件创建于 2026-06-03', updatedAt: '2026-06-03 15:20:11', iconColor: '#fa8c16', iconText: '验证' },
-      { id: 'code_scan', name: '代码扫描', developer: 'poc-admin (超管)', category: 'security', status: 'online', permission: '企业内公开', description: '集成 SonarQube 进行代码质量与漏洞扫描', updatedAt: '2026-07-28 22:00:38', iconColor: '#13c2c2', iconText: '扫描' },
-      { id: 'image_upload', name: '镜像上传', developer: 'poc-admin (超管)', category: 'deploy', status: 'online', permission: '企业内公开', description: '将构建产物上传至制品库', updatedAt: '2026-07-28 22:00:38', iconColor: '#eb2f96', iconText: '镜像' },
-      { id: 'custom_script', name: '自定义脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '执行自定义 Shell / Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#52c41a', iconText: '自定义' },
-      { id: 'multi_tenant_test', name: '多租户测试插件', developer: 'poc-admin (超管)', category: 'test', status: 'offline', permission: '企业内公开', description: '用于验证多租户隔离能力', updatedAt: '2026-06-10 09:15:42', iconColor: '#faad14', iconText: '测试' },
-      { id: 'linux_host_script', name: 'Linux 主机脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '在 Linux 主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#2f54eb', iconText: 'Linux' },
-      { id: 'trigger_pipeline', name: '流水线触发', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '触发下游流水线执行', updatedAt: '2026-07-28 22:00:38', iconColor: '#1677ff', iconText: '触发' },
-      { id: 'artifact_promote', name: '制品晋级', developer: 'poc-admin (超管)', category: 'deploy', status: 'online', permission: '企业内公开', description: '将制品从测试库晋级至生产库', updatedAt: '2026-07-28 22:00:38', iconColor: '#389e0d', iconText: '晋级' },
+      { id: 'android_build', name: 'Android 构建', developer: '超管（poc-admin）', category: 'build', status: 'online', permission: '企业内公开', description: 'Android 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#3ddc84', iconText: 'And' },
+      { id: 'rust_build', name: 'Rust 构建', developer: '超管（poc-admin）', category: 'build', status: 'online', permission: '企业内公开', description: 'Rust 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#000000', iconText: 'Rust' },
+      { id: 'host_script', name: '主机脚本执行', developer: '超管（poc-admin）', category: 'tool', status: 'online', permission: '企业内公开', description: '在主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#722ed1', iconText: '脚本' },
+      { id: 'multi_tenant_verify', name: '验证插件多租户', developer: '超管（poc-admin）', category: 'tool', status: 'offline', permission: '企业内公开', description: '插件创建于 2026-06-03', updatedAt: '2026-06-03 15:20:11', iconColor: '#fa8c16', iconText: '验证' },
+      { id: 'code_scan', name: '代码扫描', developer: '超管（poc-admin）', category: 'security', status: 'online', permission: '企业内公开', description: '集成 SonarQube 进行代码质量与漏洞扫描', updatedAt: '2026-07-28 22:00:38', iconColor: '#13c2c2', iconText: '扫描' },
+      { id: 'image_upload', name: '镜像上传', developer: '超管（poc-admin）', category: 'deploy', status: 'online', permission: '企业内公开', description: '将构建产物上传至制品库', updatedAt: '2026-07-28 22:00:38', iconColor: '#eb2f96', iconText: '镜像' },
+      { id: 'custom_script', name: '自定义脚本执行', developer: '超管（poc-admin）', category: 'tool', status: 'online', permission: '企业内公开', description: '执行自定义 Shell / Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#52c41a', iconText: '自定义' },
+      { id: 'multi_tenant_test', name: '多租户测试插件', developer: '超管（poc-admin）', category: 'test', status: 'offline', permission: '企业内公开', description: '用于验证多租户隔离能力', updatedAt: '2026-06-10 09:15:42', iconColor: '#faad14', iconText: '测试' },
+      { id: 'linux_host_script', name: 'Linux 主机脚本执行', developer: '超管（poc-admin）', category: 'tool', status: 'online', permission: '企业内公开', description: '在 Linux 主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#2f54eb', iconText: 'Linux' },
+      { id: 'trigger_pipeline', name: '流水线触发', developer: '超管（poc-admin）', category: 'tool', status: 'online', permission: '企业内公开', description: '触发下游流水线执行', updatedAt: '2026-07-28 22:00:38', iconColor: '#1677ff', iconText: '触发' },
+      { id: 'artifact_promote', name: '制品晋级', developer: '超管（poc-admin）', category: 'deploy', status: 'online', permission: '企业内公开', description: '将制品从测试库晋级至生产库', updatedAt: '2026-07-28 22:00:38', iconColor: '#389e0d', iconText: '晋级' },
     ];
 
     const developerSelect = document.getElementById('filterDeveloper');
