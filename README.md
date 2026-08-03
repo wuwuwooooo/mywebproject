@@ -25,4 +25,4 @@ npm run preview
 1. 安装依赖并执行 `npm run build`
 2. 将 `dist` 部署到 **GitHub Pages**
 
-首次使用需在仓库 **Settings → Pages → Build and deployment** 中选择 **GitHub Actions** 作为来源。
+首次使用需在仓库 **Settings → Pages → Build and deployment** 中选择 **GitHub Actions** 作为来源！！
