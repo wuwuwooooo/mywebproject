@@ -37,18 +37,20 @@ import {
   registerPipeAiPipeline,
   registerPipeAiPlugin,
 } from '../../data/pipeAiAssetRegistry';
-import { analyzePipelineRunIntent, searchPipelinesForRun } from '../../utils/aiPipelineRunIntentAnalyzer';
+import { analyzePipelineRunIntent, findSessionContextPipeline, searchPipelinesForRun } from '../../utils/aiPipelineRunIntentAnalyzer';
 import {
   analyzePipeAiIntent,
   getPipeAiMinPromptLength,
   needsIntentClarify,
   type PipelineCreateSubtype,
 } from '../../utils/pipeAiIntentAnalyzer';
-import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
-import { analyzePipelineRunFailure } from '../../utils/aiPipelineRunTroubleshooter';
+import { simulatePipelineRunAsync, buildPipelineRunProgressItems, type PipelineRunResult } from '../../utils/aiPipelineRunSimulator';
+import { analyzePipelineRunFailure, type AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
 import { buildDefaultPipelineRunConfig, type PipelineRunConfig } from '../../utils/pipelineRunConfig';
 import {
   applyRunConfigUpdates,
+  parseFixOfferReply,
+  parseRerunReply,
   parseRunConfigUserMessage,
   RUN_CONFIG_ADJUST_EXAMPLES,
 } from '../../utils/aiPipelineRunConfigParser';
@@ -92,7 +94,8 @@ import {
 } from '../../utils/aiPluginGenerator';
 import { parsePluginIdentifierAdjustment, validatePluginIdentifier } from '../../utils/pluginUtils';
 import { PipelineRunCandidateList } from './PipelineRunCandidateList';
-import { PipelineRunConfigPanel, PipelineRunConfigPlainList } from './PipelineRunConfigPanel';
+import { PipelineRunConfigPanel } from './PipelineRunConfigPanel';
+import { PipelineRunProgressView } from './PipelineRunProgressView';
 import { PipelineRunSuccessView } from './PipelineRunSuccessView';
 import { PipelineRunTroubleshootView } from './PipelineRunTroubleshootView';
 import { AiTroubleshootFeedbackActions } from '../Troubleshoot/AiTroubleshootFeedbackActions';
@@ -118,6 +121,20 @@ interface PendingPipelineSelection {
   candidates: PipelineItem[];
   purpose: 'run' | 'modify';
   modifyPrompt?: string;
+}
+
+interface PendingFixOffer {
+  messageId: string;
+  pipeline: PipelineItem;
+  runConfig?: PipelineRunConfig;
+  runResult: PipelineRunResult;
+  troubleshoot: AiTroubleshootAnalysis;
+}
+
+interface PendingRerunOffer {
+  messageId: string;
+  pipeline: PipelineItem;
+  runConfig: PipelineRunConfig;
 }
 
 interface PendingPluginIdentifier {
@@ -148,12 +165,55 @@ function findPendingPipelineSelection(
   return null;
 }
 
+function findPendingFixOffer(messages: PipeProductAssistantMessage[]): PendingFixOffer | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (
+      msg.role === 'assistant' &&
+      msg.kind === 'fix-offer' &&
+      msg.awaitingFixOffer &&
+      msg.selectedPipeline &&
+      msg.runResult &&
+      msg.troubleshoot
+    ) {
+      return {
+        messageId: msg.id,
+        pipeline: msg.selectedPipeline,
+        runConfig: msg.runConfig,
+        runResult: msg.runResult,
+        troubleshoot: msg.troubleshoot,
+      };
+    }
+  }
+  return null;
+}
+
+function findPendingRerunOffer(messages: PipeProductAssistantMessage[]): PendingRerunOffer | null {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (
+      msg.role === 'assistant' &&
+      msg.kind === 'rerun-offer' &&
+      msg.awaitingRerunOffer &&
+      msg.selectedPipeline &&
+      msg.runConfig
+    ) {
+      return {
+        messageId: msg.id,
+        pipeline: msg.selectedPipeline,
+        runConfig: msg.runConfig,
+      };
+    }
+  }
+  return null;
+}
+
 function findPendingRunConfig(messages: PipeProductAssistantMessage[]): PendingRunConfig | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const msg = messages[i];
     if (
       msg.role === 'assistant' &&
-      msg.kind === 'run-config' &&
+      (msg.kind === 'run-config' || msg.kind === 'config-updated') &&
       !msg.configConfirmed &&
       msg.selectedPipeline &&
       msg.runConfig
@@ -1200,7 +1260,7 @@ export function PipeProductAiAssistantPage() {
         id: createPipeProductMessageId(),
         role: 'assistant',
         kind: 'run-config',
-        content: `已选择流水线「${result.pipeline.name}」，默认运行配置如下。在对话中发送 key:value 将立即应用并运行；也可直接确认默认配置。`,
+        content: `已选择流水线「${result.pipeline.name}」，默认运行配置如下。调整配置后将回显新值，确认无误后发送「确认运行」或点击按钮触发。`,
         selectedPipeline: result.pipeline,
         runConfig: buildDefaultPipelineRunConfig(result.pipeline),
         configConfirmed: false,
@@ -1215,28 +1275,32 @@ export function PipeProductAiAssistantPage() {
         updateMessage(configMessageId, { configConfirmed: true });
       }
 
+      const runNumber = (pipeline.lastRunNumber ?? 0) + 1;
+      const runDetailUrl = `https://pipe.dev.gitee.work/pipelines/${pipeline.id}/runs/${runNumber}`;
       const progressId = createPipeProductMessageId();
+      const initialProgress = buildPipelineRunProgressItems(pipeline);
+
       appendMessage({
         id: progressId,
         role: 'assistant',
         kind: 'run-progress',
-        content: `正在运行流水线「${pipeline.name}」…`,
+        content: `已开始运行 #${runNumber}`,
         selectedPipeline: pipeline,
         runConfig,
-        steps: [],
+        runProgressItems: initialProgress,
+        runDetailUrl,
+        runNumberPreview: runNumber,
       });
 
       setProcessing(true);
 
       try {
-        const result = await simulatePipelineRunAsync(pipeline, runConfig, (_idx, stepMsg) => {
+        const result = await simulatePipelineRunAsync(pipeline, runConfig, (items) => {
           setSession((prev) => ({
             ...prev,
             messages: prev.messages.map((m) => {
               if (m.id !== progressId || m.role !== 'assistant') return m;
-              const steps = [...(m.steps ?? [])];
-              if (!steps.includes(stepMsg)) steps.push(stepMsg);
-              return { ...m, steps, content: stepMsg };
+              return { ...m, runProgressItems: items.map((item) => ({ ...item })) };
             }),
           }));
         });
@@ -1247,7 +1311,7 @@ export function PipeProductAiAssistantPage() {
             content: `流水线「${pipeline.name}」运行成功`,
             runResult: result,
             runConfig,
-            steps: undefined,
+            runProgressItems: result.progressItems,
           });
           message.success('流水线运行成功');
         } else {
@@ -1258,7 +1322,18 @@ export function PipeProductAiAssistantPage() {
             runResult: result,
             runConfig,
             troubleshoot,
-            steps: undefined,
+            runProgressItems: result.progressItems,
+          });
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'fix-offer',
+            content: `本次构建在「${result.failedStage ?? result.failedJob ?? '未知'}」阶段失败。是否需要我根据上述分析帮你修复流水线配置？回复「需要修复」继续，或「暂不需要」结束。`,
+            awaitingFixOffer: true,
+            selectedPipeline: pipeline,
+            runConfig,
+            runResult: result,
+            troubleshoot,
           });
           message.error('流水线运行失败，已生成排错建议');
         }
@@ -1266,7 +1341,7 @@ export function PipeProductAiAssistantPage() {
         updateMessage(progressId, {
           kind: 'error',
           content: '运行触发失败，请稍后重试',
-          steps: undefined,
+          runProgressItems: undefined,
         });
       } finally {
         setProcessing(false);
@@ -1286,7 +1361,12 @@ export function PipeProductAiAssistantPage() {
 
       if (parsed.type === 'adjust') {
         const nextConfig = applyRunConfigUpdates(pending.runConfig, parsed.updates);
-        await handleRunPipeline(pending.pipeline, nextConfig, pending.messageId);
+        updateMessage(pending.messageId, {
+          kind: 'config-updated',
+          runConfig: nextConfig,
+          content: parsed.summary,
+          configConfirmed: false,
+        });
         return;
       }
 
@@ -1295,15 +1375,120 @@ export function PipeProductAiAssistantPage() {
         role: 'assistant',
         kind: 'error',
         content:
-          '未能识别配置调整项。请使用 key:value 格式，例如 branch: release、JDK_VERSION: 11，发送后将立即按新配置运行；使用默认配置可发送「确认运行」。',
+          parsed.reason ??
+          '未能识别配置调整项。请使用 key:value 格式，例如 branch: release、JDK_VERSION: 11、pr: 128；调整后将回显新配置，发送「确认运行」后才会触发。',
       });
     },
-    [appendMessage, handleRunPipeline],
+    [appendMessage, handleRunPipeline, updateMessage],
+  );
+
+  const handleFixOfferMessage = useCallback(
+    (prompt: string, pending: PendingFixOffer) => {
+      const reply = parseFixOfferReply(prompt);
+      updateMessage(pending.messageId, { awaitingFixOffer: false });
+
+      if (reply === 'decline') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: '好的，已保留排错结论与运行详情链接。如需修复可随时告诉我。',
+        });
+        return;
+      }
+
+      if (reply === 'accept') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'fix-diagnosis',
+          content: [
+            `**问题复述**：${pending.troubleshoot.failedLocation} — ${pending.troubleshoot.oneLineDiagnosis}`,
+            '',
+            '**建议变更**：',
+            pending.troubleshoot.fixGuide.split('\n').slice(0, 5).join('\n'),
+            '',
+            `可在编排页应用修改：[前往编辑「${pending.pipeline.name}」](${buildPipelineEditUrl(pending.pipeline.id)})`,
+          ].join('\n'),
+          selectedPipeline: pending.pipeline,
+          runResult: pending.runResult,
+          troubleshoot: pending.troubleshoot,
+        });
+
+        if (pending.runConfig) {
+          appendMessage({
+            id: createPipeProductMessageId(),
+            role: 'assistant',
+            kind: 'rerun-offer',
+            content: `是否使用相同参数重新运行「${pending.pipeline.name}」？回复「重新运行」继续，或「暂不运行」结束。`,
+            awaitingRerunOffer: true,
+            selectedPipeline: pending.pipeline,
+            runConfig: pending.runConfig,
+          });
+        }
+        return;
+      }
+
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'fix-offer',
+        content: '请回复「需要修复」或「暂不需要」。',
+        awaitingFixOffer: true,
+        selectedPipeline: pending.pipeline,
+        runResult: pending.runResult,
+        troubleshoot: pending.troubleshoot,
+      });
+    },
+    [appendMessage, updateMessage],
+  );
+
+  const handleRerunOfferMessage = useCallback(
+    async (prompt: string, pending: PendingRerunOffer) => {
+      const reply = parseRerunReply(prompt);
+      updateMessage(pending.messageId, { awaitingRerunOffer: false });
+
+      if (reply === 'decline') {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: '好的，已保留修复建议与编排链接。需要运行时可随时告诉我。',
+        });
+        return;
+      }
+
+      if (reply === 'accept') {
+        const rerunConfigId = createPipeProductMessageId();
+        appendMessage({
+          id: rerunConfigId,
+          role: 'assistant',
+          kind: 'run-config',
+          content: `已准备重新运行「${pending.pipeline.name}」，沿用上次的运行配置。确认无误后发送「确认运行」。`,
+          selectedPipeline: pending.pipeline,
+          runConfig: pending.runConfig,
+          configConfirmed: false,
+        });
+        return;
+      }
+
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'rerun-offer',
+        content: '请回复「重新运行」或「暂不运行」。',
+        awaitingRerunOffer: true,
+        selectedPipeline: pending.pipeline,
+        runConfig: pending.runConfig,
+      });
+    },
+    [appendMessage, updateMessage],
   );
 
   const handleSearchPipelines = useCallback(
-    async (prompt: string) => {
-      const intent = analyzePipelineRunIntent(prompt);
+    async (prompt: string, sessionMessages: PipeProductAssistantMessage[]) => {
+      const contextPipeline = findSessionContextPipeline(sessionMessages);
+      const intent = analyzePipelineRunIntent(prompt, { contextPipelineId: contextPipeline?.id });
       const workingId = createPipeProductMessageId();
       appendMessage({
         id: workingId,
@@ -1329,12 +1514,17 @@ export function PipeProductAiAssistantPage() {
       }
 
       if (candidates.length === 1) {
+        const hit = candidates[0];
+        const contextHint =
+          intent.contextPipelineId && hit.id === intent.contextPipelineId
+            ? `检测到会话中刚保存的流水线「${hit.name}」，`
+            : '';
         updateMessage(workingId, {
           kind: 'run-config',
-          content: '已找到 1 条匹配流水线，默认运行配置如下。在对话中发送 key:value 将立即应用并运行；也可直接确认默认配置。',
+          content: `${contextHint}已找到 1 条匹配流水线，默认运行配置如下。调整后将回显新配置，确认无误后发送「确认运行」。`,
           intent,
-          selectedPipeline: candidates[0],
-          runConfig: buildDefaultPipelineRunConfig(candidates[0]),
+          selectedPipeline: hit,
+          runConfig: buildDefaultPipelineRunConfig(hit),
           steps: ['解析运行意图', '检索分组与流水线', '整理候选列表'],
         });
         setProcessing(false);
@@ -1419,7 +1609,7 @@ export function PipeProductAiAssistantPage() {
           startPluginFollowUp(prompt);
           return;
         case 'run':
-          await handleSearchPipelines(prompt);
+          await handleSearchPipelines(prompt, messages);
           return;
         case 'diagnose':
           if (intent.deferredHint) {
@@ -1504,6 +1694,7 @@ export function PipeProductAiAssistantPage() {
       appendMessage,
       handleDiagnoseIntent,
       handleSearchPipelines,
+      messages,
       startModifyPipelineFlow,
       startPipelineFollowUp,
       startPluginFollowUp,
@@ -1557,6 +1748,8 @@ export function PipeProductAiAssistantPage() {
     if (!trimmed || processing) return;
 
     const pendingConfig = findPendingRunConfig(messages);
+    const pendingFixOffer = findPendingFixOffer(messages);
+    const pendingRerunOffer = findPendingRerunOffer(messages);
     const pendingSelection = findPendingPipelineSelection(messages);
     const pendingGroupSelection = findPendingPipelineGroupSelection(messages);
     const pendingSlotFollowUp = findPendingSlotFollowUp(messages);
@@ -1566,6 +1759,8 @@ export function PipeProductAiAssistantPage() {
     const pendingPluginId = findPendingPluginIdentifier(messages);
     const minLength =
       pendingConfig ||
+      pendingFixOffer ||
+      pendingRerunOffer ||
       pendingSelection ||
       pendingGroupSelection ||
       pendingSlotFollowUp ||
@@ -1619,6 +1814,16 @@ export function PipeProductAiAssistantPage() {
 
     if (pendingConfig) {
       await handleRunConfigMessage(trimmed, pendingConfig);
+      return;
+    }
+
+    if (pendingFixOffer) {
+      handleFixOfferMessage(trimmed, pendingFixOffer);
+      return;
+    }
+
+    if (pendingRerunOffer) {
+      await handleRerunOfferMessage(trimmed, pendingRerunOffer);
       return;
     }
 
@@ -1864,9 +2069,13 @@ export function PipeProductAiAssistantPage() {
             const isWide =
               msg.kind === 'pipeline-candidates' ||
               msg.kind === 'run-config' ||
+              msg.kind === 'config-updated' ||
               msg.kind === 'run-progress' ||
               msg.kind === 'run-success' ||
               msg.kind === 'run-failure' ||
+              msg.kind === 'fix-offer' ||
+              msg.kind === 'fix-diagnosis' ||
+              msg.kind === 'rerun-offer' ||
               msg.kind === 'pipeline-create-preview' ||
               msg.kind === 'pipeline-modify-preview' ||
               msg.kind === 'plugin-create-preview' ||
@@ -1901,14 +2110,15 @@ export function PipeProductAiAssistantPage() {
                         <span>{msg.content}</span>
                       </div>
                     )}
-                    {msg.kind === 'run-progress' && (
+                    {msg.kind === 'run-progress' && msg.selectedPipeline && msg.runProgressItems && (
                       <>
-                        <p className="plugin-ai-assistant__text">已按以下配置触发运行：</p>
-                        {msg.runConfig && <PipelineRunConfigPlainList config={msg.runConfig} />}
-                        <div className="plugin-ai-assistant__working-head pipe-ai-run__progress-head">
-                          <LoadingOutlined spin />
-                          <span>{msg.content}</span>
-                        </div>
+                        <p className="plugin-ai-assistant__text">{msg.content}</p>
+                        <PipelineRunProgressView
+                          pipelineName={msg.selectedPipeline.name}
+                          runNumber={msg.runNumberPreview ?? msg.runResult?.runNumber}
+                          runDetailUrl={msg.runDetailUrl ?? msg.runResult?.runDetailUrl}
+                          items={msg.runProgressItems}
+                        />
                       </>
                     )}
                     {isWelcome && (
@@ -1943,6 +2153,9 @@ export function PipeProductAiAssistantPage() {
                         'config-updated',
                         'run-success',
                         'run-failure',
+                        'fix-offer',
+                        'fix-diagnosis',
+                        'rerun-offer',
                         'pipeline-create-preview',
                         'pipeline-modify-preview',
                         'plugin-create-preview',
@@ -1997,20 +2210,61 @@ export function PipeProductAiAssistantPage() {
                       </>
                     )}
 
-                    {msg.kind === 'run-success' && msg.runResult && (
+                    {msg.kind === 'config-updated' && msg.selectedPipeline && msg.runConfig && (
                       <>
                         {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
-                        {msg.runConfig && <PipelineRunConfigPlainList config={msg.runConfig} />}
+                        <PipelineRunConfigPanel
+                          pipeline={msg.selectedPipeline}
+                          config={msg.runConfig}
+                          disabled={processing}
+                          confirmed={msg.configConfirmed}
+                          onConfirm={(next) =>
+                            void handleRunPipeline(msg.selectedPipeline!, next, msg.id)
+                          }
+                        />
+                      </>
+                    )}
+
+                    {msg.kind === 'run-success' && msg.runResult && (
+                      <>
+                        {msg.runProgressItems && msg.selectedPipeline && (
+                          <PipelineRunProgressView
+                            pipelineName={msg.selectedPipeline.name}
+                            runNumber={msg.runResult.runNumber}
+                            runDetailUrl={msg.runResult.runDetailUrl}
+                            items={msg.runProgressItems}
+                            terminal
+                          />
+                        )}
                         <PipelineRunSuccessView result={msg.runResult} />
                       </>
                     )}
 
                     {msg.kind === 'run-failure' && msg.runResult && msg.troubleshoot && (
                       <>
-                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
-                        {msg.runConfig && <PipelineRunConfigPlainList config={msg.runConfig} />}
+                        {msg.runProgressItems && msg.selectedPipeline && (
+                          <PipelineRunProgressView
+                            pipelineName={msg.selectedPipeline.name}
+                            runNumber={msg.runResult.runNumber}
+                            runDetailUrl={msg.runResult.runDetailUrl}
+                            items={msg.runProgressItems}
+                            terminal
+                          />
+                        )}
                         <PipelineRunTroubleshootView result={msg.runResult} report={msg.troubleshoot} />
                       </>
+                    )}
+
+                    {msg.kind === 'rerun-offer' && msg.content && (
+                      <p className="plugin-ai-assistant__text">{msg.content}</p>
+                    )}
+
+                    {msg.kind === 'fix-offer' && msg.content && (
+                      <p className="plugin-ai-assistant__text">{msg.content}</p>
+                    )}
+
+                    {msg.kind === 'fix-diagnosis' && msg.content && (
+                      <pre className="pipe-ai-run__config-plain-list">{msg.content}</pre>
                     )}
 
                     {msg.kind === 'pipeline-create-preview' && msg.previewBlueprint && (

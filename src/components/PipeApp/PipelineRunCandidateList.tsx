@@ -26,7 +26,7 @@ export function PipelineRunCandidateList({ intent, candidates }: PipelineRunCand
         {candidates
           .map(
             (pipeline, index) =>
-              `${index + 1}. ${pipeline.name} · ${pipeline.sourceInfo} · 最近${PIPELINE_RUN_STATUS_LABELS[pipeline.lastRunStatus]}`,
+              `${index + 1}. ${pipeline.name} · ${pipeline.groupName} · ${pipeline.sourceInfo} · 最近${PIPELINE_RUN_STATUS_LABELS[pipeline.lastRunStatus]}`,
           )
           .join('\n')}
       </pre>

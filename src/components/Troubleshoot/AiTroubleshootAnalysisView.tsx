@@ -6,6 +6,8 @@ import { renderSimpleMarkdown } from '../../utils/simpleMarkdown';
 
 interface AiTroubleshootAnalysisViewProps {
   analysis: AiTroubleshootAnalysis;
+  /** chat：会话内失败结论，不展示置信度 */
+  variant?: 'full' | 'chat';
 }
 
 function CopyablePre({ code }: { code: string }) {
@@ -55,7 +57,10 @@ function MarkdownBlock({ markdown }: { markdown: string }) {
   );
 }
 
-export function AiTroubleshootAnalysisView({ analysis }: AiTroubleshootAnalysisViewProps) {
+export function AiTroubleshootAnalysisView({
+  analysis,
+  variant = 'full',
+}: AiTroubleshootAnalysisViewProps) {
   return (
     <div className="ai-troubleshoot">
       <div className="ai-troubleshoot__head">
@@ -64,13 +69,17 @@ export function AiTroubleshootAnalysisView({ analysis }: AiTroubleshootAnalysisV
       </div>
 
       <div className="ai-troubleshoot__meta">
-        <span className="ai-troubleshoot__confidence">{analysis.confidenceScore}% 置信度</span>
+        {variant === 'full' && (
+          <span className="ai-troubleshoot__confidence">{analysis.confidenceScore}% 置信度</span>
+        )}
         {analysis.verifiedBySme && (
           <span className="ai-troubleshoot__sme-badge">
             <SafetyCertificateOutlined /> 专家认证
           </span>
         )}
-        <span className="ai-troubleshoot__scenario-tag">{analysis.scenarioLabel}</span>
+        {variant === 'full' && (
+          <span className="ai-troubleshoot__scenario-tag">{analysis.scenarioLabel}</span>
+        )}
       </div>
 
       <p className="ai-troubleshoot__intro">{analysis.intro}</p>

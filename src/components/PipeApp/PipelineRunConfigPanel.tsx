@@ -2,15 +2,10 @@ import { Button } from 'antd';
 import { PlayCircleOutlined } from '@ant-design/icons';
 import type { PipelineItem } from '../../data/mockPipelines';
 import type { PipelineRunConfig } from '../../utils/pipelineRunConfig';
-import { buildRunConfigListItems, formatRunConfigListLine } from '../../utils/pipelineRunConfigList';
+import { formatRunConfigAdjustHint, formatRunConfigPlainText } from '../../utils/aiPipelineRunConfigParser';
 
 export function PipelineRunConfigPlainList({ config }: { config: PipelineRunConfig }) {
-  const listItems = buildRunConfigListItems(config);
-  return (
-    <pre className="pipe-ai-run__config-plain-list">
-      {listItems.map((item) => formatRunConfigListLine(item)).join('\n')}
-    </pre>
-  );
+  return <pre className="pipe-ai-run__config-plain-list">{formatRunConfigPlainText(config)}</pre>;
 }
 
 interface PipelineRunConfigPanelProps {
@@ -31,7 +26,7 @@ export function PipelineRunConfigPanel({
   return (
     <div className="pipe-ai-run__config">
       <p className="pipe-ai-run__config-intro">
-        流水线「{pipeline.name}」默认配置如下。在对话中发送 key:value 将立即应用并运行；未调整时点击「确认运行」使用默认配置。
+        流水线「{pipeline.name}」默认运行配置如下。{formatRunConfigAdjustHint(config)}
       </p>
 
       <PipelineRunConfigPlainList config={config} />

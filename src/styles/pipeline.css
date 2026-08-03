@@ -2916,6 +2916,12 @@
   color: var(--pipe-text-secondary);
 }
 
+.pipe-ai-run__result-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
 .pipe-ai-run__result-section {
   margin-bottom: 12px;
 }
@@ -3099,6 +3105,37 @@
 .pipe-ai-run__candidate-hint-tag {
   margin: 0 2px;
   font-size: 12px;
+}
+
+.pipe-ai-run__progress-plain {
+  margin: 8px 0 0;
+  padding: 12px;
+  background: var(--pipe-bg-active, #f5f5f5);
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pipe-ai-run__progress-link {
+  color: var(--pipe-primary, #1677ff);
+  text-decoration: none;
+}
+
+.pipe-ai-run__progress-link-hint {
+  color: var(--pipe-text-secondary, #8c8c8c);
+  font-size: 12px;
+}
+
+.pipe-ai-run__progress-line--running {
+  color: var(--pipe-primary, #1677ff);
+  font-weight: 500;
+}
+
+.pipe-ai-run__progress-line--failed {
+  color: #ff4d4f;
 }
 
 .pipe-ai-run__progress-head {

@@ -26,11 +26,11 @@ export function PipelineRunSuccessView({ result }: PipelineRunSuccessViewProps) 
         </div>
       </div>
 
-      {result.artifacts.length > 0 && (
-        <div className="pipe-ai-run__result-section">
-          <div className="pipe-ai-run__result-section-title">
-            <ExportOutlined /> 构建产物
-          </div>
+      <div className="pipe-ai-run__result-section">
+        <div className="pipe-ai-run__result-section-title">
+          <ExportOutlined /> 构建产物
+        </div>
+        {result.artifacts.length > 0 ? (
           <ul className="pipe-ai-run__link-list">
             {result.artifacts.map((item) => (
               <li key={item.url}>
@@ -41,8 +41,10 @@ export function PipelineRunSuccessView({ result }: PipelineRunSuccessViewProps) 
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        ) : (
+          <p className="pipe-ai-run__result-empty">本次无制品产出</p>
+        )}
+      </div>
 
       {result.reports.length > 0 && (
         <div className="pipe-ai-run__result-section">
@@ -62,7 +64,7 @@ export function PipelineRunSuccessView({ result }: PipelineRunSuccessViewProps) 
       )}
 
       <Button type="link" href={result.runDetailUrl} target="_blank" className="pipe-ai-run__detail-link">
-        查看运行详情 <ExportOutlined />
+        查看运行详情（点击可打开新页面跳转至本次执行的构建详情页） <ExportOutlined />
       </Button>
     </div>
   );

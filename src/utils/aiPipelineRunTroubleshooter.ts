@@ -36,7 +36,7 @@ export interface AiTroubleshootAnalysis {
   errorQuickRef?: { keyword: string; diagnosis: string; checkItems: string }[];
 }
 
-function extractEvidenceLines(logExcerpt: string, max = 3): AiTroubleshootEvidence[] {
+function extractEvidenceLines(logExcerpt: string, max = 5): AiTroubleshootEvidence[] {
   const lines = logExcerpt.split('\n').filter((line) => line.trim());
   const errorLines = lines.filter((line) => /\[ERROR\]|error:|failed|failure|cannot|denied/i.test(line));
   const picked = (errorLines.length > 0 ? errorLines : lines).slice(0, max);

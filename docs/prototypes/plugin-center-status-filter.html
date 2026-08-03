@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>插件开发平台 — 插件状态筛选 · 高保真原型</title>
+  <style>
+    :root {
+      --pipe-primary: #1677ff;
+      --pipe-primary-hover: #4096ff;
+      --pipe-bg-active: #e6f4ff;
+      --pipe-text-primary: rgba(0, 0, 0, 0.88);
+      --pipe-text-secondary: rgba(0, 0, 0, 0.65);
+      --pipe-text-tertiary: rgba(0, 0, 0, 0.45);
+      --pipe-border: #f0f0f0;
+      --pipe-border-secondary: #d9d9d9;
+      --pipe-bg-page: #f5f5f5;
+      --pipe-success: #52c41a;
+      --font: 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      font-size: 14px;
+      color: var(--pipe-text-primary);
+      background: var(--pipe-bg-page);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    /* ── 页面容器 ── */
+    .plugin-center {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+    }
+
+    .plugin-center__header {
+      padding: 20px 24px 16px;
+      background: #fff;
+      border-bottom: 1px solid var(--pipe-border);
+    }
+
+    .plugin-center__header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .plugin-center__title {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 28px;
+      color: var(--pipe-text-primary);
+    }
+
+    .plugin-center__btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 15px;
+      font-size: 14px;
+      font-family: inherit;
+      color: #fff;
+      background: var(--pipe-primary);
+      border: 1px solid var(--pipe-primary);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .plugin-center__btn-primary:hover {
+      background: var(--pipe-primary-hover);
+      border-color: var(--pipe-primary-hover);
+    }
+
+    .plugin-center__btn-primary svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* ── 筛选栏 ── */
+    .plugin-center__filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .plugin-center__filter-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .plugin-center__filter-label {
+      font-size: 14px;
+      color: var(--pipe-text-primary);
+      white-space: nowrap;
+    }
+
+    .plugin-center__select {
+      position: relative;
+      width: 140px;
+    }
+
+    .plugin-center__select select {
+      width: 100%;
+      height: 32px;
+      padding: 0 28px 0 11px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--pipe-text-primary);
+      background: #fff;
+      border: 1px solid var(--pipe-border-secondary);
+      border-radius: 2px;
+      appearance: none;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .plugin-center__select select:hover {
+      border-color: var(--pipe-primary-hover);
+    }
+
+    .plugin-center__select select:focus {
+      outline: none;
+      border-color: var(--pipe-primary);
+      box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1);
+    }
+
+    .plugin-center__select::after {
+      content: '';
+      position: absolute;
+      right: 11px;
+      top: 50%;
+      width: 0;
+      height: 0;
+      margin-top: -2px;
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-top: 5px solid var(--pipe-text-tertiary);
+      pointer-events: none;
+    }
+
+    .plugin-center__filter-search {
+      flex: 1;
+      min-width: 240px;
+      max-width: 420px;
+      position: relative;
+    }
+
+    .plugin-center__filter-search input {
+      width: 100%;
+      height: 32px;
+      padding: 0 11px 0 32px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--pipe-text-primary);
+      background: #fff;
+      border: 1px solid var(--pipe-border-secondary);
+      border-radius: 2px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .plugin-center__filter-search input::placeholder {
+      color: var(--pipe-text-tertiary);
+    }
+
+    .plugin-center__filter-search input:hover {
+      border-color: var(--pipe-primary-hover);
+    }
+
+    .plugin-center__filter-search input:focus {
+      outline: none;
+      border-color: var(--pipe-primary);
+      box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1);
+    }
+
+    .plugin-center__filter-search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      color: var(--pipe-text-tertiary);
+      pointer-events: none;
+    }
+
+    .plugin-center__view-toggle {
+      display: flex;
+      margin-left: auto;
+      border: 1px solid var(--pipe-border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .plugin-center__view-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: none;
+      background: #fff;
+      color: var(--pipe-text-secondary);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .plugin-center__view-btn + .plugin-center__view-btn {
+      border-left: 1px solid var(--pipe-border);
+    }
+
+    .plugin-center__view-btn:hover {
+      color: var(--pipe-primary);
+      background: #fafafa;
+    }
+
+    .plugin-center__view-btn--active {
+      color: var(--pipe-primary);
+      background: var(--pipe-bg-active);
+    }
+
+    .plugin-center__view-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* ── 内容区 ── */
+    .plugin-center__content {
+      flex: 1;
+      padding: 20px 24px 24px;
+      background: var(--pipe-bg-page);
+    }
+
+    .plugin-center__result-hint {
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--pipe-text-secondary);
+    }
+
+    .plugin-center__result-hint strong {
+      color: var(--pipe-text-primary);
+      font-weight: 600;
+    }
+
+    .plugin-center__card-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1400px) {
+      .plugin-center__card-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (max-width: 1024px) {
+      .plugin-center__card-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 640px) {
+      .plugin-center__card-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── 插件卡片 ── */
+    .plugin-center__card {
+      display: flex;
+      flex-direction: column;
+      min-height: 220px;
+      padding: 16px;
+      border: 1px solid var(--pipe-border-secondary);
+      border-radius: 2px;
+      background: #fff;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .plugin-center__card:hover {
+      border-color: var(--pipe-primary-hover);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .plugin-center__card--hidden {
+      display: none;
+    }
+
+    .plugin-center__card-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .plugin-center__icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      flex-shrink: 0;
+      line-height: 1.2;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    .plugin-center__card-title-wrap {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .plugin-center__card-name {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--pipe-text-primary);
+      line-height: 1.4;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .plugin-center__card-owner {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--pipe-text-secondary);
+      line-height: 1.4;
+    }
+
+    .plugin-center__card-owner-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f0f0f0;
+      color: var(--pipe-text-tertiary);
+      font-size: 10px;
+    }
+
+    .plugin-center__card-owner-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .plugin-center__status-tag {
+      flex-shrink: 0;
+      padding: 0 8px;
+      font-size: 12px;
+      line-height: 20px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    .plugin-center__status-tag--online {
+      color: var(--pipe-success);
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+    }
+
+    .plugin-center__status-tag--offline {
+      color: var(--pipe-text-secondary);
+      background: #fafafa;
+      border: 1px solid var(--pipe-border-secondary);
+    }
+
+    .plugin-center__card-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .plugin-center__card-field {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .plugin-center__card-label {
+      flex-shrink: 0;
+      width: 56px;
+      color: var(--pipe-text-secondary);
+    }
+
+    .plugin-center__card-value {
+      flex: 1;
+      min-width: 0;
+      color: var(--pipe-text-primary);
+    }
+
+    .plugin-center__card-desc-text {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      color: var(--pipe-text-secondary);
+    }
+
+    .plugin-center__permission-tag {
+      display: inline-block;
+      padding: 0 8px;
+      font-size: 12px;
+      line-height: 20px;
+      color: var(--pipe-success);
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+      border-radius: 2px;
+    }
+
+    .plugin-center__card-footer {
+      padding-top: 12px;
+      border-top: 1px solid var(--pipe-border);
+      font-size: 12px;
+      color: var(--pipe-text-tertiary);
+    }
+
+    /* ── 空状态 ── */
+    .plugin-center__empty {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 320px;
+      color: var(--pipe-text-tertiary);
+    }
+
+    .plugin-center__empty--visible {
+      display: flex;
+    }
+
+    .plugin-center__empty-icon {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 16px;
+      opacity: 0.45;
+    }
+
+    .plugin-center__empty-text {
+      font-size: 14px;
+      color: var(--pipe-text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <div class="plugin-center">
+    <header class="plugin-center__header">
+      <div class="plugin-center__header-top">
+        <h1 class="plugin-center__title">插件开发平台</h1>
+        <button type="button" class="plugin-center__btn-primary">
+          <svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M482 152h60q8 0 8 8v704q0 8-8 8h-60q-8 0-8-8V160q0-8 8-8z"/><path d="M192 474h672q8 0 8 8v60q0 8-8 8H160q-8 0-8-8v-60q0-8 8-8z"/></svg>
+          创建企业自建插件
+        </button>
+      </div>
+
+      <div class="plugin-center__filter-bar">
+        <div class="plugin-center__filter-item">
+          <span class="plugin-center__filter-label">开发者</span>
+          <div class="plugin-center__select">
+            <select id="filterDeveloper" aria-label="开发者筛选">
+              <option value="">不限</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="plugin-center__filter-item">
+          <span class="plugin-center__filter-label">插件分类</span>
+          <div class="plugin-center__select">
+            <select id="filterCategory" aria-label="插件分类筛选">
+              <option value="">不限</option>
+              <option value="tool">工具</option>
+              <option value="build">编译构建</option>
+              <option value="security">安全扫描</option>
+              <option value="deploy">发布部署</option>
+              <option value="test">测试</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="plugin-center__filter-item">
+          <span class="plugin-center__filter-label">插件状态</span>
+          <div class="plugin-center__select">
+            <select id="filterStatus" aria-label="插件状态筛选">
+              <option value="">不限</option>
+              <option value="online">已上线</option>
+              <option value="offline">待上线</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="plugin-center__filter-search">
+          <svg class="plugin-center__filter-search-icon" viewBox="0 0 1024 1024" fill="currentColor">
+            <path d="M909.6 854.5L649.9 594.8C690.2 542.7 712 479 712 412c0-80.2-31.3-155.4-87.9-212.1-56.6-56.7-132-87.9-212.1-87.9s-155.5 31.3-212.1 87.9C143.2 256.5 112 331.8 112 412c0 80.1 31.3 155.5 87.9 212.1C256.5 680.8 331.8 712 412 712c67 0 130.6-21.8 182.7-62l259.7 259.6a8.2 8.2 0 0011.6 0l43.6-43.5a8.2 8.2 0 000-11.6zM570.4 570.4C528 612.7 471.8 636 412 636s-116-23.3-158.4-65.6C211.3 528 188 471.8 188 412s23.3-116.1 65.6-158.4C296 211.3 352.2 188 412 188s116.1 23.2 158.4 65.6S636 352.2 636 412s-23.3 116.1-65.6 158.4z"/>
+          </svg>
+          <input id="filterKeyword" type="search" placeholder="搜索插件名称或 Plugin ID" autocomplete="off" />
+        </div>
+
+        <div class="plugin-center__view-toggle">
+          <button type="button" class="plugin-center__view-btn" aria-label="列表视图">
+            <svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M912 192H328c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h584c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 284H328c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h584c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 284H328c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h584c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM104 228a56 56 0 10112 0 56 56 0 10-112 0zm0 284a56 56 0 10112 0 56 56 0 10-112 0zm0 284a56 56 0 10112 0 56 56 0 10-112 0z"/></svg>
+          </button>
+          <button type="button" class="plugin-center__view-btn plugin-center__view-btn--active" aria-label="卡片视图">
+            <svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M923 283.6a260.04 260.04 0 00-56.9-82.8 264.4 264.4 0 00-84-55.5A265.34 265.34 0 00679.7 125c-49.3 0-97.4 13.5-139.2 39-10 6.1-19.5 12.8-28.5 20.1-9-7.3-18.5-14-28.5-20.1-41.8-25.5-89.9-39-139.2-39-35.5 0-69.9 6.8-102.4 20.3-31.4 13-59.7 31.7-84 55.5a258.44 258.44 0 00-56.9 82.8c-13.9 32.3-21 66.6-21 101.9 0 33.3 6.8 68 20.3 103.3 11.3 29.5 27.5 60.1 48.2 91 32.3 48.8 77.3 99.9 133.7 151.6 92.8 85.7 184.3 144.9 188.7 147.6l44.2 26.6c7.5 4.5 17.4 4.5 24.9 0l44.2-26.6c4.4-2.7 95.7-61.9 188.7-147.6 56.4-51.7 101.4-102.8 133.7-151.6 20.7-30.9 37-61.5 48.2-91 13.5-35.3 20.3-70 20.3-103.3 0.1-35.3-7-69.6-20.9-101.9z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="plugin-center__content">
+      <p class="plugin-center__result-hint" id="resultHint"></p>
+
+      <div class="plugin-center__card-grid" id="cardGrid"></div>
+
+      <div class="plugin-center__empty" id="emptyState">
+        <svg class="plugin-center__empty-icon" viewBox="0 0 64 41" fill="none">
+          <g transform="translate(0 1)" fill="none" fill-rule="evenodd">
+            <ellipse fill="#f5f5f5" cx="32" cy="33" rx="32" ry="7"/>
+            <g fill-rule="nonzero" stroke="#d9d9d9">
+              <path d="M55 12.76L44.854 1.258C44.367.474 43.656 0 42.907 0H21.093c-.749 0-1.46.474-1.947 1.257L9 12.761V22h46v-9.24z"/>
+              <path d="M41.613 15.931c0-1.605.994-2.93 2.227-2.931H55v18.137C55 33.26 53.68 35 52.05 35h-40.1C10.32 35 9 33.259 9 31.137V13h11.16c1.233 0 2.227 1.323 2.227 2.928v.022c0 1.605 1.005 2.901 2.237 2.901h14.752c1.232 0 2.237-1.308 2.237-2.913v-.007z" fill="#fafafa"/>
+            </g>
+          </g>
+        </svg>
+        <span class="plugin-center__empty-text">暂无匹配的插件</span>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const CATEGORY_LABELS = {
+      tool: '工具',
+      build: '编译构建',
+      security: '安全扫描',
+      deploy: '发布部署',
+      test: '测试',
+    };
+
+    const STATUS_LABELS = {
+      online: '已上线',
+      offline: '待上线',
+    };
+
+    const PLUGINS = [
+      { id: 'password_component_680', name: '密码组件680', developer: 'bukaiwen_rw (郜凯文_rw)', category: 'tool', status: 'online', permission: '企业内公开', description: '插件创建于 2026-07-28', updatedAt: '2026-07-28 22:00:38', iconColor: '#1677ff', iconText: '密码' },
+      { id: 'android_build', name: 'Android 构建', developer: 'poc-admin (超管)', category: 'build', status: 'online', permission: '企业内公开', description: 'Android 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#3ddc84', iconText: 'And' },
+      { id: 'rust_build', name: 'Rust 构建', developer: 'poc-admin (超管)', category: 'build', status: 'online', permission: '企业内公开', description: 'Rust 环境的云端构建并托管产物', updatedAt: '2026-07-28 22:00:38', iconColor: '#000000', iconText: 'Rust' },
+      { id: 'host_script', name: '主机脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '在主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#722ed1', iconText: '脚本' },
+      { id: 'multi_tenant_verify', name: '验证插件多租户', developer: 'poc-admin (超管)', category: 'tool', status: 'offline', permission: '企业内公开', description: '插件创建于 2026-06-03', updatedAt: '2026-06-03 15:20:11', iconColor: '#fa8c16', iconText: '验证' },
+      { id: 'code_scan', name: '代码扫描', developer: 'poc-admin (超管)', category: 'security', status: 'online', permission: '企业内公开', description: '集成 SonarQube 进行代码质量与漏洞扫描', updatedAt: '2026-07-28 22:00:38', iconColor: '#13c2c2', iconText: '扫描' },
+      { id: 'image_upload', name: '镜像上传', developer: 'poc-admin (超管)', category: 'deploy', status: 'online', permission: '企业内公开', description: '将构建产物上传至制品库', updatedAt: '2026-07-28 22:00:38', iconColor: '#eb2f96', iconText: '镜像' },
+      { id: 'custom_script', name: '自定义脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '执行自定义 Shell / Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#52c41a', iconText: '自定义' },
+      { id: 'multi_tenant_test', name: '多租户测试插件', developer: 'poc-admin (超管)', category: 'test', status: 'offline', permission: '企业内公开', description: '用于验证多租户隔离能力', updatedAt: '2026-06-10 09:15:42', iconColor: '#faad14', iconText: '测试' },
+      { id: 'linux_host_script', name: 'Linux 主机脚本执行', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '在 Linux 主机执行 Shell、Python 脚本', updatedAt: '2026-07-28 22:00:38', iconColor: '#2f54eb', iconText: 'Linux' },
+      { id: 'trigger_pipeline', name: '流水线触发', developer: 'poc-admin (超管)', category: 'tool', status: 'online', permission: '企业内公开', description: '触发下游流水线执行', updatedAt: '2026-07-28 22:00:38', iconColor: '#1677ff', iconText: '触发' },
+      { id: 'artifact_promote', name: '制品晋级', developer: 'poc-admin (超管)', category: 'deploy', status: 'online', permission: '企业内公开', description: '将制品从测试库晋级至生产库', updatedAt: '2026-07-28 22:00:38', iconColor: '#389e0d', iconText: '晋级' },
+    ];
+
+    const developerSelect = document.getElementById('filterDeveloper');
+    const categorySelect = document.getElementById('filterCategory');
+    const statusSelect = document.getElementById('filterStatus');
+    const keywordInput = document.getElementById('filterKeyword');
+    const cardGrid = document.getElementById('cardGrid');
+    const emptyState = document.getElementById('emptyState');
+    const resultHint = document.getElementById('resultHint');
+
+    function initDeveloperOptions() {
+      const developers = [...new Set(PLUGINS.map((p) => p.developer))].sort();
+      developers.forEach((dev) => {
+        const opt = document.createElement('option');
+        opt.value = dev;
+        opt.textContent = dev;
+        developerSelect.appendChild(opt);
+      });
+    }
+
+    function renderCard(plugin) {
+      const isOnline = plugin.status === 'online';
+      return `
+        <article class="plugin-center__card" data-id="${plugin.id}" data-developer="${plugin.developer}" data-category="${plugin.category}" data-status="${plugin.status}" data-name="${plugin.name}" data-identifier="${plugin.id}">
+          <div class="plugin-center__card-header">
+            <div class="plugin-center__icon" style="background-color: ${plugin.iconColor}">${plugin.iconText}</div>
+            <div class="plugin-center__card-title-wrap">
+              <span class="plugin-center__card-name" title="${plugin.name}">${plugin.name}</span>
+              <div class="plugin-center__card-owner">
+                <span class="plugin-center__card-owner-label">所有者：</span>
+                <span class="plugin-center__card-owner-avatar" aria-hidden="true">
+                  <svg width="10" height="10" viewBox="0 0 1024 1024" fill="currentColor"><path d="M858.5 763.6a374 374 0 00-80.6-119.5 375.63 375.63 0 00-119.5-80.6c-.4-.2-.8-.3-1.2-.5C719.5 518 760 444.7 760 362c0-137-111-248-248-248S264 225 264 362c0 82.7 40.5 156 102.8 201.1-.4.2-.8.3-1.2.5-44.8 18.9-85 46-119.5 80.6a375.63 375.63 0 00-80.6 119.5A371.7 371.7 0 00136 901.8a8 8 0 008 8.2h60c4.4 0 7.9-3.5 8-7.8 2-77.2 33-149.5 87.8-204.3 56.7-56.7 132-87.9 212.2-87.9s155.5 31.2 212.2 87.9C779 752.7 810 825 812 902.2c.1 4.4 3.6 7.8 8 7.8h60a8 8 0 008-8.2c-1-47.8-17.9-94.6-47.6-132.4zM512 534c-45.9 0-89.1-17.9-121.6-50.4S340 407.9 340 362c0-45.9 17.9-89.1 50.4-121.6S466.1 190 512 190s89.1 17.9 121.6 50.4S684 316.1 684 362c0 45.9-17.9 89.1-50.4 121.6S557.9 534 512 534z"/></svg>
+                </span>
+                <span class="plugin-center__card-owner-name">${plugin.developer}</span>
+              </div>
+            </div>
+            <span class="plugin-center__status-tag ${isOnline ? 'plugin-center__status-tag--online' : 'plugin-center__status-tag--offline'}">${STATUS_LABELS[plugin.status]}</span>
+          </div>
+          <div class="plugin-center__card-body">
+            <div class="plugin-center__card-field">
+              <span class="plugin-center__card-label">插件分类</span>
+              <span class="plugin-center__card-value">${CATEGORY_LABELS[plugin.category]}</span>
+            </div>
+            <div class="plugin-center__card-field">
+              <span class="plugin-center__card-label">插件权限</span>
+              <span class="plugin-center__card-value"><span class="plugin-center__permission-tag">${plugin.permission}</span></span>
+            </div>
+            <div class="plugin-center__card-field">
+              <span class="plugin-center__card-label">插件描述</span>
+              <span class="plugin-center__card-value"><span class="plugin-center__card-desc-text" title="${plugin.description}">${plugin.description}</span></span>
+            </div>
+          </div>
+          <div class="plugin-center__card-footer">最新动态：${plugin.updatedAt} 更新</div>
+        </article>
+      `;
+    }
+
+    function applyFilters() {
+      const developer = developerSelect.value;
+      const category = categorySelect.value;
+      const status = statusSelect.value;
+      const keyword = keywordInput.value.trim().toLowerCase();
+
+      const cards = cardGrid.querySelectorAll('.plugin-center__card');
+      let visibleCount = 0;
+
+      cards.forEach((card) => {
+        const matchDeveloper = !developer || card.dataset.developer === developer;
+        const matchCategory = !category || card.dataset.category === category;
+        const matchStatus = !status || card.dataset.status === status;
+        const matchKeyword = !keyword
+          || card.dataset.name.toLowerCase().includes(keyword)
+          || card.dataset.identifier.toLowerCase().includes(keyword);
+
+        const visible = matchDeveloper && matchCategory && matchStatus && matchKeyword;
+        card.classList.toggle('plugin-center__card--hidden', !visible);
+        if (visible) visibleCount += 1;
+      });
+
+      emptyState.classList.toggle('plugin-center__empty--visible', visibleCount === 0);
+      cardGrid.style.display = visibleCount === 0 ? 'none' : '';
+
+      const filters = [];
+      if (status) filters.push(`状态「${STATUS_LABELS[status]}」`);
+      if (category) filters.push(`分类「${CATEGORY_LABELS[category]}」`);
+      if (developer) filters.push(`开发者「${developer}」`);
+      if (keyword) filters.push(`关键词「${keywordInput.value.trim()}」`);
+
+      if (filters.length === 0) {
+        resultHint.textContent = `共 ${PLUGINS.length} 个插件`;
+      } else {
+        resultHint.innerHTML = `筛选条件：${filters.join('、')}，共 <strong>${visibleCount}</strong> 个插件`;
+      }
+    }
+
+    function init() {
+      initDeveloperOptions();
+      cardGrid.innerHTML = PLUGINS.map(renderCard).join('');
+
+      [developerSelect, categorySelect, statusSelect].forEach((el) => {
+        el.addEventListener('change', applyFilters);
+      });
+      keywordInput.addEventListener('input', applyFilters);
+
+      applyFilters();
+    }
+
+    init();
+  </script>
+</body>
+</html>

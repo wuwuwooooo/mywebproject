@@ -21,10 +21,10 @@ export function PipelineRunTroubleshootView({ result, report }: PipelineRunTroub
         </div>
       </div>
 
-      <AiTroubleshootAnalysisView analysis={report} />
+      <AiTroubleshootAnalysisView analysis={report} variant="chat" />
 
       <Button type="link" href={result.runDetailUrl} target="_blank" className="pipe-ai-run__detail-link">
-        查看完整日志与运行详情 <ExportOutlined />
+        查看运行详情（点击可打开新页面跳转至本次执行的构建详情页） <ExportOutlined />
       </Button>
     </div>
   );

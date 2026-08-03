@@ -43,6 +43,10 @@ export function parsePipelineSelection(input: string, candidates: PipelineItem[]
     return { ok: false, reason: '请输入序号或流水线名称' };
   }
 
+  if (/^(就)?运行?第一个|选第一个|第一个$/i.test(trimmed) && candidates.length > 0) {
+    return { ok: true, pipeline: candidates[0], matchedBy: 'index' };
+  }
+
   const index = parseIndex(trimmed);
   if (index !== null) {
     if (index < 1 || index > candidates.length) {

@@ -1,7 +1,7 @@
 import type { PipelineItem } from './mockPipelines';
 import type { PluginItem } from './mockPlugins';
 import type { PipelineRunIntent } from '../utils/aiPipelineRunIntentAnalyzer';
-import type { PipelineRunResult } from '../utils/aiPipelineRunSimulator';
+import type { PipelineRunProgressItem, PipelineRunResult } from '../utils/aiPipelineRunSimulator';
 import type { AiTroubleshootAnalysis } from '../utils/aiPipelineRunTroubleshooter';
 import type { PipelineRunConfig } from '../utils/pipelineRunConfig';
 import type { AiPipelineBlueprint } from '../utils/aiPipelineGenerator';
@@ -32,6 +32,9 @@ export type PipeProductAssistantMessage =
         | 'run-progress'
         | 'run-success'
         | 'run-failure'
+        | 'fix-offer'
+        | 'fix-diagnosis'
+        | 'rerun-offer'
         | 'pipeline-create-preview'
         | 'pipeline-modify-preview'
         | 'pipeline-group-select'
@@ -51,8 +54,13 @@ export type PipeProductAssistantMessage =
       selectedPipeline?: PipelineItem;
       runConfig?: PipelineRunConfig;
       runResult?: PipelineRunResult;
+      runProgressItems?: PipelineRunProgressItem[];
+      runDetailUrl?: string;
+      runNumberPreview?: number;
       troubleshoot?: AiTroubleshootAnalysis;
       configConfirmed?: boolean;
+      awaitingFixOffer?: boolean;
+      awaitingRerunOffer?: boolean;
       awaitingPipelineSelection?: boolean;
       awaitingGroupSelection?: boolean;
       awaitingIntentClarify?: boolean;

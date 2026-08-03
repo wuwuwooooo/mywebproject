@@ -19,12 +19,20 @@ export interface PipelineRunReport {
   type: 'test' | 'coverage' | 'scan' | 'build';
 }
 
+export type PipelineRunJobStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped';
+
+export interface PipelineRunProgressItem {
+  stageName: string;
+  jobName: string;
+  status: PipelineRunJobStatus;
+}
+
 export interface PipelineRunResult {
   runId: string;
   runNumber: number;
   pipelineId: string;
   pipelineName: string;
-  status: 'success' | 'failed';
+  status: 'success' | 'failed' | 'cancelled';
   duration: string;
   triggeredBy: string;
   triggeredAt: string;
@@ -38,16 +46,8 @@ export interface PipelineRunResult {
   sourceBranch?: string;
   sourceRepo?: string;
   variables?: Record<string, string>;
+  progressItems?: PipelineRunProgressItem[];
 }
-
-export const AI_PIPELINE_RUN_STEPS = [
-  '校验流水线配置与触发权限',
-  '拉取代码仓库与依赖缓存',
-  '分配构建资源并启动执行环境',
-  '依次执行各阶段任务',
-  '收集构建产物与测试报告',
-  '汇总运行结果',
-];
 
 function nowDatetime(): string {
   const d = new Date();
@@ -62,7 +62,21 @@ function shouldSimulateFailure(pipeline: PipelineItem): boolean {
   return false;
 }
 
-function buildSuccessResult(pipeline: PipelineItem, runConfig?: PipelineRunConfig): PipelineRunResult {
+export function buildPipelineRunProgressItems(pipeline: PipelineItem): PipelineRunProgressItem[] {
+  return pipeline.stages.flatMap((stage) =>
+    stage.jobs.map((job) => ({
+      stageName: stage.name,
+      jobName: job.name,
+      status: 'pending' as const,
+    })),
+  );
+}
+
+function buildSuccessResult(
+  pipeline: PipelineItem,
+  runConfig?: PipelineRunConfig,
+  progressItems?: PipelineRunProgressItem[],
+): PipelineRunResult {
   const runNumber = (pipeline.lastRunNumber ?? 0) + 1;
   const sourceBranch = runConfig ? getPrimarySourceBranch(runConfig) : pipeline.sourceBranch;
   const sourceRepo = runConfig ? getPrimarySourceRepo(runConfig) : pipeline.sourceRepo;
@@ -132,15 +146,33 @@ function buildSuccessResult(pipeline: PipelineItem, runConfig?: PipelineRunConfi
     variables: runConfig
       ? Object.fromEntries(runConfig.variables.map((v) => [v.key, v.value]))
       : undefined,
+    progressItems: progressItems?.map((item) => ({ ...item, status: 'success' })),
   };
 }
 
-function buildFailureResult(pipeline: PipelineItem, runConfig?: PipelineRunConfig): PipelineRunResult {
+function buildFailureResult(
+  pipeline: PipelineItem,
+  runConfig?: PipelineRunConfig,
+  progressItems?: PipelineRunProgressItem[],
+): PipelineRunResult {
   const runNumber = (pipeline.lastRunNumber ?? 0) + 1;
   const sourceBranch = runConfig ? getPrimarySourceBranch(runConfig) : pipeline.sourceBranch;
   const sourceRepo = runConfig ? getPrimarySourceRepo(runConfig) : pipeline.sourceRepo;
   const buildStage = pipeline.stages.find((s) => /构建|build/i.test(s.name)) ?? pipeline.stages[0];
   const failedJob = buildStage?.jobs.find((j) => /maven|编译|构建|build/i.test(j.name)) ?? buildStage?.jobs[0];
+
+  const finalProgress = progressItems?.map((item) => {
+    if (item.stageName === buildStage?.name && item.jobName === failedJob?.name) {
+      return { ...item, status: 'failed' as const };
+    }
+    const itemIndex = progressItems.indexOf(item);
+    const failedIndex = progressItems.findIndex(
+      (p) => p.stageName === buildStage?.name && p.jobName === failedJob?.name,
+    );
+    if (failedIndex >= 0 && itemIndex < failedIndex) return { ...item, status: 'success' as const };
+    if (failedIndex >= 0 && itemIndex > failedIndex) return { ...item, status: 'pending' as const };
+    return item;
+  });
 
   return {
     runId: `run-${pipeline.id}-${Date.now()}`,
@@ -157,6 +189,7 @@ function buildFailureResult(pipeline: PipelineItem, runConfig?: PipelineRunConfi
 [ERROR] /src/main/java/com/demo/service/UserService.java:[42,17] cannot find symbol
   symbol:   method getProfile()
   location: variable user of type com.demo.model.User
+[ERROR] /src/main/java/com/demo/service/UserService.java:[58,9] cannot find symbol
 [ERROR] -> [Help 1]
 [INFO] BUILD FAILURE`,
     artifacts: [],
@@ -174,20 +207,36 @@ function buildFailureResult(pipeline: PipelineItem, runConfig?: PipelineRunConfi
     variables: runConfig
       ? Object.fromEntries(runConfig.variables.map((v) => [v.key, v.value]))
       : undefined,
+    progressItems: finalProgress,
   };
 }
 
 export async function simulatePipelineRunAsync(
   pipeline: PipelineItem,
   runConfig?: PipelineRunConfig,
-  onStep?: (index: number, step: string) => void,
+  onProgress?: (items: PipelineRunProgressItem[]) => void,
 ): Promise<PipelineRunResult> {
-  for (let i = 0; i < AI_PIPELINE_RUN_STEPS.length; i += 1) {
-    onStep?.(i, AI_PIPELINE_RUN_STEPS[i]);
-    await new Promise((resolve) => setTimeout(resolve, 420 + i * 80));
+  const items = buildPipelineRunProgressItems(pipeline);
+  const willFail = shouldSimulateFailure(pipeline);
+  const failStage = pipeline.stages.find((s) => /构建|build/i.test(s.name)) ?? pipeline.stages[0];
+  const failJob =
+    failStage?.jobs.find((j) => /maven|编译|构建|build/i.test(j.name)) ?? failStage?.jobs[0];
+
+  for (let i = 0; i < items.length; i += 1) {
+    items[i] = { ...items[i], status: 'running' };
+    onProgress?.(items.map((item) => ({ ...item })));
+
+    await new Promise((resolve) => setTimeout(resolve, 480 + i * 120));
+
+    if (willFail && items[i].stageName === failStage?.name && items[i].jobName === failJob?.name) {
+      items[i] = { ...items[i], status: 'failed' };
+      onProgress?.(items.map((item) => ({ ...item })));
+      return buildFailureResult(pipeline, runConfig, items);
+    }
+
+    items[i] = { ...items[i], status: 'success' };
+    onProgress?.(items.map((item) => ({ ...item })));
   }
 
-  return shouldSimulateFailure(pipeline)
-    ? buildFailureResult(pipeline, runConfig)
-    : buildSuccessResult(pipeline, runConfig);
+  return buildSuccessResult(pipeline, runConfig, items);
 }

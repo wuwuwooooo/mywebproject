@@ -3,6 +3,8 @@ import type { PipelineItem } from '../data/mockPipelines';
 import { CODE_PROJECTS } from '../data/mockCodeProjects';
 import type { ParsedPipelineYaml } from './pipelineYamlUtils';
 
+export type PipelineSourceRefType = 'branch' | 'commit' | 'pr' | 'tag';
+
 export interface PipelineRunVariable {
   key: string;
   label: string;
@@ -10,22 +12,39 @@ export interface PipelineRunVariable {
   defaultValue: string;
   type: 'string' | 'boolean' | 'number';
   description?: string;
+  /** 密文参数：展示为 ****，不可通过对话修改 */
+  isSecret?: boolean;
 }
 
 export interface PipelineRunSourceConfig {
   sourceKey: string;
   sourceName: string;
   repo: string;
+  refType: PipelineSourceRefType;
   branch: string;
+  commitId?: string;
+  pr?: string;
+  tag?: string;
+  /** 分支/PR 等可读描述，如「列表功能开发」 */
+  refLabel?: string;
   defaultBranch: string;
   branchOptions: string[];
 }
 
+export const SECRET_PARAM_MASK = '****';
+
 export interface PipelineRunConfig {
   pipelineId: string;
   pipelineName: string;
+  spaceName?: string;
+  groupName?: string;
   sources: PipelineRunSourceConfig[];
   variables: PipelineRunVariable[];
+}
+
+function resolveSpaceName(groupName: string): string {
+  if (/osc|共享/i.test(groupName)) return 'osc 全局共享空间';
+  return groupName;
 }
 
 function normalizeVariableValue(value: unknown): { type: PipelineRunVariable['type']; text: string } {
@@ -82,7 +101,9 @@ function parseSourcesFromYaml(
         sourceKey,
         sourceName: s.aliasName ?? sourceKey,
         repo,
+        refType: 'branch' as const,
         branch: defaultBranch,
+        refLabel: defaultBranch,
         defaultBranch,
         branchOptions: resolveBranchOptions(repo, defaultBranch),
       };
@@ -183,7 +204,9 @@ export function buildDefaultPipelineRunConfig(pipeline: PipelineItem): PipelineR
             sourceKey: 'code',
             sourceName: pipeline.sourceRepo,
             repo: pipeline.sourceRepo,
+            refType: 'branch' as const,
             branch: pipeline.sourceBranch,
+            refLabel: pipeline.sourceBranch,
             defaultBranch: pipeline.sourceBranch,
             branchOptions: resolveBranchOptions(pipeline.sourceRepo, pipeline.sourceBranch),
           },
@@ -195,6 +218,8 @@ export function buildDefaultPipelineRunConfig(pipeline: PipelineItem): PipelineR
   return {
     pipelineId: pipeline.id,
     pipelineName: pipeline.name,
+    spaceName: resolveSpaceName(pipeline.groupName),
+    groupName: pipeline.groupName,
     sources,
     variables,
   };
@@ -214,13 +239,27 @@ export function isRunConfigUsingDefaults(config: PipelineRunConfig): boolean {
   return sourcesDefault && variablesDefault;
 }
 
+export function formatSourceRefLine(source: PipelineRunSourceConfig): string {
+  const parts: string[] = [];
+  if (source.refType === 'branch' || source.branch) parts.push(source.branch);
+  if (source.refType === 'commit' && source.commitId) parts.push(source.commitId);
+  if (source.refType === 'pr' && source.pr) parts.push(`PR ${source.pr}`);
+  if (source.refType === 'tag' && source.tag) parts.push(source.tag);
+  if (source.refLabel && !parts.includes(source.refLabel)) parts.push(source.refLabel);
+  return parts.filter(Boolean).join(' · ') || source.branch;
+}
+
+export function getVariableDisplayValue(variable: PipelineRunVariable): string {
+  return variable.isSecret ? SECRET_PARAM_MASK : variable.value;
+}
+
 export function formatRunConfigSummary(config: PipelineRunConfig): string {
   const sourcePart = config.sources
-    .map((s) => `${s.sourceName} · ${s.repo} @ ${s.branch}`)
+    .map((s) => `${s.sourceName} · ${s.repo} @ ${formatSourceRefLine(s)}`)
     .join('；');
   const variablePart =
     config.variables.length > 0
-      ? config.variables.map((v) => `${v.key}=${v.value}`).join(', ')
+      ? config.variables.map((v) => `${v.key}=${getVariableDisplayValue(v)}`).join(', ')
       : '无';
   return `${sourcePart} | 参数：${variablePart}`;
 }
