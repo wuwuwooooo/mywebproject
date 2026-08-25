@@ -1,0 +1,71 @@
+.ai-model-config {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 24px 24px;
+  background: #fff;
+}
+
+.ai-model-config__header {
+  margin-bottom: 16px;
+}
+
+.ai-model-config__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  line-height: 28px;
+}
+
+.ai-model-config__title-icon {
+  color: var(--pipe-primary);
+  font-size: 18px;
+}
+
+.ai-model-config__card {
+  background: #fff;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.ai-model-config__card-header {
+  margin-bottom: 16px;
+}
+
+.ai-model-config__card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  margin-bottom: 8px;
+}
+
+.ai-model-config__card-title-icon {
+  color: var(--pipe-primary);
+}
+
+.ai-model-config__card-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pipe-text-secondary);
+}
+
+.ai-model-config__form .ant-form-item-label > label {
+  font-size: 13px;
+}
+
+.ai-model-config__form-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+  border-top: 1px solid var(--pipe-border);
+  margin-top: 8px;
+}

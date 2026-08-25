@@ -1,0 +1,5 @@
+file '/Users/wumaojia/Documents/myvbproject/docs/videos/_promo_work/seg01_title.mp4'
+file '/Users/wumaojia/Documents/myvbproject/docs/videos/_promo_work/seg02_entry.mp4'
+file '/Users/wumaojia/Documents/myvbproject/docs/videos/_promo_work/seg03_input.mp4'
+file '/Users/wumaojia/Documents/myvbproject/docs/videos/_promo_work/seg04_demo_full.mp4'
+file '/Users/wumaojia/Documents/myvbproject/docs/videos/_promo_work/seg06_end.mp4'

@@ -235,6 +235,89 @@
   color: var(--pipe-primary);
 }
 
+/* ── 树形节点 ── */
+.pipeline__group-item-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  cursor: pointer;
+  color: var(--pipe-text-tertiary);
+  font-size: 10px;
+  transition: color 0.15s;
+}
+.pipeline__group-item-caret:hover {
+  color: var(--pipe-text-primary);
+}
+.pipeline__group-item-caret--placeholder {
+  cursor: default;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.pipeline__group-children {
+  /* 子节点容器，无需额外样式，靠 paddingLeft 缩进 */
+}
+
+/* hover 时显示操作按钮 */
+.pipeline__group-item-actions {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.pipeline__group-item:hover .pipeline__group-item-actions {
+  display: inline-flex;
+}
+.pipeline__group-item--pinned .pipeline__group-item-actions {
+  display: inline-flex;
+}
+.pipeline__group-item-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--pipe-text-tertiary);
+  font-size: 12px;
+  transition: all 0.15s;
+}
+.pipeline__group-item-action-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--pipe-text-primary);
+}
+
+/* 置顶（pin）按钮：默认 hover 显示；置顶态常驻 */
+.pipeline__group-item-pin-btn {
+  display: none;
+}
+.pipeline__group-item:hover .pipeline__group-item-pin-btn,
+.pipeline__group-item--pinned .pipeline__group-item-pin-btn {
+  display: inline-flex;
+}
+.pipeline__group-item-pin-btn--pinned {
+  color: var(--pipe-primary);
+}
+/* 置顶态分组：浅蓝底色 + 名称加粗，便于一眼定位 */
+.pipeline__group-item--pinned {
+  background: rgba(22, 119, 255, 0.05);
+}
+.pipeline__group-item--pinned .pipeline__group-item-name {
+  font-weight: 500;
+}
+
+/* 根节点特殊样式 */
+.pipeline__group-item--root {
+  font-weight: 600;
+  border-bottom: 1px solid var(--pipe-border-light, #f0f0f0);
+  margin-bottom: 4px;
+}
+
 /* ── List Main ── */
 .pipeline {
   flex: 1;
@@ -324,6 +407,27 @@
 .pipeline__tab-count {
   font-size: 12px;
   color: inherit;
+}
+
+/* 视图置顶（pin）按钮：默认 hover 显示；置顶态常驻 */
+.pipeline__tab-pin {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--pipe-text-tertiary);
+  cursor: pointer;
+  margin-left: 2px;
+}
+.pipeline__tab:hover .pipeline__tab-pin,
+.pipeline__tab--pinned .pipeline__tab-pin {
+  display: inline-flex;
+}
+.pipeline__tab-pin--pinned {
+  color: var(--pipe-primary);
+}
+.pipeline__tab--pinned {
+  color: var(--pipe-primary);
 }
 
 .pipeline__filter-section {
@@ -931,6 +1035,13 @@
   max-width: 560px;
   overflow: auto;
   flex: 1;
+}
+
+/* 源配置 Tab：全宽布局 */
+.pipeline-config__tab-panel--source {
+  padding: 0;
+  max-width: none;
+  overflow: hidden;
 }
 
 .pipeline-config__tab-disabled {
@@ -2318,56 +2429,269 @@
 /* Visual placeholder */
 .pipeline-visual-placeholder {
   height: 100%;
-  border: 1px dashed var(--pipe-border-secondary);
+  background: #f5f7fa;
+  border: 1px solid var(--pipe-border);
   border-radius: 2px;
+  overflow: auto;
 }
 
 .pipeline-visual-placeholder__canvas {
   height: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  padding: 16px;
+  gap: 16px;
+  align-items: flex-start;
 }
 
-.pipeline-visual-placeholder__hint {
-  text-align: center;
-  color: var(--pipe-text-secondary);
-  margin-bottom: 32px;
-}
-
-.pipeline-visual-placeholder__hint p {
-  margin: 8px 0 0;
-  font-size: 13px;
-}
-
-.pipeline-visual-placeholder__demo {
+/* 左侧源节点 */
+.pipeline-visual-placeholder__sources {
+  width: 220px;
+  flex-shrink: 0;
   display: flex;
-  align-items: center;
-  gap: 24px;
+  flex-direction: column;
 }
 
-.pipeline-visual-placeholder__stage {
+.pipeline-visual-placeholder__source-stage {
+  background: #fff;
   border: 1px solid var(--pipe-border);
   border-radius: 2px;
   padding: 12px;
-  min-width: 140px;
 }
 
-.pipeline-visual-placeholder__stage-title {
-  font-weight: 500;
-  color: var(--pipe-primary);
-  margin-bottom: 8px;
+.pipeline-visual-placeholder__source-stage-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.pipeline-visual-placeholder__job {
-  background: #fafafa;
-  border: 1px solid var(--pipe-border);
-  padding: 6px 10px;
-  margin-bottom: 6px;
+.pipeline-visual-placeholder__source-stage-name {
   font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-primary);
+}
+
+.pipeline-visual-placeholder__source-stage-meta {
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+}
+
+.pipeline-visual-placeholder__stage-add {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--pipe-border);
   border-radius: 2px;
+  background: #fff;
+  color: var(--pipe-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.pipeline-visual-placeholder__stage-add:hover {
+  border-color: var(--pipe-primary);
+}
+
+.pipeline-visual-placeholder__source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pipeline-visual-placeholder__source-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--pipe-primary);
+  border-radius: 2px;
+  background: #f0f7ff;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.pipeline-visual-placeholder__source-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.pipeline-visual-placeholder__source-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pipeline-visual-placeholder__source-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pipeline-visual-placeholder__source-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pipe-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-visual-placeholder__source-tags {
+  display: flex;
+  gap: 6px;
+}
+
+.pipeline-visual-placeholder__source-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: #fff;
+  border: 1px solid var(--pipe-border);
+  border-radius: 2px;
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+}
+
+.pipeline-visual-placeholder__branch-icon {
+  color: var(--pipe-text-secondary);
+  font-size: 12px;
+}
+
+.pipeline-visual-placeholder__branch-default {
+  margin-left: 4px;
+  padding: 0 4px;
+  background: #e6f4ff;
+  color: var(--pipe-primary);
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.pipeline-visual-placeholder__source-workspace {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: #fff;
+  border: 1px solid var(--pipe-border);
+  border-radius: 2px;
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+  align-self: flex-start;
+}
+
+.pipeline-visual-placeholder__workspace-icon {
+  color: var(--pipe-text-secondary);
+  font-size: 12px;
+}
+
+.pipeline-visual-placeholder__workspace-name {
+  color: var(--pipe-text);
+  font-weight: 500;
+}
+
+.pipeline-visual-placeholder__workspace-tag {
+  color: var(--pipe-text-secondary);
+  margin-left: 2px;
+}
+
+.pipeline-visual-placeholder__add-source {
+  margin-top: 4px;
+}
+
+/* 中间阶段 */
+.pipeline-visual-placeholder__graph {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  overflow-x: auto;
+  min-height: 280px;
+}
+
+.pipeline-visual-placeholder__stage {
+  flex-shrink: 0;
+}
+
+.pipeline-visual-placeholder__stage-card {
+  width: 280px;
+  border: 1px solid var(--pipe-border);
+  border-radius: 2px;
+  background: #fff;
+}
+
+.pipeline-visual-placeholder__stage-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pipe-border);
+  background: #fafafa;
+}
+
+.pipeline-visual-placeholder__stage-card-name {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--pipe-text);
+}
+
+.pipeline-visual-placeholder__stage-card-meta {
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+}
+
+.pipeline-visual-placeholder__stage-card-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  color: var(--pipe-text-secondary);
+  font-size: 12px;
+}
+
+.pipeline-visual-placeholder__stage-card-job {
+  padding: 10px 12px;
+  background: #f0f7ff;
+  border: 1px dashed var(--pipe-primary);
+  color: var(--pipe-primary);
+  border-radius: 2px;
+  margin: 8px;
+  font-size: 13px;
+}
+
+.pipeline-visual-placeholder__stage-card-empty {
+  width: 140px;
+  padding: 10px 16px;
+  border: 1px dashed var(--pipe-border);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pipeline-visual-placeholder__stage-card-empty:hover {
+  border-color: var(--pipe-primary);
+  color: var(--pipe-primary);
+}
+
+.pipeline-visual-placeholder__connector {
+  color: var(--pipe-text-secondary);
+  font-size: 18px;
+  flex-shrink: 0;
 }
 
 .pipeline-ai-assistant__context-pill {
@@ -3630,6 +3954,11 @@
   color: #ff7875;
 }
 
+.pipeline-devtool__log-line--ai {
+  color: #69c0ff;
+  background: rgba(24, 144, 255, 0.10);
+}
+
 .pipeline-devtool__log-num {
   flex-shrink: 0;
   width: 28px;
@@ -3676,6 +4005,43 @@
   min-height: 160px;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.65);
+}
+
+.pipeline-devtool-ai__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  padding: 20px;
+  text-align: center;
+}
+
+.pipeline-devtool-ai__error-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--pipe-danger);
+  background: rgba(255, 77, 79, 0.12);
+  border-radius: 50%;
+}
+
+.pipeline-devtool-ai__error-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.pipeline-devtool-ai__error-desc {
+  max-width: 240px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .pipeline-devtool-ai__section {
@@ -3776,5 +4142,125 @@
   bottom: 12px;
   z-index: 2;
   box-shadow: 0 4px 12px rgba(22, 119, 255, 0.45);
+}
+
+/* ===== 0904迭代：SecurityPersonSelector ===== */
+.security-person-selector__context-bar {
+  margin-bottom: 8px;
+}
+
+.security-person-selector__filter-notice {
+  margin-bottom: 8px;
+}
+
+.security-person-selector__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.security-person-selector__count {
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.security-person-selector__list {
+  border: 1px solid var(--pipe-border, #e8e8e8);
+  border-radius: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.security-person-selector__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.security-person-selector__item:last-child {
+  border-bottom: none;
+}
+
+.security-person-selector__item:hover:not(.security-person-selector__item--disabled) {
+  background: #fafafa;
+}
+
+.security-person-selector__item--selected {
+  background: #e6f4ff !important;
+}
+
+.security-person-selector__item--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.security-person-selector__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.security-person-selector__name {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+}
+
+.security-person-selector__dept {
+  font-size: 12px;
+  color: #8c8c8c;
+  margin-top: 2px;
+}
+
+.security-person-selector__insufficient {
+  font-size: 11px;
+  color: #ff4d4f;
+  white-space: nowrap;
+}
+
+.security-person-selector__online {
+  font-size: 11px;
+  color: #52c41a;
+  white-space: nowrap;
+}
+
+/* ===== 0904迭代：TaskConfigDrawer ===== */
+.task-config__section {
+  margin-bottom: 24px;
+}
+
+.task-config__section-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.task-config__field {
+  margin-bottom: 16px;
+}
+
+.task-config__label {
+  display: block;
+  font-size: 13px;
+  color: #262626;
+  margin-bottom: 6px;
+}
+
+.task-config__hint {
+  font-size: 11px;
+  color: #1677ff;
+  margin-left: 8px;
+  font-weight: normal;
+}
+
+.task-config__value {
+  font-size: 13px;
+  color: #595959;
 }
 

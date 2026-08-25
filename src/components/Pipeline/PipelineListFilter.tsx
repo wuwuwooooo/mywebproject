@@ -10,12 +10,16 @@ interface PipelineListFilterProps {
   tagFilter?: string;
   creatorFilter?: string;
   triggerFilter?: string;
+  /** 0904迭代：代码库名称筛选 */
+  sourceRepoFilter?: string;
   creatorOptions: { label: string; value: string }[];
   tagOptions: { label: string; value: string }[];
   onKeywordChange: (value: string) => void;
   onTagFilterChange: (value: string | undefined) => void;
   onCreatorFilterChange: (value: string | undefined) => void;
   onTriggerFilterChange: (value: string | undefined) => void;
+  /** 0904迭代：代码库名称筛选回调 */
+  onSourceRepoFilterChange?: (value: string) => void;
   onReset: () => void;
 }
 
@@ -24,12 +28,14 @@ export function PipelineListFilter({
   tagFilter,
   creatorFilter,
   triggerFilter,
+  sourceRepoFilter,
   creatorOptions,
   tagOptions,
   onKeywordChange,
   onTagFilterChange,
   onCreatorFilterChange,
   onTriggerFilterChange,
+  onSourceRepoFilterChange,
   onReset,
 }: PipelineListFilterProps) {
   return (
@@ -66,6 +72,17 @@ export function PipelineListFilter({
         onChange={onTriggerFilterChange}
         options={creatorOptions}
       />
+      {/* 0904迭代：代码库名称筛选 */}
+      {onSourceRepoFilterChange && (
+        <Input
+          className="pipeline__filter-input"
+          placeholder="代码库名称"
+          allowClear
+          value={sourceRepoFilter}
+          onChange={(e) => onSourceRepoFilterChange(e.target.value)}
+          style={{ width: 160 }}
+        />
+      )}
       <div className="pipeline__filter-actions">
         <Button type="text" icon={<UnorderedListOutlined />} className="pipeline__filter-icon-btn" />
         <Button type="text" icon={<ReloadOutlined />} className="pipeline__filter-icon-btn" onClick={onReset} />

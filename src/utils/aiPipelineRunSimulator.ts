@@ -211,13 +211,24 @@ function buildFailureResult(
   };
 }
 
+/**
+ * 演示/修复流程专用：构建一条「必定失败」的运行结果。
+ * 日志为 Maven 编译错误，可命中知识库 maven-compile 场景，便于展示智能排错。
+ */
+export function buildDemoFailureResult(pipeline: PipelineItem): PipelineRunResult {
+  return buildFailureResult(pipeline);
+}
+
 export async function simulatePipelineRunAsync(
   pipeline: PipelineItem,
   runConfig?: PipelineRunConfig,
   onProgress?: (items: PipelineRunProgressItem[]) => void,
+  options?: { forceOutcome?: 'success' | 'failed' },
 ): Promise<PipelineRunResult> {
   const items = buildPipelineRunProgressItems(pipeline);
-  const willFail = shouldSimulateFailure(pipeline);
+  const willFail = options?.forceOutcome
+    ? options.forceOutcome === 'failed'
+    : shouldSimulateFailure(pipeline);
   const failStage = pipeline.stages.find((s) => /构建|build/i.test(s.name)) ?? pipeline.stages[0];
   const failJob =
     failStage?.jobs.find((j) => /maven|编译|构建|build/i.test(j.name)) ?? failStage?.jobs[0];

@@ -18,17 +18,10 @@
 }
 
 .config-management__title {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
   color: var(--pipe-text-primary);
-}
-
-.config-management__desc {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--pipe-text-secondary);
 }
 
 .config-management__toolbar {

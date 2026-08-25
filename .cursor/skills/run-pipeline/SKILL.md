@@ -22,8 +22,12 @@ description: >-
 2. **检索顺序**：显式流水线名 > 会话上下文 > 源信息 > 空间/分组/名称。
 3. **参数调整**：key:value 或 NL 改分支/pr/tag/variables → 回显新配置 → 仍须「确认运行」。
 4. **触发后**：返回 `#构建号` + 运行详情链接；订阅 stage/job 进度直至终态。
-5. **成功**：列产物与报告（无产物展示「本次无制品产出」）；**失败**：自动排错 + fix-offer（M7）。
-6. **禁止**：未确认触发、未授权改密钥、捏造构建号/日志、声称已自动修复或重跑。
+5. **成功**：列产物与报告；**失败**：自动排错 → **进入 AI 诊断流程**（`classifyFixability`；可修才 fix-offer）。
+6. **禁止**：未确认触发、未授权改密钥、捏造构建号/日志、不可修复时询问修复。
+
+## M7 与 fix-pipeline 衔接
+
+失败后调用 `classifyPipelineFixability`（`src/utils/aiPipelineFixabilityClassifier.ts`）→ `diagnosis-enter` →（可修时）`fix-offer` → `fix-diagnosis` → `rerun-offer`。FixPlan 落盘见 `docs/AI流水线失败诊断与自动修复Skill需求说明书.md`。
 
 ## Tool 映射（原型实现）
 
@@ -34,10 +38,11 @@ description: >-
 | `parseRunConfigAdjustment` | `src/utils/aiPipelineRunConfigParser.ts` |
 | `triggerPipeline` / `subscribePipelineRun` | `src/utils/aiPipelineRunSimulator.ts`（Mock） |
 | `analyzeRunFailure` | `src/utils/aiPipelineRunTroubleshooter.ts` |
+| `classifyFixability` | `src/utils/aiPipelineFixabilityClassifier.ts` |
 
 ## UI 消息 kind
 
-`run-config` / `config-updated` / `run-progress` / `run-success` / `run-failure` / `fix-offer` / `fix-diagnosis` / `rerun-offer`
+`run-config` / `config-updated` / `run-progress` / `run-success` / `run-failure` / `diagnosis-enter` / `fix-offer` / `fix-diagnosis` / `rerun-offer`
 
 入口组件：`src/components/PipeApp/PipeProductAiAssistantPage.tsx`
 

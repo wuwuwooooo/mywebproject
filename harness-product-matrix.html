@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harness 产品矩阵</title>
+<style>
+  :root {
+    --surface-light: #ffffff;
+    --surface-dark: #1a1a2e;
+    --text-primary: #1e293b;
+    --text-secondary: #64748b;
+    --text-muted: #94a3b8;
+
+    /* Harness-inspired categorical palette - validated for CVD safety */
+    --cat-delivery: #0277bd;      /* CI/CD - Blue */
+    --cat-experience: #7b1fa2;    /* Feature Flags - Purple */
+    --cat-cost: #00838f;          /* Cloud Cost - Teal */
+    --cat-reliability: #c62828;   /* SRM - Red */
+    --cat-security: #ef6c00;      /* STO - Orange */
+    --cat-chaos: #ad1457;         /* Chaos - Pink */
+    --cat-portal: #2e7d32;        /* IDP - Green */
+    --cat-supply: #5c6bc0;        /* SSCA - Indigo */
+
+    --bg-card: #f8fafc;
+    --border-subtle: #e2e8f0;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.1);
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif;
+    background: var(--surface-light);
+    color: var(--text-primary);
+    padding: 40px 20px;
+    line-height: 1.5;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+
+  h1 {
+    font-size: 32px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    letter-spacing: -0.5px;
+  }
+
+  .subtitle {
+    font-size: 16px;
+    color: var(--text-secondary);
+  }
+
+  /* Platform Core Banner */
+  .platform-core {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: white;
+    padding: 24px 32px;
+    border-radius: var(--radius);
+    margin-bottom: 32px;
+    text-align: center;
+    box-shadow: var(--shadow-md);
+  }
+
+  .platform-core h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .platform-core p {
+    font-size: 14px;
+    opacity: 0.9;
+  }
+
+  /* Category Grid */
+  .category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+    margin-bottom: 32px;
+  }
+
+  .category-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: 24px;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .category-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+
+  .category-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+  }
+
+  .category-card.delivery::before { background: var(--cat-delivery); }
+  .category-card.experience::before { background: var(--cat-experience); }
+  .category-card.cost::before { background: var(--cat-cost); }
+  .category-card.reliability::before { background: var(--cat-reliability); }
+  .category-card.security::before { background: var(--cat-security); }
+  .category-card.chaos::before { background: var(--cat-chaos); }
+  .category-card.portal::before { background: var(--cat-portal); }
+  .category-card.supply::before { background: var(--cat-supply); }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .icon-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .delivery .icon-circle { background: rgba(2,119,189,0.12); color: var(--cat-delivery); }
+  .experience .icon-circle { background: rgba(123,31,162,0.12); color: var(--cat-experience); }
+  .cost .icon-circle { background: rgba(0,131,143,0.12); color: var(--cat-cost); }
+  .reliability .icon-circle { background: rgba(198,40,40,0.12); color: var(--cat-reliability); }
+  .security .icon-circle { background: rgba(239,108,0,0.12); color: var(--cat-security); }
+  .chaos .icon-circle { background: rgba(173,20,87,0.12); color: var(--cat-chaos); }
+  .portal .icon-circle { background: rgba(46,125,50,0.12); color: var(--cat-portal); }
+  .supply .icon-circle { background: rgba(92,107,192,0.12); color: var(--cat-supply); }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .product-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .product-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    background: white;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    transition: all 0.15s ease;
+    cursor: default;
+  }
+
+  .product-item:hover {
+    border-color: currentColor;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .delivery .product-item { color: var(--cat-delivery); }
+  .experience .product-item { color: var(--cat-experience); }
+  .cost .product-item { color: var(--cat-cost); }
+  .reliability .product-item { color: var(--cat-reliability); }
+  .security .product-item { color: var(--cat-security); }
+  .chaos .product-item { color: var(--cat-chaos); }
+  .portal .product-item { color: var(--cat-portal); }
+  .supply .product-item { color: var(--cat-supply); }
+
+  .product-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+
+  .product-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+    margin-top: 6px;
+  }
+
+  /* Legend / Footer */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    padding: 20px;
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: var(--surface-dark);
+    color: white;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 100;
+    max-width: 280px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .tooltip.visible { opacity: 1; }
+
+  @media (max-width: 768px) {
+    .category-grid { grid-template-columns: 1fr; }
+    h1 { font-size: 24px; }
+    body { padding: 20px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Harness 产品矩阵</h1>
+    <p class="subtitle">覆盖软件交付全生命周期的一站式平台</p>
+  </header>
+
+  <div class="platform-core">
+    <h2>🔧 Harness 平台核心</h2>
+    <p>统一基座：AI/ML 驱动的智能洞察、GitOps 原生架构、企业级治理能力</p>
+  </div>
+
+  <div class="category-grid">
+    <!-- Delivery -->
+    <div class="category-card delivery">
+      <div class="card-header">
+        <div class="icon-circle">🚀</div>
+        <div class="card-title">交付与部署</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="自动化构建流水线，支持容器化、缓存和并行执行">
+          <span class="dot"></span>
+          <div><div class="product-name">持续集成 (CI)</div><div class="product-desc">构建自动化与测试</div></div>
+        </li>
+        <li class="product-item" data-tip="金丝雀发布、蓝绿部署、滚动更新，支持自动回滚与验证">
+          <span class="dot"></span>
+          <div><div class="product-name">持续交付 (CD)</div><div class="product-desc">多环境部署编排</div></div>
+        </li>
+        <li class="product-item" data-tip="面向 Kubernetes 和云原生应用的 Git 原生持续交付">
+          <span class="dot"></span>
+          <div><div class="product-name">GitOps</div><div class="product-desc">声明式 K8s 交付</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Experience -->
+    <div class="category-card experience">
+      <div class="card-header">
+        <div class="icon-circle">🎯</div>
+        <div class="card-title">用户体验</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="渐进式发布、A/B 测试、按用户分群定向推送功能">
+          <span class="dot"></span>
+          <div><div class="product-name">特性开关 (Feature Flags)</div><div class="product-desc">渐进式发布与精准投放</div></div>
+        </li>
+        <li class="product-item" data-tip="自助式开发者门户，提供服务目录、文档和黄金路径">
+          <span class="dot"></span>
+          <div><div class="product-name">内部开发者门户 (IDP)</div><div class="product-desc">服务目录与自助服务</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Cost -->
+    <div class="category-card cost">
+      <div class="card-header">
+        <div class="icon-circle">💰</div>
+        <div class="card-title">成本优化</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="实时云支出可视化、异常检测和资源规格优化建议">
+          <span class="dot"></span>
+          <div><div class="product-name">云成本管理 (CCM)</div><div class="product-desc">支出分析与优化</div></div>
+        </li>
+        <li class="product-item" data-tip="自动停止闲置资源、基于调度的弹性伸缩、预算护栏">
+          <span class="dot"></span>
+          <div><div class="product-name">自动停机规则</div><div class="product-desc">闲置资源管理</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Reliability -->
+    <div class="category-card reliability">
+      <div class="card-header">
+        <div class="icon-circle">📊</div>
+        <div class="card-title">可靠性与 SLO</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="定义、追踪和管理 SLO/SLI，支持错误预算和消耗速率告警">
+          <span class="dot"></span>
+          <div><div class="product-name">服务可靠性管理 (SRM)</div><div class="product-desc">SLO 追踪与错误预算</div></div>
+        </li>
+        <li class="product-item" data-tip="关联部署与可靠性指标，量化变更对服务质量的影响">
+          <span class="dot"></span>
+          <div><div class="product-name">变更影响分析</div><div class="product-desc">部署 ↔ SLO 关联分析</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Security -->
+    <div class="category-card security">
+      <div class="card-header">
+        <div class="icon-circle">🛡️</div>
+        <div class="card-title">安全与合规</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="在流水线中编排 SAST、DAST、SCA 和容器扫描">
+          <span class="dot"></span>
+          <div><div class="product-name">安全测试编排 (STO)</div><div class="product-desc">安全左移扫描</div></div>
+        </li>
+        <li class="product-item" data-tip="软件供应链认证、SBOM 生成和策略强制执行">
+          <span class="dot"></span>
+          <div><div class="product-name">供应链保障 (SSCA)</div><div class="product-desc">SBOM 与来源追溯</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Chaos -->
+    <div class="category-card chaos">
+      <div class="card-header">
+        <div class="icon-circle">⚡</div>
+        <div class="card-title">韧性测试</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="注入可控故障，验证系统韧性和恢复机制">
+          <span class="dot"></span>
+          <div><div class="product-name">混沌工程</div><div class="product-desc">可控故障注入</div></div>
+        </li>
+        <li class="product-item" data-tip="预置 Pod、网络、DNS 和基础设施故障实验库">
+          <span class="dot"></span>
+          <div><div class="product-name">故障注入实验库</div><div class="product-desc">预置混沌实验模板</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Supply Chain -->
+    <div class="category-card supply">
+      <div class="card-header">
+        <div class="icon-circle">🔗</div>
+        <div class="card-title">制品管理</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="通用制品仓库，支持多格式管理和漏洞扫描">
+          <span class="dot"></span>
+          <div><div class="product-name">制品仓库</div><div class="product-desc">通用包管理</div></div>
+        </li>
+        <li class="product-item" data-tip="从源码到部署的全链路制品溯源与审计">
+          <span class="dot"></span>
+          <div><div class="product-name">流水线可追溯性</div><div class="product-desc">端到端制品溯源</div></div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- AI/ML -->
+    <div class="category-card delivery">
+      <div class="card-header">
+        <div class="icon-circle">🤖</div>
+        <div class="card-title">AI 智能</div>
+      </div>
+      <ul class="product-list">
+        <li class="product-item" data-tip="跨流水线的根因分析、异常检测和智能调试">
+          <span class="dot"></span>
+          <div><div class="product-name">AIDA (AI 开发助手)</div><div class="product-desc">AI 驱动的根因分析</div></div>
+        </li>
+        <li class="product-item" data-tip="基于历史 ML 模型预测部署失败风险">
+          <span class="dot"></span>
+          <div><div class="product-name">故障预测</div><div class="product-desc">ML 驱动的风险评分</div></div>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-delivery)"></div>交付</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-experience)"></div>体验</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-cost)"></div>成本</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-reliability)"></div>可靠性</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-security)"></div>安全</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-chaos)"></div>韧性</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--cat-supply)"></div>制品</div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// Tooltip logic
+const tooltip = document.getElementById('tooltip');
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.addEventListener('mouseenter', e => {
+    tooltip.textContent = el.dataset.tip;
+    tooltip.classList.add('visible');
+  });
+  el.addEventListener('mousemove', e => {
+    tooltip.style.left = e.clientX + 12 + 'px';
+    tooltip.style.top = e.clientY - 40 + 'px';
+  });
+  el.addEventListener('mouseleave', () => {
+    tooltip.classList.remove('visible');
+  });
+});
+</script>
+</body>
+</html>

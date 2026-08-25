@@ -1,5 +1,7 @@
 import type { PipelineItem } from '../data/mockPipelines';
 import type { PipelineRunResult } from './aiPipelineRunSimulator';
+import { invokePipeAiModel, PIPE_AI_SYSTEM_PROMPT } from './aiModelClient';
+import { ensureAiModelConfigured, formatAiModelConfigError } from './aiModelStore';
 import type { TroubleshootScenario } from '../data/mockTroubleshootKnowledge';
 import {
   addAutoDiscoveredKnowledge,
@@ -181,6 +183,37 @@ export function analyzePipelineRunFailure(
     quickVerify: knowledge.quickVerify,
     errorQuickRef: knowledge.errorQuickRef,
   };
+}
+
+export async function analyzePipelineRunFailureAsync(
+  pipeline: PipelineItem,
+  runResult: PipelineRunResult,
+): Promise<AiTroubleshootAnalysis> {
+  ensureAiModelConfigured();
+  const base = analyzePipelineRunFailure(pipeline, runResult);
+
+  try {
+    const aiAdvice = await invokePipeAiModel(
+      [
+        `流水线：${pipeline.name}`,
+        `失败阶段：${runResult.failedStage ?? '未知'}`,
+        `失败任务：${runResult.failedJob ?? '未知'}`,
+        '日志摘要：',
+        (runResult.logExcerpt ?? '').slice(0, 2000),
+      ].join('\n'),
+      `${PIPE_AI_SYSTEM_PROMPT}\n请基于日志给出简短根因判断与修复建议，使用 Markdown，不超过 200 字。`,
+      { maxTokens: 260 },
+    );
+
+    return {
+      ...base,
+      intro: `${base.intro}\n\n以下结论由配置的 AI 模型补充分析。`,
+      oneLineDiagnosis: aiAdvice.split('\n').find((line) => line.trim()) ?? base.oneLineDiagnosis,
+      fixGuide: `${aiAdvice}\n\n---\n\n${base.fixGuide}`,
+    };
+  } catch (error) {
+    throw new Error(formatAiModelConfigError(error));
+  }
 }
 
 /** @deprecated 兼容旧类型引用 */

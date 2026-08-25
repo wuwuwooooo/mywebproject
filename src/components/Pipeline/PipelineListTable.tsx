@@ -18,6 +18,7 @@ import {
   type PipelineRunStatus,
 } from '../../data/mockPipelines';
 import { PipelineRunStageIcons } from './PipelineRunStageIcons';
+import { SecurityTag } from '../Shared/SecurityTag';
 
 const STATUS_RENDER: Record<
   PipelineRunStatus,
@@ -87,6 +88,15 @@ export function PipelineListTable({
           </button>
           {record.isCopy && <Tag className="pipeline__copy-tag">复制</Tag>}
         </div>
+      ),
+    },
+    {
+      title: '密级',
+      dataIndex: 'securityClassification',
+      key: 'securityClassification',
+      width: 90,
+      render: (level: PipelineItem['securityClassification']) => (
+        <SecurityTag level={level ?? 'feimi'} />
       ),
     },
     {

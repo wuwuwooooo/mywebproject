@@ -1,58 +1,34 @@
 import { useMemo, useState } from 'react';
+import { message } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
-import { HOST_GROUPS, HOST_RESOURCE_POOLS, HOSTS } from '../../data/mockHosts';
-import { getPoolTaskStats } from '../../utils/poolTaskUtils';
+import { HOST_GROUPS, HOSTS, type Host, type HostEnvironment } from '../../data/mockHosts';
+import { AddHostModal, type AddHostFormValues } from './AddHostModal';
 import { HostGroupSidebar } from './HostGroupSidebar';
 import { HostTable } from './HostTable';
 import { HostFilterBar } from './HostFilterBar';
-import { HostTabs } from './HostTabs';
-import { PoolViewSwitcher } from './PoolViewSwitcher';
-import { PoolTaskPanel } from './PoolTaskPanel';
 import '../../styles/hostManagement.css';
 
-type PoolSubView = 'hosts' | 'tasks';
-
 export function HostManagement() {
+  const [hosts, setHosts] = useState<Host[]>(HOSTS);
+  const [addHostOpen, setAddHostOpen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState('all');
-  const [activePoolTab, setActivePoolTab] = useState('all');
-  const [activeSubView, setActiveSubView] = useState<PoolSubView>('hosts');
   const [groupSearch, setGroupSearch] = useState('');
   const [hostNameFilter, setHostNameFilter] = useState('');
-  const [groupFilter, setGroupFilter] = useState<string | undefined>();
+  const [environmentFilter, setEnvironmentFilter] = useState<HostEnvironment | undefined>();
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const isPoolView = activePoolTab !== 'all';
-  const showHostList = !isPoolView || activeSubView === 'hosts';
-
   const groupScopedHosts = useMemo(() => {
-    if (selectedGroupId === 'all') return HOSTS;
-    return HOSTS.filter((h) => h.groupId === selectedGroupId);
-  }, [selectedGroupId]);
-
-  const poolTabs = useMemo(
-    () => [
-      { key: 'all', label: '全部主机', count: groupScopedHosts.length },
-      ...HOST_RESOURCE_POOLS.map((pool) => ({
-        key: pool.id,
-        label: pool.name,
-        count: groupScopedHosts.filter((h) => h.poolIds.includes(pool.id)).length,
-      })),
-    ],
-    [groupScopedHosts],
-  );
-
-  const poolScopedHosts = useMemo(() => {
-    if (activePoolTab === 'all') return groupScopedHosts;
-    return groupScopedHosts.filter((h) => h.poolIds.includes(activePoolTab));
-  }, [groupScopedHosts, activePoolTab]);
+    if (selectedGroupId === 'all') return hosts;
+    return hosts.filter((h) => h.groupId === selectedGroupId);
+  }, [selectedGroupId, hosts]);
 
   const filteredHosts = useMemo(() => {
-    let result = poolScopedHosts;
+    let result = groupScopedHosts;
 
-    if (groupFilter) {
-      result = result.filter((h) => h.groupId === groupFilter);
+    if (environmentFilter) {
+      result = result.filter((h) => h.environment === environmentFilter);
     }
 
     if (hostNameFilter.trim()) {
@@ -61,12 +37,7 @@ export function HostManagement() {
     }
 
     return result;
-  }, [poolScopedHosts, groupFilter, hostNameFilter]);
-
-  const taskStats = useMemo(
-    () => (isPoolView ? getPoolTaskStats(activePoolTab) : null),
-    [activePoolTab, isPoolView],
-  );
+  }, [groupScopedHosts, environmentFilter, hostNameFilter]);
 
   const paginatedHosts = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -76,14 +47,33 @@ export function HostManagement() {
   const selectedGroup = HOST_GROUPS.find((g) => g.id === selectedGroupId);
   const pageTitle = selectedGroup?.name ?? '所有主机';
 
-  const taskTotal = taskStats
-    ? taskStats.queued + taskStats.running + taskStats.completed
-    : 0;
-
   const handleReset = () => {
     setHostNameFilter('');
-    setGroupFilter(undefined);
+    setEnvironmentFilter(undefined);
     setCurrentPage(1);
+  };
+
+  const handleAddHost = (values: AddHostFormValues) => {
+    const group = HOST_GROUPS.find((g) => g.id === values.groupId);
+    const primaryIp = values.ip.split(';')[0]?.trim() || values.ip.trim();
+
+    const newHost: Host = {
+      id: crypto.randomUUID(),
+      name: primaryIp,
+      online: false,
+      groupId: values.groupId,
+      groupName: group?.name ?? values.groupId,
+      environment: values.environment,
+      os: 'CentOS Linux release 7.9.2009 (Core)',
+      poolIds: [],
+      runningTasks: 0,
+      maxConcurrency: 3,
+    };
+
+    setHosts((prev) => [newHost, ...prev]);
+    setAddHostOpen(false);
+    setCurrentPage(1);
+    message.success('主机添加任务已提交');
   };
 
   return (
@@ -93,8 +83,6 @@ export function HostManagement() {
           selectedGroupId={selectedGroupId}
           onSelectGroup={(id) => {
             setSelectedGroupId(id);
-            setActivePoolTab('all');
-            setActiveSubView('hosts');
             setCurrentPage(1);
           }}
           searchText={groupSearch}
@@ -108,75 +96,50 @@ export function HostManagement() {
             <div className="host-management__title-left">
               <h2 className="host-management__title">{pageTitle}</h2>
             </div>
-            {isPoolView && (
-              <PoolViewSwitcher
-                value={activeSubView}
-                onChange={setActiveSubView}
-                hostCount={poolScopedHosts.length}
-                taskCount={taskTotal}
-              />
-            )}
-          </div>
-
-          <div className="host-management__tab-toolbar">
-            <div className="host-management__tab-toolbar-tabs">
-              <HostTabs
-                activeKey={activePoolTab}
-                onChange={(key) => {
-                  setActivePoolTab(key);
-                  setActiveSubView('hosts');
-                  setCurrentPage(1);
-                }}
-                tabs={poolTabs}
-              />
-            </div>
-
-            {showHostList && (
-              <HostFilterBar
-                hostName={hostNameFilter}
-                onHostNameChange={(value) => {
-                  setHostNameFilter(value);
-                  setCurrentPage(1);
-                }}
-                selectedGroupFilter={groupFilter}
-                onGroupFilterChange={(value) => {
-                  setGroupFilter(value);
-                  setCurrentPage(1);
-                }}
-                onReset={handleReset}
-              />
-            )}
+            <HostFilterBar
+              hostName={hostNameFilter}
+              onHostNameChange={(value) => {
+                setHostNameFilter(value);
+                setCurrentPage(1);
+              }}
+              selectedEnvironmentFilter={environmentFilter}
+              onEnvironmentFilterChange={(value) => {
+                setEnvironmentFilter(value);
+                setCurrentPage(1);
+              }}
+              onReset={handleReset}
+              onAddHost={() => setAddHostOpen(true)}
+            />
           </div>
         </div>
 
-        {showHostList && (
-          <div className="host-management__table-wrap">
-            <HostTable
-              hosts={paginatedHosts}
-              selectedRowKeys={selectedRowKeys}
-              onSelectChange={setSelectedRowKeys}
-              activePoolId={isPoolView ? activePoolTab : undefined}
-              pagination={{
-                current: currentPage,
-                pageSize,
-                total: filteredHosts.length,
-              }}
-              onPaginationChange={(page, size) => {
-                setCurrentPage(page);
-                setPageSize(size);
-              }}
-            />
-          </div>
-        )}
-
-        {isPoolView && activeSubView === 'tasks' && (
-          <PoolTaskPanel poolId={activePoolTab} />
-        )}
+        <div className="host-management__table-wrap">
+          <HostTable
+            hosts={paginatedHosts}
+            selectedRowKeys={selectedRowKeys}
+            onSelectChange={setSelectedRowKeys}
+            pagination={{
+              current: currentPage,
+              pageSize,
+              total: filteredHosts.length,
+            }}
+            onPaginationChange={(page, size) => {
+              setCurrentPage(page);
+              setPageSize(size);
+            }}
+          />
+        </div>
       </main>
 
       <div className="host-management__help-btn">
         <QuestionCircleOutlined />
       </div>
+
+      <AddHostModal
+        open={addHostOpen}
+        onCancel={() => setAddHostOpen(false)}
+        onSubmit={handleAddHost}
+      />
     </div>
   );
 }

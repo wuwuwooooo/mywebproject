@@ -12,6 +12,7 @@ import {
   batchDeleteKnowledgeRecords,
   batchRejectKnowledgeRecords,
   getKnowledgePipelineRefs,
+  getKnowledgeVersions,
   isKnowledgeDeletable,
   isKnowledgeEditable,
   listAllKnowledgeRecords,
@@ -32,6 +33,7 @@ import { PipelineKnowledgeDetailModal } from './PipelineKnowledgeDetailModal';
 import { PipelineKnowledgeFormModal } from './PipelineKnowledgeFormModal';
 import { PipelineKnowledgeReviewModal } from './PipelineKnowledgeReviewModal';
 import { KnowledgePipelineList } from './KnowledgePipelineList';
+import { KnowledgeVersionHistory } from './KnowledgeVersionHistory';
 import {
   formatKnowledgeReviewer,
   formatKnowledgeSubmitter,
@@ -58,6 +60,8 @@ export function AiKnowledgeAuditPage() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [batchProcessing, setBatchProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 0904迭代：当前查看版本的记录ID */
+  const [versionRecordId, setVersionRecordId] = useState<string | null>(null);
 
   const pendingCount = useMemo(
     () => items.filter((item) => item.status === 'pending_review').length,
@@ -319,6 +323,15 @@ export function AiKnowledgeAuditPage() {
             onClick: () => openEditForm(record),
           });
         }
+        // 0904迭代：版本入口放入更多操作菜单（仅有版本时显示）
+        const versions = getKnowledgeVersions(record.id);
+        if (versions.length > 0) {
+          moreItems.push({
+            key: 'version',
+            label: '版本',
+            onClick: () => setVersionRecordId(record.id),
+          });
+        }
         if (deletable) {
           moreItems.push({
             key: 'delete',
@@ -356,11 +369,24 @@ export function AiKnowledgeAuditPage() {
     },
   ];
 
+  // 0904迭代：版本历史视图
+  if (versionRecordId) {
+    const versionRecord = items.find((item) => item.id === versionRecordId);
+    return (
+      <div className="ai-knowledge-audit">
+        <KnowledgeVersionHistory
+          record={versionRecord ?? null}
+          onBack={() => setVersionRecordId(null)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="ai-knowledge-audit">
       <div className="ai-knowledge-audit__panel">
         <div className="ai-knowledge-audit__header">
-          <h2 className="ai-knowledge-audit__title">流水线知识库</h2>
+          <h2 className="ai-knowledge-audit__title">AI 知识库管理</h2>
           <p className="ai-knowledge-audit__desc">
             管理 AI 排错诊断知识：系统预置条目只读；非系统预置知识支持编辑、删除与审核入库。
           </p>

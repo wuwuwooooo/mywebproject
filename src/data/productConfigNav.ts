@@ -7,6 +7,7 @@ import {
   DesktopOutlined,
   EditOutlined,
   KeyOutlined,
+  RobotOutlined,
   SettingOutlined,
   TeamOutlined,
   UnorderedListOutlined,
@@ -22,6 +23,7 @@ export type ProductConfigMenuKey =
   | 'plugin-audit'
   | 'operation-log'
   | 'ai-knowledge-audit'
+  | 'ai-model-config'
   | 'system-settings';
 
 export interface ProductConfigMenuItem {
@@ -36,44 +38,40 @@ export interface ProductConfigMenuGroup {
   items: ProductConfigMenuItem[];
 }
 
-/** 按流水线「定义 → 运行 → 安全 → 扩展 → 治理」组织 */
 export const PRODUCT_CONFIG_MENU_GROUPS: ProductConfigMenuGroup[] = [
   {
-    key: 'pipeline',
-    label: '流水线配置',
-    items: [{ key: 'template', label: '模板管理', icon: BuildOutlined }],
-  },
-  {
-    key: 'runtime',
-    label: '运行资源',
+    key: 'resource',
+    label: '资源管理',
     items: [
-      { key: 'host', label: 'Pipe 主机管理', icon: DesktopOutlined },
+      { key: 'credential', label: '凭证管理', icon: KeyOutlined },
+      { key: 'template', label: '模板管理', icon: BuildOutlined },
+      { key: 'host', label: '主机管理', icon: DesktopOutlined },
       { key: 'onboard', label: '板载管理', icon: CodeOutlined },
     ],
   },
   {
-    key: 'security',
-    label: '安全与权限',
-    items: [
-      { key: 'credential', label: '凭证管理', icon: KeyOutlined },
-      { key: 'role', label: 'Pipe 角色管理', icon: TeamOutlined },
-    ],
-  },
-  {
     key: 'plugin',
-    label: '插件生态',
+    label: '插件管理',
     items: [
       { key: 'plugin-platform', label: '插件开放平台', icon: ApiOutlined },
-      { key: 'plugin-audit', label: '插件审核', icon: AuditOutlined },
+      { key: 'plugin-audit', label: '插件审核管理', icon: AuditOutlined },
     ],
   },
   {
-    key: 'governance',
-    label: '系统治理',
+    key: 'role-audit',
+    label: '角色与审计',
     items: [
-      { key: 'operation-log', label: '操作记录', icon: UnorderedListOutlined },
-      { key: 'ai-knowledge-audit', label: '流水线知识库', icon: EditOutlined },
-      { key: 'system-settings', label: '系统设置', icon: SettingOutlined },
+      { key: 'role', label: '角色管理', icon: TeamOutlined },
+      { key: 'operation-log', label: '操作审计', icon: UnorderedListOutlined },
+    ],
+  },
+  {
+    key: 'system',
+    label: '系统设置',
+    items: [
+      { key: 'system-settings', label: '通用配置', icon: SettingOutlined },
+      { key: 'ai-model-config', label: 'AI 模型配置', icon: RobotOutlined },
+      { key: 'ai-knowledge-audit', label: 'AI 知识库管理', icon: EditOutlined },
     ],
   },
 ];

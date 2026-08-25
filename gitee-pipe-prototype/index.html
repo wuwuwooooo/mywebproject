@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gitee Pipe · HTML 原型索引</title>
+  <link rel="stylesheet" href="assets/proto-shell.css" />
+  <style>
+    .hub {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    .hub__hero {
+      margin-bottom: 40px;
+    }
+
+    .hub__hero h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .hub__hero p {
+      color: var(--pipe-text-secondary);
+      line-height: 1.7;
+    }
+
+    .hub__section {
+      margin-bottom: 32px;
+    }
+
+    .hub__section-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--pipe-primary);
+      display: inline-block;
+    }
+
+    .hub__grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .hub-card {
+      background: #fff;
+      border: 1px solid var(--pipe-border);
+      border-radius: 4px;
+      padding: 20px;
+      text-decoration: none;
+      color: inherit;
+      transition: box-shadow 0.15s, border-color 0.15s;
+      display: block;
+    }
+
+    .hub-card:hover {
+      border-color: var(--pipe-primary);
+      box-shadow: 0 4px 12px rgba(22, 119, 255, 0.12);
+    }
+
+    .hub-card__tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 2px;
+      background: var(--pipe-bg-active);
+      color: var(--pipe-primary);
+      margin-bottom: 10px;
+    }
+
+    .hub-card__tag--iter {
+      background: #fff7e6;
+      color: #d48806;
+      border: 1px solid #ffe58f;
+    }
+
+    .hub-card__title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .hub-card__desc {
+      font-size: 13px;
+      color: var(--pipe-text-secondary);
+      line-height: 1.6;
+      margin-bottom: 12px;
+    }
+
+    .hub-card__meta {
+      font-size: 12px;
+      color: var(--pipe-text-tertiary);
+    }
+
+    .hub__note {
+      background: #fffbe6;
+      border: 1px solid #ffe58f;
+      border-radius: 4px;
+      padding: 16px 20px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--pipe-text-secondary);
+    }
+
+    .hub__note strong { color: var(--pipe-text-primary); }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <span class="proto-bar__title">Gitee Pipe · 产品原型库</span>
+    <span class="proto-bar__meta">0904 迭代 · 仅本迭代变更加批注</span>
+  </div>
+
+  <main class="hub" style="padding-top: 64px">
+    <header class="hub__hero">
+      <h1>Gitee Pipe HTML 原型</h1>
+      <p>
+        本原型库从 React 工程（<code>myvbproject</code>）抽取核心页面，以静态 HTML 呈现产品 UI。
+        自 <strong>0904 迭代</strong>起，<strong>仅对本迭代新增/变更的设计加批注</strong>；历史页面保留 UI 参考，不含批注。
+      </p>
+    </header>
+
+    <div class="hub__note" style="margin-bottom: 32px">
+      <strong>0904 批注规则：</strong>打开带批注的页面，顶栏可切换「显示/隐藏批注」；批注 label 以 <code>[0904]</code> 前缀标识。
+      清单见 <a href="spec/0904迭代.md">spec/0904迭代.md</a>，规范见 <a href="spec/批注规范.md">spec/批注规范.md</a>。
+    </div>
+
+    <section class="hub__section">
+      <h2 class="hub__section-title">0904 迭代（含批注）</h2>
+      <div class="hub__grid">
+        <a class="hub-card" href="pages/pipeline-list.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">流水线列表 · 代码库筛选 + 密级标签</div>
+          <div class="hub-card__desc">对齐线上 Pipe-实践案例列表；0904 新增高级筛选「代码库名称」+ 流水线「密级」标签列</div>
+          <div class="hub-card__meta">2 条批注 · PipelineHome 列表视图</div>
+        </a>
+        <a class="hub-card" href="pages/pipeline-basic-info.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">流水线基本信息 · 密级字段</div>
+          <div class="hub-card__desc">0904 新增：基本信息中新增「密级」下拉，默认继承分组密级，不可高于分组</div>
+          <div class="hub-card__meta">2 条批注 · PipelineConfigPage 基本信息页</div>
+        </a>
+        <a class="hub-card" href="pages/group-security-settings.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">分组密级设置 · 约束规则</div>
+          <div class="hub-card__desc">0904 新增：分组密级不可高于企业密级；子组密级不可高于父组密级；禁用项展示原因</div>
+          <div class="hub-card__meta">3 条批注 · 分组密级弹窗</div>
+        </a>
+        <a class="hub-card" href="pages/plugin-security-person.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">人工卡位 / 本地文件上传 · 选人密级过滤</div>
+          <div class="hub-card__desc">0904 新增：插件选人时按流水线密级过滤候选人，仅密级严格高于流水线的人员可选</div>
+          <div class="hub-card__meta">6 条批注 · 插件配置抽屉</div>
+        </a>
+        <a class="hub-card" href="pages/ai-knowledge-audit.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">AI 知识库管理 · 版本记录</div>
+          <div class="hub-card__desc">0904 仅新增版本管理：保存写版本、列表版本数、版本记录与快照查看</div>
+          <div class="hub-card__meta">4 条批注（仅版本管理）· AiKnowledgeAuditPage</div>
+        </a>
+        <a class="hub-card" href="pages/source-config-optional-repo.html">
+          <span class="hub-card__tag hub-card__tag--iter">0904</span>
+          <div class="hub-card__title">源配置 · 代码库非必填</div>
+          <div class="hub-card__desc">0904 新增：「代码库」字段调整为非必填；未填时「代码库变更自动触发」开关关闭且不可开启</div>
+          <div class="hub-card__meta">2 条批注 · 编辑源信息抽屉</div>
+        </a>
+      </div>
+    </section>
+
+    <section class="hub__section">
+      <h2 class="hub__section-title">参考原型（无批注）</h2>
+      <div class="hub__grid">
+        <a class="hub-card" href="pages/pipeline-config.html">
+          <div class="hub-card__title">流水线编排（YAML）</div>
+          <div class="hub-card__desc">编排工作台、YAML 编辑器、AI 助手入口</div>
+        </a>
+        <a class="hub-card" href="pages/pipeline-run.html">
+          <div class="hub-card__title">流水线运行详情</div>
+          <div class="hub-card__desc">阶段进度、任务日志、AI 故障排查</div>
+        </a>
+        <a class="hub-card" href="pages/pipe-ai-assistant.html">
+          <div class="hub-card__title">Pipe AI 助手</div>
+          <div class="hub-card__desc">自然语言创建/修改流水线与插件</div>
+        </a>
+        <a class="hub-card" href="pages/pipe-ai-run.html">
+          <div class="hub-card__title">Pipe AI · 运行流水线</div>
+          <div class="hub-card__desc">搜索候选、运行参数、流式进度、故障排查</div>
+        </a>
+        <a class="hub-card" href="pages/host-management.html">
+          <div class="hub-card__title">主机管理</div>
+          <div class="hub-card__desc">主机分组、筛选、列表、添加主机</div>
+        </a>
+        <a class="hub-card" href="pages/plugin-center.html">
+          <div class="hub-card__title">插件开放平台</div>
+          <div class="hub-card__desc">插件卡片/列表、创建、版本管理</div>
+        </a>
+        <a class="hub-card" href="pages/ai-model-config.html">
+          <div class="hub-card__title">AI 模型配置</div>
+          <div class="hub-card__desc">模型接入、API Key、连通性测试</div>
+        </a>
+        <a class="hub-card" href="pages/space-settings.html">
+          <div class="hub-card__title">空间设置 · 参数管理</div>
+          <div class="hub-card__desc">空间级参数 CRUD</div>
+        </a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

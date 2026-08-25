@@ -1,7 +1,7 @@
 import { Table, Tooltip } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
 import { SettingOutlined } from '@ant-design/icons';
-import { getPoolById, type Host } from '../../data/mockHosts';
+import { HOST_ENVIRONMENT_LABEL, type Host } from '../../data/mockHosts';
 
 interface HostTableProps {
   hosts: Host[];
@@ -9,7 +9,6 @@ interface HostTableProps {
   onSelectChange: (keys: React.Key[]) => void;
   pagination: TablePaginationConfig;
   onPaginationChange: (page: number, pageSize: number) => void;
-  activePoolId?: string;
 }
 
 export function HostTable({
@@ -18,7 +17,6 @@ export function HostTable({
   onSelectChange,
   pagination,
   onPaginationChange,
-  activePoolId,
 }: HostTableProps) {
   const columns: ColumnsType<Host> = [
     {
@@ -68,29 +66,11 @@ export function HostTable({
       ellipsis: true,
     },
     {
-      title: '资源池',
-      dataIndex: 'poolIds',
-      key: 'pools',
-      width: 200,
-      render: (poolIds: string[]) => (
-        <span>
-          {poolIds.map((poolId) => {
-            const pool = getPoolById(poolId);
-            if (!pool) return null;
-            const isActive = poolId === activePoolId;
-            return (
-              <span
-                key={poolId}
-                className={`host-management__tag-pill${
-                  isActive ? ' host-management__tag-pill--active' : ''
-                }`}
-              >
-                {pool.name}
-              </span>
-            );
-          })}
-        </span>
-      ),
+      title: '所属环境',
+      dataIndex: 'environment',
+      key: 'environment',
+      width: 100,
+      render: (environment: Host['environment']) => HOST_ENVIRONMENT_LABEL[environment],
     },
     {
       title: '操作系统',
@@ -136,7 +116,7 @@ export function HostTable({
         onChange: onPaginationChange,
       }}
       size="middle"
-      scroll={{ x: 1100 }}
+      scroll={{ x: 1000 }}
     />
   );
 }

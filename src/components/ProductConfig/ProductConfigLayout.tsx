@@ -7,6 +7,7 @@ import {
 } from '../../data/productConfigNav';
 import type { PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
 import { AiKnowledgeAuditPage } from '../Troubleshoot/AiKnowledgeAuditPage';
+import { AiModelConfigPage } from './AiModelConfigPage';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
 import '../../styles/productConfig.css';
@@ -64,6 +65,8 @@ export function ProductConfigLayout({
           />
         ) : activeKey === 'ai-knowledge-audit' ? (
           <AiKnowledgeAuditPage />
+        ) : activeKey === 'ai-model-config' ? (
+          <AiModelConfigPage />
         ) : (
           <PlaceholderPage menuKey={activeKey} />
         )}

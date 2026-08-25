@@ -45,7 +45,13 @@ import {
   type PipelineCreateSubtype,
 } from '../../utils/pipeAiIntentAnalyzer';
 import { simulatePipelineRunAsync, buildPipelineRunProgressItems, type PipelineRunResult } from '../../utils/aiPipelineRunSimulator';
-import { analyzePipelineRunFailure, type AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
+import { analyzePipelineRunFailureAsync, type AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
+import { invokePipeAiModel, PIPE_AI_SYSTEM_PROMPT } from '../../utils/aiModelClient';
+import { ensureAiModelConfigured, formatAiModelConfigError } from '../../utils/aiModelStore';
+import {
+  classifyPipelineFixability,
+  FIX_CATEGORY_LABELS,
+} from '../../utils/aiPipelineFixabilityClassifier';
 import { buildDefaultPipelineRunConfig, type PipelineRunConfig } from '../../utils/pipelineRunConfig';
 import {
   applyRunConfigUpdates,
@@ -658,11 +664,10 @@ export function PipeProductAiAssistantPage() {
           followUpKind: 'pipeline',
           steps: undefined,
         });
-      } catch {
+      } catch (error) {
         updateMessage(workingId, {
           kind: 'error',
-          content:
-            '这次没能生成流水线草稿。建议补充语言、构建工具或触发方式后再试，例如「在 Pipe项目 分组下创建一条 Maven 构建流水线」。',
+          content: formatAiModelConfigError(error),
           steps: undefined,
         });
       } finally {
@@ -951,11 +956,10 @@ export function PipeProductAiAssistantPage() {
           pendingBlueprint: blueprint,
           steps: undefined,
         });
-      } catch {
+      } catch (error) {
         updateMessage(workingId, {
           kind: 'error',
-          content:
-            '这次没能生成插件，可能是能力描述还不够具体。\n建议：补充插件用途或技术栈后再试，例如「创建一个 Maven 构建插件」。\n也可以直接重试当前描述。',
+          content: formatAiModelConfigError(error),
           steps: undefined,
         });
       } finally {
@@ -1315,7 +1319,7 @@ export function PipeProductAiAssistantPage() {
           });
           message.success('流水线运行成功');
         } else {
-          const troubleshoot = analyzePipelineRunFailure(pipeline, result);
+          const troubleshoot = await analyzePipelineRunFailureAsync(pipeline, result);
           updateMessage(progressId, {
             kind: 'run-failure',
             content: `流水线「${pipeline.name}」运行失败，已进入智能排错`,
@@ -1324,17 +1328,44 @@ export function PipeProductAiAssistantPage() {
             troubleshoot,
             runProgressItems: result.progressItems,
           });
-          appendMessage({
-            id: createPipeProductMessageId(),
-            role: 'assistant',
-            kind: 'fix-offer',
-            content: `本次构建在「${result.failedStage ?? result.failedJob ?? '未知'}」阶段失败。是否需要我根据上述分析帮你修复流水线配置？回复「需要修复」继续，或「暂不需要」结束。`,
-            awaitingFixOffer: true,
-            selectedPipeline: pipeline,
-            runConfig,
-            runResult: result,
-            troubleshoot,
-          });
+
+          const fixability = classifyPipelineFixability(pipeline, result, troubleshoot);
+          const failedStageLabel = result.failedStage ?? result.failedJob ?? '未知';
+
+          if (fixability.fixable) {
+            appendMessage({
+              id: createPipeProductMessageId(),
+              role: 'assistant',
+              kind: 'diagnosis-enter',
+              content: `已进入 AI 诊断流程。判定为 **${FIX_CATEGORY_LABELS[fixability.fixCategory]}**，${fixability.summary}`,
+              selectedPipeline: pipeline,
+              runConfig,
+              runResult: result,
+              troubleshoot,
+            });
+            appendMessage({
+              id: createPipeProductMessageId(),
+              role: 'assistant',
+              kind: 'fix-offer',
+              content: `本次构建在「${failedStageLabel}」阶段失败。是否需要我根据上述分析帮你修复流水线配置？回复「需要修复」继续，或「暂不需要」结束。`,
+              awaitingFixOffer: true,
+              selectedPipeline: pipeline,
+              runConfig,
+              runResult: result,
+              troubleshoot,
+            });
+          } else if (fixability.hint) {
+            appendMessage({
+              id: createPipeProductMessageId(),
+              role: 'assistant',
+              kind: 'diagnosis-enter',
+              content: `已进入 AI 诊断流程。${fixability.hint}`,
+              selectedPipeline: pipeline,
+              runResult: result,
+              troubleshoot,
+            });
+          }
+
           message.error('流水线运行失败，已生成排错建议');
         }
       } catch {
@@ -1579,6 +1610,18 @@ export function PipeProductAiAssistantPage() {
 
   const handleUserPrompt = useCallback(
     async (prompt: string) => {
+      try {
+        ensureAiModelConfigured();
+      } catch (error) {
+        appendMessage({
+          id: createPipeProductMessageId(),
+          role: 'assistant',
+          kind: 'error',
+          content: formatAiModelConfigError(error),
+        });
+        return;
+      }
+
       const intent = analyzePipeAiIntent(prompt);
 
       if (intent.deferredHint && intent.action !== 'diagnose') {
@@ -1680,14 +1723,27 @@ export function PipeProductAiAssistantPage() {
             ].join('\n'),
           });
           return;
-        default:
+        default: {
+          const workingId = createPipeProductMessageId();
           appendMessage({
-            id: createPipeProductMessageId(),
+            id: workingId,
             role: 'assistant',
-            kind: 'intent-clarify',
-            content: formatIntentClarifyMessage(),
-            awaitingIntentClarify: true,
+            kind: 'working',
+            content: '正在思考…',
           });
+          try {
+            const reply = await invokePipeAiModel(prompt, PIPE_AI_SYSTEM_PROMPT);
+            updateMessage(workingId, {
+              kind: 'error',
+              content: reply,
+            });
+          } catch (error) {
+            updateMessage(workingId, {
+              kind: 'error',
+              content: formatAiModelConfigError(error),
+            });
+          }
+        }
       }
     },
     [
@@ -1698,6 +1754,7 @@ export function PipeProductAiAssistantPage() {
       startModifyPipelineFlow,
       startPipelineFollowUp,
       startPluginFollowUp,
+      updateMessage,
     ],
   );
 
@@ -2073,6 +2130,7 @@ export function PipeProductAiAssistantPage() {
               msg.kind === 'run-progress' ||
               msg.kind === 'run-success' ||
               msg.kind === 'run-failure' ||
+              msg.kind === 'diagnosis-enter' ||
               msg.kind === 'fix-offer' ||
               msg.kind === 'fix-diagnosis' ||
               msg.kind === 'rerun-offer' ||
@@ -2153,6 +2211,7 @@ export function PipeProductAiAssistantPage() {
                         'config-updated',
                         'run-success',
                         'run-failure',
+                        'diagnosis-enter',
                         'fix-offer',
                         'fix-diagnosis',
                         'rerun-offer',
@@ -2253,6 +2312,10 @@ export function PipeProductAiAssistantPage() {
                         )}
                         <PipelineRunTroubleshootView result={msg.runResult} report={msg.troubleshoot} />
                       </>
+                    )}
+
+                    {msg.kind === 'diagnosis-enter' && msg.content && (
+                      <p className="plugin-ai-assistant__text pipe-ai-run__diagnosis-enter">{msg.content}</p>
                     )}
 
                     {msg.kind === 'rerun-offer' && msg.content && (

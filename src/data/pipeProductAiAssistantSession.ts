@@ -32,6 +32,7 @@ export type PipeProductAssistantMessage =
         | 'run-progress'
         | 'run-success'
         | 'run-failure'
+        | 'diagnosis-enter'
         | 'fix-offer'
         | 'fix-diagnosis'
         | 'rerun-offer'

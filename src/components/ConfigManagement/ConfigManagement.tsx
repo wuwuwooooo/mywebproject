@@ -29,12 +29,7 @@ export function ConfigManagement() {
   const filteredItems = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     if (!q) return items;
-    return items.filter(
-      (item) =>
-        item.key.toLowerCase().includes(q) ||
-        item.value.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q),
-    );
+    return items.filter((item) => item.key.toLowerCase().includes(q));
   }, [items, keyword]);
 
   const openCreate = () => {
@@ -53,10 +48,10 @@ export function ConfigManagement() {
     try {
       if (editingItem) {
         updateSpaceConfigParam(editingItem.id, input);
-        message.success('配置参数已更新');
+        message.success('参数已更新');
       } else {
         addSpaceConfigParam(input);
-        message.success('配置参数已添加');
+        message.success('参数已添加');
       }
       setFormOpen(false);
       setEditingItem(null);
@@ -71,14 +66,14 @@ export function ConfigManagement() {
 
   const handleDelete = (record: SpaceConfigParam) => {
     Modal.confirm({
-      title: '确认删除该配置参数？',
+      title: '确认删除该参数？',
       content: `删除后参数「${record.key}」将不可再通过 OpenAPI 查询，引用该参数的插件需另行处理。`,
       okText: '确认删除',
       okType: 'danger',
       cancelText: '取消',
       onOk: () => {
         deleteSpaceConfigParam(record.id);
-        message.success('已删除配置参数');
+        message.success('已删除参数');
         refresh();
       },
     });
@@ -140,18 +135,13 @@ export function ConfigManagement() {
     <div className="config-management">
       <div className="config-management__panel">
         <div className="config-management__header">
-          <div>
-            <h2 className="config-management__title">配置管理</h2>
-            <p className="config-management__desc">
-              为企业空间下的流水线集中维护配置参数。插件可通过 OpenAPI 查询这些参数并注入运行时。
-            </p>
-          </div>
+          <h2 className="config-management__title">参数管理</h2>
         </div>
 
         <div className="config-management__toolbar">
           <Input
             className="config-management__search"
-            placeholder="请输入参数名称、值或描述"
+            placeholder="请输入参数名称"
             prefix={<SearchOutlined className="config-management__search-icon" />}
             value={keyword}
             allowClear
@@ -177,7 +167,7 @@ export function ConfigManagement() {
             emptyText: (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={keyword.trim() ? '未找到匹配的配置参数' : '暂无配置参数，请点击「添加参数」'}
+                description={keyword.trim() ? '未找到匹配的参数' : '暂无参数，请点击「添加参数」'}
               />
             ),
           }}
@@ -187,7 +177,6 @@ export function ConfigManagement() {
             total: filteredItems.length,
             showSizeChanger: true,
             pageSizeOptions: [10, 20, 50],
-            showQuickJumper: true,
             showTotal: (total) => `共 ${total} 条`,
             onChange: (page, size) => {
               setCurrentPage(page);

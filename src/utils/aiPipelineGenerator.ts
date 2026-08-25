@@ -5,6 +5,8 @@ import { DEFAULT_SOURCE_ENDPOINT } from '../data/pipelineYamlSyntax';
 import { analyzePipelineWithProject } from './codeProjectPipelinePlanner';
 import { formatPipelineYaml } from './pipelineYamlUtils';
 import { validatePipelineYaml } from './pipelineYamlValidator';
+import { invokePipeAiModel, PIPE_AI_SYSTEM_PROMPT } from './aiModelClient';
+import { ensureAiModelConfigured, formatAiModelConfigError } from './aiModelStore';
 import {
   analyzePipelinePrompt,
   type PipelinePromptAnalysis,
@@ -206,6 +208,7 @@ export async function generatePipelineBlueprintAsync(
   onStep?: (stepIndex: number, message: string) => void,
   options: GeneratePipelineOptions = {},
 ): Promise<AiPipelineBlueprint> {
+  ensureAiModelConfigured();
   const steps = getAiPipelineGenerationSteps(Boolean(options.codeProject));
   for (let i = 0; i < steps.length - 1; i += 1) {
     onStep?.(i, steps[i]);
@@ -213,5 +216,20 @@ export async function generatePipelineBlueprintAsync(
   }
   onStep?.(steps.length - 1, steps[steps.length - 1]);
   await new Promise((r) => setTimeout(r, 280));
-  return generatePipelineBlueprint(prompt, options);
+
+  const blueprint = generatePipelineBlueprint(prompt, options);
+
+  try {
+    const aiSummary = await invokePipeAiModel(
+      `用户需求：${prompt.trim()}\n\n请用 1～2 句话概括这条流水线的建设目标，不要输出 YAML。`,
+      `${PIPE_AI_SYSTEM_PROMPT}\n你正在协助生成 CI/CD 流水线，请聚焦阶段目标与触发方式。`,
+      { maxTokens: 180 },
+    );
+    return {
+      ...blueprint,
+      summary: `${aiSummary}\n\n${blueprint.summary}`,
+    };
+  } catch (error) {
+    throw new Error(formatAiModelConfigError(error));
+  }
 }

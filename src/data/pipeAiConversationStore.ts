@@ -5,6 +5,10 @@ import {
   type PipeProductAiAssistantSession,
   type PipeProductAssistantMessage,
 } from './pipeProductAiAssistantSession';
+import type { PipelineItem } from './mockPipelines';
+import type { PipelineRunResult } from '../utils/aiPipelineRunSimulator';
+import type { PipelineRunConfig } from '../utils/pipelineRunConfig';
+import type { AiTroubleshootAnalysis } from '../utils/aiPipelineRunTroubleshooter';
 
 export interface PipeAiConversationRecord {
   id: string;
@@ -141,6 +145,58 @@ export function upsertConversation(
   const next = list.filter((item) => item.id !== conversation.id);
   next.unshift(conversation);
   return next.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/**
+ * 把「AI 智能排错 → 修复建议」对话种入当前（最新的）Pipe AI 会话。
+ * 在用户点击「帮我修复」时调用（而非对话页 mount），以规避 StrictMode 下
+ * mount 副作用被丢弃导致种入丢失的问题。
+ */
+export function seedPipeAiFixConversation(input: {
+  pipeline: PipelineItem;
+  runResult: PipelineRunResult;
+  analysis: AiTroubleshootAnalysis;
+  runConfig?: PipelineRunConfig;
+}): void {
+  if (typeof window === 'undefined') return;
+  const list = loadPipeAiConversations();
+  if (list.length === 0) return;
+
+  const target = list[0];
+  const failedStageLabel = input.runResult.failedStage ?? input.runResult.failedJob ?? '未知';
+
+  const seedMessages: PipeProductAssistantMessage[] = [
+    {
+      id: createPipeProductMessageId(),
+      role: 'assistant',
+      kind: 'diagnosis-enter',
+      content: `已进入 AI 诊断流程。本次运行在「${failedStageLabel}」阶段失败，根因：${input.analysis.oneLineDiagnosis}`,
+      selectedPipeline: input.pipeline,
+      runResult: input.runResult,
+      troubleshoot: input.analysis,
+    },
+    {
+      id: createPipeProductMessageId(),
+      role: 'assistant',
+      kind: 'fix-offer',
+      content: `是否需要我根据知识库修复建议帮你调整「${input.pipeline.name}」的流水线配置？回复「需要修复」继续，或「暂不需要」结束。`,
+      awaitingFixOffer: true,
+      selectedPipeline: input.pipeline,
+      runConfig: input.runConfig,
+      runResult: input.runResult,
+      troubleshoot: input.analysis,
+    },
+  ];
+
+  const nextMessages = [...target.session.messages, ...seedMessages];
+  const updated: PipeAiConversationRecord = {
+    ...target,
+    session: { ...target.session, messages: nextMessages },
+    updatedAt: Date.now(),
+    title: deriveConversationTitle(nextMessages),
+  };
+
+  savePipeAiConversations(upsertConversation(list, updated));
 }
 
 export function formatConversationTime(ts: number): string {

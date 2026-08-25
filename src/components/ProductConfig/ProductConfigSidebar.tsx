@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Input } from 'antd';
-import { DownOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
+import { DownOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons';
 import {
   PRODUCT_CONFIG_MENU_GROUPS,
   type ProductConfigMenuKey,
@@ -13,11 +13,22 @@ interface ProductConfigSidebarProps {
   onCollapse?: () => void;
 }
 
+function findGroupKeyByMenuKey(menuKey: ProductConfigMenuKey): string {
+  return (
+    PRODUCT_CONFIG_MENU_GROUPS.find((group) => group.items.some((item) => item.key === menuKey))
+      ?.key ?? PRODUCT_CONFIG_MENU_GROUPS[0].key
+  );
+}
+
 export function ProductConfigSidebar({ activeKey, onSelect, onCollapse }: ProductConfigSidebarProps) {
   const [searchText, setSearchText] = useState('');
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(PRODUCT_CONFIG_MENU_GROUPS.map((g) => [g.key, true])),
+  const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(() =>
+    findGroupKeyByMenuKey(activeKey),
   );
+
+  useEffect(() => {
+    setExpandedGroupKey(findGroupKeyByMenuKey(activeKey));
+  }, [activeKey]);
 
   const filteredGroups = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
@@ -34,7 +45,7 @@ export function ProductConfigSidebar({ activeKey, onSelect, onCollapse }: Produc
   }, [searchText]);
 
   const toggleGroup = (groupKey: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+    setExpandedGroupKey((prev) => (prev === groupKey ? null : groupKey));
   };
 
   return (
@@ -63,23 +74,23 @@ export function ProductConfigSidebar({ activeKey, onSelect, onCollapse }: Produc
       </div>
 
       <div className="product-config__sidebar-body">
-        <div className="product-config__product-title">Gitee Pipe</div>
-
         {filteredGroups.map((group) => {
-          const expanded = expandedGroups[group.key] ?? true;
+          const expanded = expandedGroupKey === group.key;
           return (
             <div key={group.key} className="product-config__group">
               <button
                 type="button"
-                className="product-config__group-title"
+                className={`product-config__group-title${
+                  expanded ? ' product-config__group-title--expanded' : ''
+                }`}
                 onClick={() => toggleGroup(group.key)}
               >
+                <span className="product-config__group-title-label">{group.label}</span>
                 {expanded ? (
-                  <DownOutlined className="product-config__group-arrow" />
+                  <UpOutlined className="product-config__group-arrow" />
                 ) : (
-                  <RightOutlined className="product-config__group-arrow" />
+                  <DownOutlined className="product-config__group-arrow" />
                 )}
-                <span>{group.label}</span>
               </button>
 
               {expanded && (

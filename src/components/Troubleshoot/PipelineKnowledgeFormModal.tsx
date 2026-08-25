@@ -15,16 +15,8 @@ interface FormValues {
   scenarioLabel: string;
   pluginId: string;
   oneLineDiagnosis: string;
-  logPatternStrings: string;
   rootCause: string;
   fixGuide: string;
-}
-
-function parseLines(value: string): string[] {
-  return value
-    .split(/[\n,，]/)
-    .map((line) => line.trim())
-    .filter(Boolean);
 }
 
 export function PipelineKnowledgeFormModal({
@@ -54,7 +46,6 @@ export function PipelineKnowledgeFormModal({
         scenarioLabel: editingItem.scenarioLabel,
         pluginId: editingItem.pluginId,
         oneLineDiagnosis: editingItem.oneLineDiagnosis,
-        logPatternStrings: editingItem.logPatternStrings.join('\n'),
         rootCause: editingItem.rootCause,
         fixGuide: editingItem.fixGuide,
       });
@@ -72,7 +63,8 @@ export function PipelineKnowledgeFormModal({
         oneLineDiagnosis: values.oneLineDiagnosis.trim(),
         rootCause: values.rootCause.trim(),
         fixGuide: values.fixGuide.trim(),
-        logPatternStrings: parseLines(values.logPatternStrings ?? ''),
+        // 日志匹配规则已从表单移除，保留已有值不覆盖
+        logPatternStrings: editingItem?.logPatternStrings ?? [],
         tags: [],
       });
     } catch {
@@ -123,14 +115,6 @@ export function PipelineKnowledgeFormModal({
           rules={[{ required: true, message: '请输入问题描述' }]}
         >
           <Input.TextArea rows={2} placeholder="概括失败现象或首要问题" />
-        </Form.Item>
-        <Form.Item
-          name="logPatternStrings"
-          label="日志匹配规则"
-          rules={[{ required: true, message: '请输入日志匹配规则' }]}
-          extra="每行一条关键字或正则，用于 AI 排错时自动匹配该知识"
-        >
-          <Input.TextArea rows={3} placeholder={"cannot find symbol\nCompilation failure"} />
         </Form.Item>
         <Form.Item
           name="rootCause"

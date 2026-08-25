@@ -49,7 +49,7 @@ export function ConfigParamFormModal({
 
   return (
     <Modal
-      title={isEdit ? '编辑配置参数' : '添加配置参数'}
+      title={isEdit ? '编辑参数' : '添加参数'}
       open={open}
       onCancel={onCancel}
       onOk={() => void handleOk()}

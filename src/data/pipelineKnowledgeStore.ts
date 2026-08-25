@@ -20,6 +20,22 @@ export interface KnowledgePipelineRef {
   runNumber: number;
 }
 
+/** 0904迭代：知识版本快照 */
+export interface KnowledgeVersion {
+  versionNumber: number;
+  modifiedBy: string;
+  modifiedByUsername: string;
+  modifiedAt: string;
+  action: string;
+  snapshot: {
+    scenarioLabel: string;
+    pluginIdentifier?: string;
+    oneLineDiagnosis: string;
+    rootCause: string;
+    fixGuide: string;
+  };
+}
+
 export interface PipelineKnowledgeRecord {
   id: string;
   sourceType: KnowledgeSourceType;
@@ -54,6 +70,8 @@ export interface PipelineKnowledgeRecord {
   /** 审批意见 */
   reviewOpinion?: string;
   updatedAt?: string;
+  /** 0904迭代：版本历史 */
+  versions?: KnowledgeVersion[];
 }
 
 export interface CustomKnowledgeInput {
@@ -315,6 +333,71 @@ const INITIAL_CUSTOM_PENDING: PipelineKnowledgeRecord[] = [
   },
 ];
 
+/** 0904迭代：预置一条带版本历史的已发布自定义知识，用于演示版本管理入口 */
+const INITIAL_PUBLISHED_WITH_VERSIONS: PipelineKnowledgeRecord = {
+  id: 'custom-versioned-001',
+  sourceType: 'custom',
+  scenario: 'maven-compile',
+  scenarioLabel: 'Maven 编译依赖冲突',
+  status: 'published',
+  oneLineDiagnosis: 'Maven 编译时报错 dependency conflict: com.google.guava:guava 版本不一致导致 NoSuchMethodError。',
+  rootCause: '多个子模块引入了 guava 不同版本（20.0 / 31.1-jre），Maven 仲裁选择了低版本，高版本 API 缺失。',
+  fixGuide: '在父 POM 的 <dependencyManagement> 中统一锁定 guava 版本为 31.1-jre；执行 mvn dependency:tree -Dverbose 确认无冲突后重新构建。',
+  tags: ['maven', 'dependency'],
+  logPatternStrings: ['NoSuchMethodError', 'dependency conflict'],
+  confidenceScore: 85,
+  verifiedBySme: true,
+  pluginIdentifier: 'maven_build',
+  submittedByName: 'osc-admin',
+  submittedByUsername: 'osc-admin',
+  submittedAt: '2026-06-01 10:00:00',
+  updatedAt: '2026-08-15 14:30:00',
+  versions: [
+    {
+      versionNumber: 1,
+      modifiedBy: 'osc-admin',
+      modifiedByUsername: 'osc-admin',
+      modifiedAt: '2026-06-01 10:00:00',
+      action: '审核通过首次发布',
+      snapshot: {
+        scenarioLabel: 'Maven 编译依赖冲突',
+        pluginIdentifier: 'maven_build',
+        oneLineDiagnosis: 'Maven 编译时报错 dependency conflict，guava 版本不一致。',
+        rootCause: '多个子模块引入了 guava 不同版本，Maven 仲裁选择了低版本。',
+        fixGuide: '在父 POM 中统一锁定 guava 版本。',
+      },
+    },
+    {
+      versionNumber: 2,
+      modifiedBy: '张三',
+      modifiedByUsername: 'zhangsan',
+      modifiedAt: '2026-07-10 16:20:00',
+      action: '编辑保存',
+      snapshot: {
+        scenarioLabel: 'Maven 编译依赖冲突',
+        pluginIdentifier: 'maven_build',
+        oneLineDiagnosis: 'Maven 编译时报错 dependency conflict: com.google.guava:guava 版本不一致导致 NoSuchMethodError。',
+        rootCause: '多个子模块引入了 guava 不同版本（20.0 / 31.1-jre），Maven 仲裁选择了低版本，高版本 API 缺失。',
+        fixGuide: '在父 POM 的 <dependencyManagement> 中统一锁定 guava 版本为 31.1-jre；执行 mvn dependency:tree 确认无冲突。',
+      },
+    },
+    {
+      versionNumber: 3,
+      modifiedBy: 'osc-admin',
+      modifiedByUsername: 'osc-admin',
+      modifiedAt: '2026-08-15 14:30:00',
+      action: '编辑保存',
+      snapshot: {
+        scenarioLabel: 'Maven 编译依赖冲突',
+        pluginIdentifier: 'maven_build',
+        oneLineDiagnosis: 'Maven 编译时报错 dependency conflict: com.google.guava:guava 版本不一致导致 NoSuchMethodError。',
+        rootCause: '多个子模块引入了 guava 不同版本（20.0 / 31.1-jre），Maven 仲裁选择了低版本，高版本 API 缺失。',
+        fixGuide: '在父 POM 的 <dependencyManagement> 中统一锁定 guava 版本为 31.1-jre；执行 mvn dependency:tree -Dverbose 确认无冲突后重新构建。',
+      },
+    },
+  ],
+};
+
 let records: PipelineKnowledgeRecord[] = [
   ...seedSystemRecords(),
   ...INITIAL_CUSTOM_PENDING.map((item) => {
@@ -326,6 +409,7 @@ let records: PipelineKnowledgeRecord[] = [
       pluginIdentifier: plugin?.identifier,
     };
   }),
+  INITIAL_PUBLISHED_WITH_VERSIONS,
 ];
 
 export function listAllKnowledgeRecords(): PipelineKnowledgeRecord[] {
@@ -391,6 +475,11 @@ export function updateKnowledgeRecord(
 ): PipelineKnowledgeRecord | undefined {
   const existing = records.find((item) => item.id === id);
   if (!existing || existing.sourceType === 'system') return undefined;
+
+  // 0904迭代：已发布记录保存时自动创建版本快照
+  if (existing.status === 'published') {
+    createKnowledgeVersion(id, '编辑保存');
+  }
 
   const plugin = resolveKnowledgePlugin(input.pluginId);
   const scenario = mapPluginToTroubleshootScenario(plugin);
@@ -583,4 +672,57 @@ export function batchDeleteKnowledgeRecords(ids: string[]): number {
   const before = records.length;
   records = records.filter((item) => !(idSet.has(item.id) && item.sourceType !== 'system'));
   return before - records.length;
+}
+
+// ===== 0904迭代：版本管理 =====
+
+/** 为已发布记录创建版本快照（保存前调用） */
+export function createKnowledgeVersion(
+  recordId: string,
+  action: string = '编辑保存',
+): KnowledgeVersion | undefined {
+  const record = records.find((item) => item.id === recordId);
+  if (!record || record.status !== 'published') return undefined;
+
+  const existingVersions = record.versions ?? [];
+  const nextVersion = existingVersions.length > 0
+    ? Math.max(...existingVersions.map((v) => v.versionNumber)) + 1
+    : 1;
+
+  const version: KnowledgeVersion = {
+    versionNumber: nextVersion,
+    modifiedBy: CURRENT_USER.displayName,
+    modifiedByUsername: CURRENT_USER.username,
+    modifiedAt: nowString(),
+    action,
+    snapshot: {
+      scenarioLabel: record.scenarioLabel,
+      pluginIdentifier: record.pluginIdentifier,
+      oneLineDiagnosis: record.oneLineDiagnosis,
+      rootCause: record.rootCause,
+      fixGuide: record.fixGuide,
+    },
+  };
+
+  records = records.map((item) =>
+    item.id === recordId
+      ? { ...item, versions: [...existingVersions, version] }
+      : item,
+  );
+  return version;
+}
+
+/** 获取知识记录的全部版本 */
+export function getKnowledgeVersions(recordId: string): KnowledgeVersion[] {
+  const record = records.find((item) => item.id === recordId);
+  return record?.versions ?? [];
+}
+
+/** 获取指定版本快照 */
+export function getKnowledgeVersionSnapshot(
+  recordId: string,
+  versionNumber: number,
+): KnowledgeVersion | undefined {
+  const versions = getKnowledgeVersions(recordId);
+  return versions.find((v) => v.versionNumber === versionNumber);
 }

@@ -2,6 +2,7 @@ import {
   DEFAULT_PIPELINE_GLOBAL_VARIABLES,
   type PipelineGlobalVariable,
 } from './mockPipelineGlobalVariables';
+import type { SecurityLevel } from '../utils/securityClassification';
 
 /** 流水线配置方式 */
 export type PipelineConfigMode = 'visual' | 'yaml';
@@ -48,6 +49,8 @@ export interface PipelineItem {
   globalVariables?: PipelineGlobalVariable[];
   /** 流水线版本号，如 1.0.0 */
   version?: string;
+  /** 0904迭代：流水线密级 */
+  securityClassification?: SecurityLevel;
 }
 
 export const PIPELINE_CONFIG_MODE_LABELS: Record<PipelineConfigMode, string> = {
@@ -267,6 +270,7 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: true,
     isFavorite: true,
     updatedAt: '2026-07-01 09:12:08',
+    securityClassification: 'jimi',
   },
   {
     id: 'pl-pipe-002',
@@ -293,6 +297,7 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: 'osc-admin 在 2026-06-28 16:40:22 运行成功',
     isCreatedByMe: true,
     updatedAt: '2026-06-28 16:40:22',
+    securityClassification: 'jimi',
   },
   {
     id: 'pl-pipe-003',
@@ -319,6 +324,7 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: true,
     updatedAt: '2026-06-30 11:05:44',
     yamlContent: YAML_PIPELINE_1,
+    securityClassification: 'mimi',
   },
   {
     id: 'pl-001',
@@ -347,6 +353,7 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: true,
     updatedAt: '2026-06-20 10:15:00',
     globalVariables: DEFAULT_PIPELINE_GLOBAL_VARIABLES.map((v) => ({ ...v })),
+    securityClassification: 'jimi',
   },
   {
     id: 'pl-002',
@@ -375,6 +382,7 @@ export const PIPELINES: PipelineItem[] = [
     isCopy: true,
     isCreatedByMe: true,
     updatedAt: '2026-06-18 16:40:00',
+    securityClassification: 'jimi',
   },
   {
     id: 'pl-003',
@@ -402,6 +410,7 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: true,
     updatedAt: '2026-06-15 11:20:00',
     yamlContent: YAML_PIPELINE_1,
+    securityClassification: 'mimi',
   },
   {
     id: 'pl-004',
@@ -428,6 +437,7 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: '系统（流水线）在 2025-05-24 09:15:22 运行失败',
     isCreatedByMe: true,
     updatedAt: '2026-06-10 09:00:00',
+    securityClassification: 'jimi',
   },
   {
     id: 'pl-005',
@@ -454,6 +464,7 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: 'osc-admin 在 2022-01-25 14:56:52 运行失败',
     isCreatedByMe: false,
     updatedAt: '2026-05-28 14:00:00',
+    securityClassification: 'mimi',
   },
   {
     id: 'pl-006',
@@ -482,6 +493,7 @@ export const PIPELINES: PipelineItem[] = [
     isFavorite: true,
     updatedAt: '2026-06-20 10:15:00',
     yamlContent: YAML_PIPELINE_1,
+    securityClassification: 'neibu',
   },
   {
     id: 'pl-007',
@@ -506,6 +518,7 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: false,
     updatedAt: '2026-06-18 16:40:00',
     yamlContent: YAML_PIPELINE_2,
+    securityClassification: 'feimi',
   },
   {
     id: 'pl-008',
@@ -529,5 +542,6 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: '系统（流水线）在 2026-06-21 18:45:33 运行失败',
     isCreatedByMe: true,
     updatedAt: '2026-06-10 09:00:00',
+    securityClassification: 'jimi',
   },
 ];

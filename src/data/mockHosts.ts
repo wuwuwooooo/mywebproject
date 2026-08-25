@@ -1,5 +1,17 @@
 export type ScheduleStrategy = 'lowest_cpu' | 'round_robin' | 'least_tasks';
 
+export type HostEnvironment = 'test' | 'staging' | 'production';
+
+export const HOST_ENVIRONMENT_LABEL: Record<HostEnvironment, string> = {
+  test: '测试',
+  staging: '准生产',
+  production: '生产',
+};
+
+export const HOST_ENVIRONMENT_OPTIONS = (
+  Object.entries(HOST_ENVIRONMENT_LABEL) as [HostEnvironment, string][]
+).map(([value, label]) => ({ value, label }));
+
 export interface HostResourcePool {
   id: string;
   name: string;
@@ -25,6 +37,7 @@ export interface Host {
   online: boolean;
   groupId: string;
   groupName: string;
+  environment: HostEnvironment;
   os: string;
   poolIds: string[];
   runningTasks: number;
@@ -113,6 +126,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-prod', 'pool-deploy'],
     runningTasks: 1,
@@ -124,6 +138,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-prod', 'pool-ci'],
     runningTasks: 0,
@@ -135,6 +150,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'test',
     os: 'Ubuntu 20.04.6 LTS',
     poolIds: ['pool-test', 'pool-ci', 'pool-scan'],
     runningTasks: 2,
@@ -146,6 +162,7 @@ export const HOSTS: Host[] = [
     online: false,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'test',
     os: 'Ubuntu 20.04.6 LTS',
     poolIds: ['pool-test', 'pool-deploy'],
     runningTasks: 0,
@@ -157,6 +174,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
+    environment: 'test',
     os: 'CentOS Linux release 8.5.2111',
     poolIds: ['pool-scan', 'pool-ci'],
     runningTasks: 3,
@@ -168,6 +186,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
+    environment: 'test',
     os: 'CentOS Linux release 8.5.2111',
     poolIds: ['pool-scan'],
     runningTasks: 1,
@@ -179,6 +198,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'staging',
     os: 'Ubuntu 22.04.3 LTS',
     poolIds: ['pool-gpu', 'pool-ci'],
     runningTasks: 1,
@@ -190,6 +210,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'staging',
     os: 'Ubuntu 22.04.3 LTS',
     poolIds: ['pool-test', 'pool-gpu'],
     runningTasks: 0,
@@ -201,6 +222,7 @@ export const HOSTS: Host[] = [
     online: false,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-test', 'pool-deploy'],
     runningTasks: 0,
@@ -212,6 +234,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-ci'],
     runningTasks: 1,
@@ -223,6 +246,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'test',
     os: 'Ubuntu 20.04.6 LTS',
     poolIds: ['pool-ci', 'pool-scan'],
     runningTasks: 3,
@@ -234,6 +258,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
+    environment: 'test',
     os: 'CentOS Linux release 8.5.2111',
     poolIds: ['pool-ci'],
     runningTasks: 0,
@@ -245,6 +270,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-prod', 'pool-deploy', 'pool-ci'],
     runningTasks: 2,
@@ -256,6 +282,7 @@ export const HOSTS: Host[] = [
     online: false,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'test',
     os: 'Ubuntu 20.04.6 LTS',
     poolIds: ['pool-deploy'],
     runningTasks: 0,
@@ -267,6 +294,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'proxima',
     groupName: 'proxima',
+    environment: 'staging',
     os: 'Ubuntu 22.04.3 LTS',
     poolIds: ['pool-gpu', 'pool-test'],
     runningTasks: 1,
@@ -278,6 +306,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
+    environment: 'test',
     os: 'CentOS Linux release 8.5.2111',
     poolIds: ['pool-gpu', 'pool-scan'],
     runningTasks: 2,
@@ -289,6 +318,7 @@ export const HOSTS: Host[] = [
     online: true,
     groupId: 'repo',
     groupName: 'Gitee-Repo',
+    environment: 'staging',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-test', 'pool-ci', 'pool-deploy'],
     runningTasks: 0,

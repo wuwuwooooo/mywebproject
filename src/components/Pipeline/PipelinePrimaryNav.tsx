@@ -11,6 +11,7 @@ import {
 export type PipelineNavKey =
   | 'pipeline'
   | 'pipe-ai'
+  | 'ai-fix'
   | 'approval'
   | 'report'
   | 'space-settings'

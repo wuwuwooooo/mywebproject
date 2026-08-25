@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>插件开放平台 · Gitee Pipe 原型</title>
+  <link rel="stylesheet" href="../assets/proto-shell.css" />
+  <style>
+    .plugin-page { padding: 20px; }
+    .plugin-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .plugin-card { background: #fff; border: 1px solid var(--pipe-border); border-radius: 4px; padding: 16px; cursor: pointer; transition: box-shadow 0.15s; }
+    .plugin-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .plugin-card__icon { width: 48px; height: 48px; border-radius: 8px; background: var(--pipe-bg-active); display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 12px; }
+    .plugin-card__name { font-weight: 600; margin-bottom: 4px; }
+    .plugin-card__desc { font-size: 13px; color: var(--pipe-text-secondary); line-height: 1.5; margin-bottom: 12px; min-height: 40px; }
+    .plugin-card__meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--pipe-text-tertiary); }
+    .view-toggle { display: flex; border: 1px solid var(--pipe-border-secondary); border-radius: 2px; overflow: hidden; }
+    .view-toggle__btn { padding: 4px 12px; background: #fff; border: none; cursor: pointer; font-size: 13px; }
+    .view-toggle__btn--active { background: var(--pipe-bg-active); color: var(--pipe-primary); }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <a class="proto-bar__back" href="../index.html">← 原型索引</a>
+    <span class="proto-bar__title">插件开放平台</span>
+    <span class="proto-bar__meta">PluginCenterHome</span>
+  </div>
+
+  <div class="pipe-app">
+    <div class="pipe-app__content">
+      <div class="plugin-page">
+        <div class="plugin-toolbar">
+          <div>
+            <input class="input" placeholder="搜索插件名称 / 标识" style="width:280px" readonly />
+            <select class="select" style="margin-left:12px"><option>状态：全部</option><option>已上线</option><option>开发中</option></select>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center">
+            <div class="view-toggle">
+              <button class="view-toggle__btn view-toggle__btn--active">卡片</button>
+              <button class="view-toggle__btn">列表</button>
+            </div>
+            <button class="btn">+ 创建插件</button>
+            <button class="btn btn--primary">🤖 AI 创建</button>
+          </div>
+        </div>
+        <div class="plugin-grid">
+          <div class="plugin-card">
+            <div class="plugin-card__icon">☕</div>
+            <div class="plugin-card__name">Java Maven 构建</div>
+            <div class="plugin-card__desc">系统内置 Maven 编译、打包、单元测试插件</div>
+            <div class="plugin-card__meta"><span class="badge badge--success" style="font-size:11px">已上线</span><span>v1.0.0</span></div>
+          </div>
+          <div class="plugin-card">
+            <div class="plugin-card__icon">🐳</div>
+            <div class="plugin-card__name">Docker 镜像构建</div>
+            <div class="plugin-card__desc">基于 Dockerfile 构建并推送镜像至制品库</div>
+            <div class="plugin-card__meta"><span class="badge badge--success" style="font-size:11px">已上线</span><span>v2.1.0</span></div>
+          </div>
+          <div class="plugin-card">
+            <div class="plugin-card__icon">🔗</div>
+            <div class="plugin-card__name">HTTP 回调通知</div>
+            <div class="plugin-card__desc">自定义 HTTP 请求回调，支持自定义 Header 与 Body</div>
+            <div class="plugin-card__meta"><span class="badge badge--running" style="font-size:11px">开发中</span><span>v0.1.0</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

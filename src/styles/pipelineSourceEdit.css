@@ -1,0 +1,193 @@
+/* ============================================================
+ * 流水线源配置面板（0904 迭代）
+ * 嵌入在 Drawer 内使用，去除外层 flex 布局
+ * ============================================================ */
+
+.pipeline-source-edit__panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+}
+
+/* 顶部标题栏 */
+.pipeline-source-edit__panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--pipe-border);
+  background: #fff;
+}
+
+.pipeline-source-edit__panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text);
+}
+
+.pipeline-source-edit__panel-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #f0f0f0;
+  color: var(--pipe-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pipeline-source-edit__panel-action {
+  color: var(--pipe-text-secondary);
+  margin-left: auto;
+}
+
+.pipeline-source-edit__panel-action:first-of-type {
+  margin-left: auto;
+}
+
+.pipeline-source-edit__panel-action + .pipeline-source-edit__panel-action {
+  margin-left: 0;
+}
+
+.pipeline-source-edit__panel-close {
+  margin-left: 8px;
+}
+
+/* Collapse 折叠面板 */
+.pipeline-source-edit__collapse {
+  flex: 1;
+  background: #fff;
+}
+
+.pipeline-source-edit__collapse .ant-collapse-item {
+  border-bottom: 1px solid var(--pipe-border) !important;
+}
+
+.pipeline-source-edit__collapse .ant-collapse-item:last-child {
+  border-bottom: none !important;
+}
+
+.pipeline-source-edit__collapse .ant-collapse-header {
+  padding: 12px 16px !important;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--pipe-text);
+}
+
+.pipeline-source-edit__collapse .ant-collapse-content-box {
+  padding: 0 !important;
+}
+
+.pipeline-source-edit__collapse .ant-collapse-content {
+  background: #fff !important;
+}
+
+/* 字段通用 */
+.pipeline-source-edit__field {
+  padding: 10px 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.pipeline-source-edit__field:last-child {
+  border-bottom: none;
+}
+
+.pipeline-source-edit__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--pipe-text);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.pipeline-source-edit__required {
+  color: #ff4d4f;
+  margin-right: 2px;
+  font-weight: 600;
+}
+
+.pipeline-source-edit__label-tip {
+  color: rgba(0, 0, 0, 0.45);
+  cursor: help;
+  font-size: 13px;
+}
+
+.pipeline-source-edit__error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #ff4d4f;
+}
+
+/* 源选择 4 按钮 */
+.pipeline-source-edit__source-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pipeline-source-edit__type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--pipe-border);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  position: relative;
+}
+
+.pipeline-source-edit__type-chip:hover {
+  border-color: var(--pipe-primary);
+  color: var(--pipe-primary);
+}
+
+.pipeline-source-edit__type-chip--active {
+  background: #e6f4ff;
+  border-color: var(--pipe-primary);
+  color: var(--pipe-primary);
+  font-weight: 500;
+}
+
+.pipeline-source-edit__type-chip-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pipeline-source-edit__type-chip-check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pipe-primary);
+  color: #fff;
+  font-size: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 添加源 */
+.pipeline-source-edit__add-source-bar {
+  padding: 12px 16px;
+  border-top: 1px solid var(--pipe-border);
+  background: #fff;
+}

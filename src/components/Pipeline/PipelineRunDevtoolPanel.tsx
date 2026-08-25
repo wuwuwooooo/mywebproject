@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Button, Input, Tabs, Tag } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Input, Select, Tabs, Tag } from 'antd';
 import {
   CloseCircleFilled,
   CloseOutlined,
@@ -11,7 +11,51 @@ import {
 } from '@ant-design/icons';
 import type { PipelineItem, StageRunStatus } from '../../data/mockPipelines';
 import type { PipelineJobRun, PipelineRunDetail } from '../../data/mockPipelineRunDetail';
+import { analyzePipelineRunFailure, type AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
+import { buildRunResultForJob } from '../../utils/pipelineRunDetailUtils';
 import { AiTroubleshootDevtoolPanel } from '../Troubleshoot/AiTroubleshootDevtoolPanel';
+
+interface LogLine {
+  text: string;
+  ai: boolean;
+}
+
+function firstRootCauseLine(rootCause: string): string {
+  const line = rootCause
+    .split('\n')
+    .map((s) => s.replace(/^\d+\.\s*/, '').replace(/\*\*/g, '').trim())
+    .find(Boolean);
+  return line ?? rootCause;
+}
+
+/** 把 AI 排错结论整理成 [AI] 前缀的日志行，注入日志框 */
+function buildAiLogLines(analysis: AiTroubleshootAnalysis): LogLine[] {
+  const lines: LogLine[] = [];
+  lines.push({
+    text: `════════ AI 智能排错（知识库命中：${analysis.scenarioLabel}） ════════`,
+    ai: true,
+  });
+  lines.push({
+    text: `[AI] 置信度：${analysis.confidenceScore}% ｜ ${analysis.verifiedBySme ? '专家认证' : '待认证'} ｜ 场景：${analysis.scenarioLabel}`,
+    ai: true,
+  });
+  lines.push({ text: `[AI] 一句话诊断：${analysis.oneLineDiagnosis}`, ai: true });
+  lines.push({ text: `[AI] 根本原因：${firstRootCauseLine(analysis.rootCause)}`, ai: true });
+  if (analysis.goodNews) {
+    lines.push({ text: `[AI] 好消息：${analysis.goodNews}`, ai: true });
+  }
+  lines.push({ text: '[AI] 知识库修复建议：', ai: true });
+  analysis.fixGuide
+    .split('\n')
+    .map((s) => s.replace(/^\d+\.\s*/, '').replace(/\*\*/g, '').trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .forEach((step) => lines.push({ text: `[AI]   • ${step}`, ai: true }));
+  if (analysis.evidenceLogs.length > 0) {
+    lines.push({ text: `[AI] 决策证据：${analysis.evidenceLogs[0].content}`, ai: true });
+  }
+  return lines;
+}
 
 interface PipelineRunDevtoolPanelProps {
   pipeline: PipelineItem;
@@ -41,13 +85,46 @@ export function PipelineRunDevtoolPanel({
 }: PipelineRunDevtoolPanelProps) {
   const [activeTab, setActiveTab] = useState('logs');
   const [logSearch, setLogSearch] = useState('');
+  /** 0904迭代：当前选中的执行尝试 */
+  const [selectedAttempt, setSelectedAttempt] = useState<number>(
+    runDetail.attempts ? runDetail.attempts.length - 1 : 0,
+  );
 
-  const logLines = useMemo(() => job.logContent.split('\n'), [job.logContent]);
-  const filteredLines = useMemo(() => {
+  // 0904迭代：根据选中尝试获取有效日志内容
+  const effectiveLogContent = useMemo(() => {
+    if (!runDetail.attempts) return job.logContent;
+    const attempt = runDetail.attempts.find((a) => a.attemptIndex === selectedAttempt);
+    return attempt?.logContentOverride?.[job.id] ?? job.logContent;
+  }, [job.logContent, job.id, runDetail.attempts, selectedAttempt]);
+
+  const rawLines = useMemo<LogLine[]>(
+    () => effectiveLogContent.split('\n').map((text) => ({ text, ai: false })),
+    [effectiveLogContent],
+  );
+
+  // 失败任务：把 AI 排错结论作为 [AI] 日志行注入日志框
+  const [aiLines, setAiLines] = useState<LogLine[]>([]);
+  useEffect(() => {
+    if (job.status !== 'failed') {
+      setAiLines([]);
+      return;
+    }
+    try {
+      const runResult = buildRunResultForJob(pipeline, runDetail, job);
+      const analysis = analyzePipelineRunFailure(pipeline, runResult);
+      setAiLines(buildAiLogLines(analysis));
+    } catch {
+      setAiLines([]);
+    }
+  }, [pipeline, runDetail, job]);
+
+  const combinedLines = useMemo<LogLine[]>(() => [...rawLines, ...aiLines], [rawLines, aiLines]);
+
+  const filteredLines = useMemo<LogLine[]>(() => {
     const q = logSearch.trim().toLowerCase();
-    if (!q) return logLines;
-    return logLines.filter((line) => line.toLowerCase().includes(q));
-  }, [logLines, logSearch]);
+    if (!q) return combinedLines;
+    return combinedLines.filter((line) => line.text.toLowerCase().includes(q));
+  }, [combinedLines, logSearch]);
 
   const showAi = showAiAnalysis && job.status === 'failed';
 
@@ -121,6 +198,19 @@ export function PipelineRunDevtoolPanel({
               </div>
 
               <div className="pipeline-devtool__log-toolbar">
+                {/* 0904迭代：运行历史下拉 */}
+                {runDetail.attempts && runDetail.attempts.length > 1 && (
+                  <Select
+                    size="small"
+                    value={selectedAttempt}
+                    onChange={setSelectedAttempt}
+                    style={{ width: 140 }}
+                    options={runDetail.attempts.map((a) => ({
+                      label: a.label,
+                      value: a.attemptIndex,
+                    }))}
+                  />
+                )}
                 <Input
                   size="small"
                   allowClear
@@ -139,15 +229,15 @@ export function PipelineRunDevtoolPanel({
               <pre className="pipeline-devtool__log-viewer">
                 {filteredLines.map((line, index) => (
                   <div
-                    key={`${index}-${line}`}
+                    key={`${index}-${line.text}`}
                     className={`pipeline-devtool__log-line${
-                      /\[ERROR\]|error:|FAILED|Agent离线/i.test(line)
+                      !line.ai && /\[ERROR\]|error:|FAILED|Agent离线/i.test(line.text)
                         ? ' pipeline-devtool__log-line--error'
                         : ''
-                    }`}
+                    }${line.ai ? ' pipeline-devtool__log-line--ai' : ''}`}
                   >
                     <span className="pipeline-devtool__log-num">{index + 1}</span>
-                    <span className="pipeline-devtool__log-text">{line || ' '}</span>
+                    <span className="pipeline-devtool__log-text">{line.text || ' '}</span>
                   </div>
                 ))}
               </pre>

@@ -21,6 +21,8 @@ import {
   canUseExplicitPluginIdentifier,
 } from './pluginUtils';
 import { createDefaultPermissionConfig } from './pluginPermissionUtils';
+import { invokePipeAiModel, PIPE_AI_SYSTEM_PROMPT } from './aiModelClient';
+import { ensureAiModelConfigured, formatAiModelConfigError } from './aiModelStore';
 
 export interface AiPluginBlueprint {
   name: string;
@@ -623,6 +625,7 @@ export async function generatePluginBlueprintAsync(
   onStep?: (stepIndex: number, message: string) => void,
   options?: { existingIdentifiers?: string[] },
 ): Promise<AiPluginBlueprint> {
+  ensureAiModelConfigured();
   const steps = getAiGenerationSteps();
   for (let i = 0; i < steps.length - 1; i += 1) {
     onStep?.(i, steps[i]);
@@ -630,7 +633,22 @@ export async function generatePluginBlueprintAsync(
   }
   onStep?.(steps.length - 1, steps[steps.length - 1]);
   await new Promise((r) => setTimeout(r, 300));
-  return generatePluginBlueprint(prompt, options);
+
+  const blueprint = generatePluginBlueprint(prompt, options);
+
+  try {
+    const aiSummary = await invokePipeAiModel(
+      `插件需求：${prompt.trim()}\n\n请用 1～2 句话概括插件用途与关键参数，不要输出 JSON。`,
+      `${PIPE_AI_SYSTEM_PROMPT}\n你正在协助生成 Pipe 插件配置，请聚焦插件能力与用户需填写的参数。`,
+      { maxTokens: 180 },
+    );
+    return {
+      ...blueprint,
+      summary: `${aiSummary}\n\n${blueprint.summary}`,
+    };
+  } catch (error) {
+    throw new Error(formatAiModelConfigError(error));
+  }
 }
 
 /** Prompt 含显式标识且通过校验时，跳过标识确认步骤 */

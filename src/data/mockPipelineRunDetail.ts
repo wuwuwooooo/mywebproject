@@ -15,6 +15,15 @@ export interface PipelineJobRun {
   logContent: string;
 }
 
+/** 0904迭代：单次执行尝试（首次执行 / 重试） */
+export interface PipelineRunAttempt {
+  attemptIndex: number;
+  label: string;
+  /** jobId -> 该次尝试的日志内容覆盖 */
+  logContentOverride?: Record<string, string>;
+  status: PipelineRunStatus;
+}
+
 export interface PipelineRunDetail {
   pipelineId: string;
   runNumber: number;
@@ -24,6 +33,8 @@ export interface PipelineRunDetail {
   triggeredBy: string;
   jobs: PipelineJobRun[];
   failedJobId?: string;
+  /** 0904迭代：执行尝试列表（含重试） */
+  attempts?: PipelineRunAttempt[];
 }
 
 const MAVEN_FAIL_LOG = `[INFO] Scanning for projects...
@@ -127,6 +138,24 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
     });
   });
 
+  // 0904迭代：生成执行尝试列表（首次 + 重试）
+  const attempts: PipelineRunAttempt[] = [
+    { attemptIndex: 0, label: '首次执行', status: 'failed' },
+    { attemptIndex: 1, label: '第 1 次重试', status: 'failed' },
+    { attemptIndex: 2, label: '第 2 次重试', status: pipeline.lastRunStatus },
+  ];
+
+  // 为失败job生成不同尝试的日志覆盖
+  if (failedJobId) {
+    attempts[0].logContentOverride = {
+      [failedJobId]: `[INFO] Task started\n[ERROR] Initial execution failed with exit code 1\n[ERROR] Connection timeout to build server\n[INFO] BUILD FAILURE`,
+    };
+    attempts[1].logContentOverride = {
+      [failedJobId]: `[INFO] Retry #1 started\n[INFO] Reconnecting to build server...\n[ERROR] Build server still unavailable\n[INFO] BUILD FAILURE`,
+    };
+    // 最后一次重试使用原始日志（已是最新状态）
+  }
+
   return {
     pipelineId: pipeline.id,
     runNumber: pipeline.lastRunNumber ?? 1,
@@ -136,6 +165,7 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
     triggeredBy: pipeline.triggerUser,
     jobs,
     failedJobId,
+    attempts,
   };
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Form, Input, Select, Tooltip, message } from 'antd';
-import { ArrowLeftOutlined, PlusOutlined, QuestionCircleOutlined, RobotOutlined } from '@ant-design/icons';
+import { Button, Drawer, Form, Input, Select, Tooltip, message } from 'antd';
+import { ArrowLeftOutlined, LockOutlined, PlusOutlined, QuestionCircleOutlined, RobotOutlined } from '@ant-design/icons';
 import {
   DEFAULT_YAML_PIPELINE_TEMPLATE,
   type PipelineConfigMode,
@@ -25,6 +25,13 @@ import { PipelineGraphPreviewModal } from './PipelineGraphPreviewModal';
 import { PipelineGlobalVariables } from './PipelineGlobalVariables';
 import { PipelineVisualPlaceholder } from './PipelineVisualPlaceholder';
 import { PipelineAiAssistantPage } from './PipelineAiAssistantPage';
+import { PipelineSourcePanel } from './PipelineSourcePanel';
+import { SecurityTag } from '../Shared/SecurityTag';
+import {
+  SECURITY_LEVELS,
+  isStrictlyHigherThan,
+} from '../../utils/securityClassification';
+import { PIPELINE_GROUPS } from '../../data/mockPipelineGroups';
 
 type ConfigTab = 'basic' | 'variables' | 'orchestration' | 'settings';
 type ConfigView = 'config' | 'assistant';
@@ -62,6 +69,7 @@ export function PipelineConfigPage({
   const [yamlText, setYamlText] = useState(pipeline?.yamlContent ?? DEFAULT_YAML_PIPELINE_TEMPLATE);
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [sourceDrawerOpen, setSourceDrawerOpen] = useState(false);
   const [createFlowDone, setCreateFlowDone] = useState(false);
   const [assistantSession, setAssistantSession] = useState<PipelineAiAssistantSession>(() =>
     aiCreateMode ? createPipelineAssistantSessionForCreate() : createPipelineAssistantSession(
@@ -77,10 +85,13 @@ export function PipelineConfigPage({
 
   useEffect(() => {
     if (pipeline) {
+      // 0904迭代：密级默认值继承分组密级
+      const groupClass = PIPELINE_GROUPS.find((g) => g.id === pipeline.groupId)?.securityClassification ?? 'jimi';
       basicForm.setFieldsValue({
         name: pipeline.name,
         groupName: pipeline.groupName,
         tags: pipeline.tags,
+        securityClassification: pipeline.securityClassification ?? groupClass,
       });
       if (pipeline.yamlContent) setYamlText(pipeline.yamlContent);
       if (pipeline.globalVariables) setGlobalVariables(pipeline.globalVariables);
@@ -108,6 +119,7 @@ export function PipelineConfigPage({
       name: isYamlMode ? (parsePipelineName(yamlText) ?? basicValues.name) : basicValues.name,
       groupName: basicValues.groupName,
       tags: basicValues.tags,
+      securityClassification: basicValues.securityClassification,
       yamlContent: isYamlMode ? yamlText : undefined,
       stages: isYamlMode ? parseStagesFromYaml(yamlText) : pipeline?.stages,
       sourceInfo: isYamlMode ? parseSourceInfoFromYaml(yamlText) : pipeline?.sourceInfo,
@@ -158,6 +170,31 @@ export function PipelineConfigPage({
               <Form.Item label="标签" name="tags">
                 <Select mode="tags" placeholder="请输入标签" />
               </Form.Item>
+              {/* 0904迭代：密级下拉字段 */}
+              <Form.Item label="密级" name="securityClassification">
+                <Select
+                  placeholder="请选择密级"
+                  options={SECURITY_LEVELS.map((level) => {
+                    const groupClass = pipeline?.groupId
+                      ? PIPELINE_GROUPS.find((g) => g.id === pipeline.groupId)?.securityClassification ?? 'jimi'
+                      : 'jimi';
+                    const disabled = isStrictlyHigherThan(level, groupClass);
+                    return {
+                      label: disabled ? (
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <SecurityTag level={level} />
+                          <LockOutlined style={{ color: '#bfbfbf' }} />
+                          <span style={{ color: '#bfbfbf', fontSize: 12 }}>高于分组</span>
+                        </span>
+                      ) : (
+                        <SecurityTag level={level} />
+                      ),
+                      value: level,
+                      disabled,
+                    };
+                  })}
+                />
+              </Form.Item>
             </Form>
           </div>
         );
@@ -187,7 +224,7 @@ export function PipelineConfigPage({
               </div>
             ) : (
               <div className="pipeline-config__orchestration-visual">
-                <PipelineVisualPlaceholder />
+                <PipelineVisualPlaceholder onOpenSourceDrawer={() => setSourceDrawerOpen(true)} />
               </div>
             )}
             {isYamlMode && (
@@ -331,6 +368,20 @@ export function PipelineConfigPage({
         yamlText={yamlText}
         onClose={() => setPreviewOpen(false)}
       />
+
+      <Drawer
+        open={sourceDrawerOpen}
+        onClose={() => setSourceDrawerOpen(false)}
+        title={null}
+        closable={false}
+        placement="right"
+        width={520}
+        destroyOnClose={false}
+        styles={{ body: { padding: 0 } }}
+        className="pipeline-config__source-drawer"
+      >
+        <PipelineSourcePanel onClose={() => setSourceDrawerOpen(false)} />
+      </Drawer>
     </div>
   );
 }

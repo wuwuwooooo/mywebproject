@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Dropdown, message } from 'antd';
 import type { MenuProps } from 'antd';
-import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined, PushpinFilled, PushpinOutlined, RobotOutlined } from '@ant-design/icons';
 import { PIPELINE_GROUPS, PIPELINE_LIST_TABS, type PipelineListTab } from '../../data/mockPipelineGroups';
 import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
 import {
@@ -37,12 +37,17 @@ type PipelineView =
 interface PipelineHomeProps {
   editRequest?: PipeAiPipelineEditRequest | null;
   onEditRequestConsumed?: () => void;
+  /** 跳转到 Pipe AI 修复页（由失败修复弹窗触发） */
+  onOpenAiFix?: () => void;
 }
 
-export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHomeProps) {
+export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }: PipelineHomeProps) {
   const [view, setView] = useState<PipelineView>({ type: 'list' });
   const [pipelines, setPipelines] = useState<PipelineItem[]>(PIPELINES);
   const [selectedGroupId, setSelectedGroupId] = useState('grp-walkthrough');
+  /** 0904迭代：置顶（pin）分组与视图，置顶项排到最前 */
+  const [pinnedGroupIds, setPinnedGroupIds] = useState<string[]>([]);
+  const [pinnedTabKeys, setPinnedTabKeys] = useState<string[]>([]);
 
   useEffect(() => {
     const syncPipeAiPipelines = () => {
@@ -82,11 +87,31 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
   const [tagFilter, setTagFilter] = useState<string>();
   const [creatorFilter, setCreatorFilter] = useState<string>();
   const [triggerFilter, setTriggerFilter] = useState<string>();
+  /** 0904迭代：代码库名称筛选 */
+  const [sourceRepoFilter, setSourceRepoFilter] = useState('');
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   const selectedGroup = PIPELINE_GROUPS.find((g) => g.id === selectedGroupId);
+
+  /* ── 置顶（pin）开关 ── */
+  const togglePinGroup = (id: string) =>
+    setPinnedGroupIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  const togglePinTab = (key: string) =>
+    setPinnedTabKeys((prev) =>
+      prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key],
+    );
+
+  /* ── 视图按置顶优先排序 ── */
+  const sortedTabs = useMemo(() => {
+    const pinned = new Set(pinnedTabKeys);
+    return [...PIPELINE_LIST_TABS].sort(
+      (a, b) => (pinned.has(b.key) ? 1 : 0) - (pinned.has(a.key) ? 1 : 0),
+    );
+  }, [pinnedTabKeys]);
 
   const runningPipeline = useMemo(
     () =>
@@ -146,9 +171,14 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
     if (tagFilter) result = result.filter((p) => p.tags.includes(tagFilter));
     if (creatorFilter) result = result.filter((p) => p.creator === creatorFilter);
     if (triggerFilter) result = result.filter((p) => p.triggerUser === triggerFilter);
+    // 0904迭代：代码库名称模糊筛选
+    if (sourceRepoFilter.trim()) {
+      const repo = sourceRepoFilter.trim().toLowerCase();
+      result = result.filter((p) => p.sourceRepo.toLowerCase().includes(repo));
+    }
 
     return result;
-  }, [pipelines, selectedGroupId, activeTab, keyword, tagFilter, creatorFilter, triggerFilter]);
+  }, [pipelines, selectedGroupId, activeTab, keyword, tagFilter, creatorFilter, triggerFilter, sourceRepoFilter]);
 
   const paginatedPipelines = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -263,12 +293,17 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
     setTagFilter(undefined);
     setCreatorFilter(undefined);
     setTriggerFilter(undefined);
+    setSourceRepoFilter('');
     setCurrentPage(1);
   };
 
   if (view.type === 'run' && runningPipeline) {
     return (
-      <PipelineVisualRunPage pipeline={runningPipeline} onBack={() => setView({ type: 'list' })} />
+      <PipelineVisualRunPage
+        pipeline={runningPipeline}
+        onBack={() => setView({ type: 'list' })}
+        onOpenAiFix={onOpenAiFix}
+      />
     );
   }
 
@@ -294,6 +329,8 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
           selectedGroupId={selectedGroupId}
           searchText={groupSearch}
           groupCounts={groupCounts}
+          pinnedGroupIds={pinnedGroupIds}
+          onTogglePinGroup={togglePinGroup}
           onSelectGroup={(id) => {
             setSelectedGroupId(id);
             setCurrentPage(1);
@@ -321,7 +358,8 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
             </div>
 
             <div className="pipeline__tabs">
-              {PIPELINE_LIST_TABS.map((tab) => {
+              {sortedTabs.map((tab) => {
+                const isPinned = pinnedTabKeys.includes(tab.key);
                 let count: number | undefined;
                 if (tab.key === 'all') count = tabCounts.all;
                 if (tab.key === 'created') count = tabCounts.created;
@@ -330,7 +368,9 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
                   <button
                     key={tab.key}
                     type="button"
-                    className={`pipeline__tab${activeTab === tab.key ? ' pipeline__tab--active' : ''}`}
+                    className={`pipeline__tab${activeTab === tab.key ? ' pipeline__tab--active' : ''}${
+                      isPinned ? ' pipeline__tab--pinned' : ''
+                    }`}
                     onClick={() => {
                       setActiveTab(tab.key);
                       setCurrentPage(1);
@@ -338,6 +378,18 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
                   >
                     {tab.label}
                     {count != null && <span className="pipeline__tab-count">{count}</span>}
+                    <span
+                      role="button"
+                      aria-label={isPinned ? '取消置顶' : '置顶视图'}
+                      title={isPinned ? '取消置顶' : '置顶视图'}
+                      className={`pipeline__tab-pin${isPinned ? ' pipeline__tab-pin--pinned' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePinTab(tab.key);
+                      }}
+                    >
+                      {isPinned ? <PushpinFilled /> : <PushpinOutlined />}
+                    </span>
                   </button>
                 );
               })}
@@ -349,12 +401,14 @@ export function PipelineHome({ editRequest, onEditRequestConsumed }: PipelineHom
                 tagFilter={tagFilter}
                 creatorFilter={creatorFilter}
                 triggerFilter={triggerFilter}
+                sourceRepoFilter={sourceRepoFilter}
                 creatorOptions={creatorOptions}
                 tagOptions={tagOptions}
                 onKeywordChange={(v) => { setKeyword(v); setCurrentPage(1); }}
                 onTagFilterChange={(v) => { setTagFilter(v); setCurrentPage(1); }}
                 onCreatorFilterChange={(v) => { setCreatorFilter(v); setCurrentPage(1); }}
                 onTriggerFilterChange={(v) => { setTriggerFilter(v); setCurrentPage(1); }}
+                onSourceRepoFilterChange={(v) => { setSourceRepoFilter(v); setCurrentPage(1); }}
                 onReset={handleResetFilters}
               />
             </div>

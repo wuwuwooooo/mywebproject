@@ -1,0 +1,472 @@
+/* ============ AI 失败修复弹窗 ============ */
+.ai-fix-modal .ant-modal-body {
+  max-height: 72vh;
+  overflow: auto;
+  padding-top: 8px;
+}
+
+.ai-fix-modal__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.ai-fix-modal__title-icon {
+  color: #ff4d4f;
+  font-size: 18px;
+}
+
+.ai-fix-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ai-fix-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 知识库修复建议卡 */
+.ai-fix-suggestion {
+  border: 1px solid #d6e4ff;
+  background: #f5f9ff;
+  border-radius: 2px;
+  padding: 16px;
+}
+
+.ai-fix-suggestion__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ai-fix-suggestion__head-icon {
+  color: #1677ff;
+  font-size: 16px;
+}
+
+.ai-fix-suggestion__head-title {
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.ai-fix-suggestion__tag {
+  margin-left: 2px;
+}
+
+.ai-fix-suggestion__sme {
+  margin-left: auto;
+  font-size: 12px;
+  color: #52c41a;
+}
+
+.ai-fix-suggestion__summary {
+  margin: 0 0 12px;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ai-fix-suggestion__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-fix-suggestion__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.ai-fix-suggestion__step {
+  flex: 0 0 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  margin-top: 2px;
+}
+
+.ai-fix-suggestion__item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-fix-suggestion__field {
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+  margin-bottom: 4px;
+}
+
+.ai-fix-suggestion__delta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.ai-fix-suggestion__before {
+  background: #fff1f0;
+  border: 1px solid #ffccc7;
+  color: #cf1322;
+  border-radius: 2px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.ai-fix-suggestion__after {
+  background: #f6ffed;
+  border: 1px solid #b7eb8f;
+  color: #389e0d;
+  border-radius: 2px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.ai-fix-suggestion__arrow {
+  color: #1677ff;
+  font-size: 12px;
+}
+
+.ai-fix-suggestion__reason {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.ai-fix-suggestion__hint {
+  margin-top: 12px;
+  padding: 8px 10px;
+  background: #e6f4ff;
+  border-radius: 2px;
+  font-size: 12px;
+  color: #0958d9;
+}
+
+/* ============ Pipe AI 修复重跑页 ============ */
+.ai-fix-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+.ai-fix-page--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 60vh;
+}
+
+.ai-fix-page__empty-icon {
+  font-size: 48px;
+  color: #d9d9d9;
+}
+
+.ai-fix-page__empty-text {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.ai-fix-page__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #f0f0f0;
+  margin-bottom: 20px;
+}
+
+.ai-fix-page__header-icon {
+  font-size: 22px;
+  color: #1677ff;
+}
+
+.ai-fix-page__header-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.ai-fix-page__header-sub {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.ai-fix-page__header-tag {
+  margin-left: auto;
+}
+
+.ai-fix-page__chat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ai-fix-bubble {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.ai-fix-bubble__avatar {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  font-size: 16px;
+  line-height: 30px;
+  text-align: center;
+}
+
+.ai-fix-bubble__content {
+  background: #f5f5f5;
+  border-radius: 2px;
+  padding: 12px 14px;
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.ai-fix-bubble__content p {
+  margin: 0;
+}
+
+/* 阶段一：应用配置调整 */
+.ai-fix-apply {
+  border: 1px solid #f0f0f0;
+  border-radius: 2px;
+  padding: 16px;
+  background: #fff;
+}
+
+.ai-fix-apply__progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ai-fix-apply__progress .ant-progress {
+  flex: 1;
+}
+
+.ai-fix-apply__status {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.ai-fix-apply__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-fix-apply__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  opacity: 0.5;
+  transition: opacity 0.3s;
+}
+
+.ai-fix-apply__item--done {
+  opacity: 1;
+}
+
+.ai-fix-apply__check,
+.ai-fix-apply__loading {
+  font-size: 16px;
+  margin-top: 2px;
+}
+
+.ai-fix-apply__item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-fix-apply__field {
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+  margin-bottom: 4px;
+}
+
+.ai-fix-apply__delta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-fix-apply__before {
+  background: #fff1f0;
+  border: 1px solid #ffccc7;
+  color: #cf1322;
+  border-radius: 2px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.ai-fix-apply__after {
+  background: #f6ffed;
+  border: 1px solid #b7eb8f;
+  color: #389e0d;
+  border-radius: 2px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.ai-fix-apply__arrow {
+  color: #1677ff;
+  font-size: 12px;
+}
+
+/* 阶段二：询问是否重跑 */
+.ai-fix-ask {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid #bae0ff;
+  background: #e6f4ff;
+  border-radius: 2px;
+}
+
+.ai-fix-ask__icon {
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #1677ff;
+  color: #fff;
+  font-size: 18px;
+  line-height: 36px;
+  text-align: center;
+}
+
+.ai-fix-ask__text {
+  flex: 1;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.ai-fix-ask__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 阶段三：重跑进度 */
+.ai-fix-rerun {
+  border: 1px solid #f0f0f0;
+  border-radius: 2px;
+  padding: 16px;
+  background: #fff;
+}
+
+.ai-fix-rerun__title {
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.ai-fix-rerun__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-fix-rerun__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.ai-fix-rerun__stage {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.ai-fix-rerun__job {
+  color: rgba(0, 0, 0, 0.88);
+  font-weight: 500;
+}
+
+.ai-fix-rerun__ok {
+  color: #52c41a;
+}
+
+.ai-fix-rerun__fail {
+  color: #ff4d4f;
+}
+
+.ai-fix-rerun__running {
+  color: #1677ff;
+}
+
+.ai-fix-rerun__pending {
+  color: #d9d9d9;
+}
+
+/* 阶段四：运行成功 */
+.ai-fix-done {
+  border: 1px solid #b7eb8f;
+  background: #f6ffed;
+  border-radius: 2px;
+  padding: 20px;
+}
+
+.ai-fix-done__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ai-fix-done__icon {
+  font-size: 28px;
+  color: #52c41a;
+}
+
+.ai-fix-done__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.ai-fix-done__sub {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.ai-fix-done__summary {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.ai-fix-done__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

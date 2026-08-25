@@ -14,3 +14,8 @@ lark-auth-qr.png
 .cursor/feishu-docs.json
 .cursor/feishu-docs.mapping.json
 .cursor/feishu-sync.log
+
+# 本地 agent / 工具运行数据目录(不提交到远程仓库)
+.workbuddy/
+.agents/
+.template-work/

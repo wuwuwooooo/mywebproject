@@ -5,6 +5,7 @@ import { PipelinePrimaryNav, type PipelineNavKey } from '../Pipeline/PipelinePri
 import { ProductConfigLayout } from '../ProductConfig/ProductConfigLayout';
 import { SpaceSettingsLayout } from '../SpaceSettings/SpaceSettingsLayout';
 import { PipeProductAiAssistantPage } from './PipeProductAiAssistantPage';
+import { AiFixRemediationPage } from './AiFixRemediationPage';
 import type { ProductConfigMenuKey } from '../../data/productConfigNav';
 import type { PipeAiPipelineEditRequest, PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
 import { readPipeAiDeepLinkFromLocation } from '../../utils/pipeAiDeepLink';
@@ -83,9 +84,12 @@ export function PipeAppLayout() {
             <PipelineHome
               editRequest={pipelineEditRequest}
               onEditRequestConsumed={() => setPipelineEditRequest(null)}
+              onOpenAiFix={() => setActiveNav('pipe-ai')}
             />
           ) : activeNav === 'pipe-ai' ? (
             <PipeProductAiAssistantPage />
+          ) : activeNav === 'ai-fix' ? (
+            <AiFixRemediationPage onBack={() => setActiveNav('pipeline')} />
           ) : (
             <div className="pipe-app__placeholder">
               {activeNav === 'approval' ? '审批待办（开发中）' : '数据报表（开发中）'}

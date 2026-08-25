@@ -179,6 +179,28 @@
   color: var(--pipe-text-tertiary);
 }
 
+.host-management__advanced-filter {
+  width: 240px;
+}
+
+.host-management__advanced-filter-field {
+  margin-bottom: 12px;
+}
+
+.host-management__advanced-filter-label {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--pipe-text-primary);
+}
+
+.host-management__advanced-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--pipe-border);
+}
+
 .host-management__title {
   font-size: 16px;
   font-weight: 600;

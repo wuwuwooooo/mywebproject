@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>流水线列表 · Gitee Pipe 原型</title>
+  <link rel="stylesheet" href="../assets/proto-shell.css" />
+  <link rel="stylesheet" href="../assets/proto-annotate.css" />
+  <style>
+    /* ===== 高保真：流水线列表页 ===== */
+
+    .app { padding-top: var(--proto-nav-h); height: 100vh; display: flex; flex-direction: column; background: #f5f5f5; }
+
+    /* ── 顶部导航栏 ── */
+    .topbar { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #fff; border-bottom: 1px solid #f0f0f0; flex-shrink: 0; }
+    .topbar__left { display: flex; align-items: center; gap: 24px; }
+    .logo { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 16px; color: #c71d23; }
+    .logo__mark { width: 24px; height: 24px; background: #c71d23; color: #fff; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; font-style: italic; }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgba(0,0,0,0.65); }
+    .breadcrumb__home { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: color 0.2s; }
+    .breadcrumb__home:hover { color: #1677ff; }
+    .breadcrumb__product { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: #f0f7ff; color: #1677ff; border-radius: 2px; font-weight: 500; }
+    .breadcrumb__sep { color: rgba(0,0,0,0.25); font-size: 10px; }
+    .topbar__right { display: flex; align-items: center; gap: 20px; color: rgba(0,0,0,0.65); font-size: 16px; }
+    .topbar__icon-btn { cursor: pointer; transition: color 0.2s; position: relative; padding: 4px; }
+    .topbar__icon-btn:hover { color: #1677ff; }
+    .topbar__icon-badge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; background: #ff4d4f; color: #fff; border-radius: 8px; font-size: 11px; line-height: 16px; text-align: center; }
+    .user-info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgba(0,0,0,0.88); cursor: pointer; }
+    .user-info__avatar { width: 28px; height: 28px; border-radius: 50%; background: #87d068; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .user-info__caret { font-size: 10px; color: rgba(0,0,0,0.45); }
+
+    /* ── 主体（导航 + 侧栏 + 主区） ── */
+    .body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+    /* 产品线主导航 */
+    .suite-nav { width: 64px; background: #fff; border-right: 1px solid #f0f0f0; display: flex; flex-direction: column; align-items: center; padding: 8px 0; flex-shrink: 0; }
+    .suite-nav__item { width: 56px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; border-radius: 2px; color: rgba(0,0,0,0.65); font-size: 11px; line-height: 1.2; text-align: center; transition: all 0.2s; }
+    .suite-nav__item:hover { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.88); }
+    .suite-nav__item--active { color: #1677ff; background: #e6f4ff; }
+    .suite-nav__icon { font-size: 18px; line-height: 1; }
+    .suite-nav__footer { margin-top: auto; }
+
+    /* 分组侧栏 */
+    .group-sidebar { width: 240px; background: #fff; border-right: 1px solid #f0f0f0; display: flex; flex-direction: column; flex-shrink: 0; }
+    .group-sidebar__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; font-size: 14px; font-weight: 600; color: rgba(0,0,0,0.88); }
+    .group-sidebar__head-icon { color: rgba(0,0,0,0.25); font-size: 12px; cursor: pointer; }
+    .group-sidebar__search { padding: 0 12px 8px; }
+    .group-sidebar__search input { width: 100%; height: 32px; padding: 0 11px 0 30px; border: 1px solid #d9d9d9; border-radius: 2px; font-size: 13px; outline: none; transition: all 0.2s; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%23bfbfbf' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242 1.156a5 5 0 1 1 0-10 5 5 0 0 1 0 10z'/%3E%3C/svg%3E") 10px center no-repeat; }
+    .group-sidebar__search input:focus { border-color: #1677ff; box-shadow: 0 0 0 2px rgba(5,145,255,0.1); }
+    .group-sidebar__list { flex: 1; overflow-y: auto; padding: 4px 0; }
+    .group-item { display: flex; align-items: center; gap: 6px; padding: 7px 12px; margin: 0 8px; border-radius: 2px; cursor: pointer; font-size: 14px; color: rgba(0,0,0,0.88); transition: background 0.15s; }
+    .group-item:hover { background: rgba(0,0,0,0.04); }
+    .group-item--active { background: #e6f4ff; color: #1677ff; font-weight: 500; }
+    .group-item__icon { color: rgba(0,0,0,0.45); font-size: 14px; flex-shrink: 0; }
+    .group-item--active .group-item__icon { color: #1677ff; }
+    .group-item__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .group-item__count { font-size: 12px; color: rgba(0,0,0,0.45); flex-shrink: 0; }
+    .group-item--active .group-item__count { color: #1677ff; }
+
+    /* 主列表区 */
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; overflow: hidden; }
+    .content-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px 0; }
+    .content-title { margin: 0; font-size: 16px; font-weight: 600; color: rgba(0,0,0,0.88); }
+    .content-actions { display: flex; gap: 8px; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 15px; height: 32px; border-radius: 2px; font-size: 14px; cursor: pointer; border: 1px solid #d9d9d9; background: #fff; color: rgba(0,0,0,0.88); transition: all 0.2s; font-family: inherit; white-space: nowrap; }
+    .btn:hover { color: #1677ff; border-color: #1677ff; }
+    .btn--ai { color: #1677ff; border-color: #1677ff; background: linear-gradient(135deg, #f0f7ff 0%, #fff 100%); font-weight: 500; }
+    .btn--ai:hover { background: linear-gradient(135deg, #e6f4ff 0%, #f0f7ff 100%); }
+    .btn--primary { background: #1677ff; border-color: #1677ff; color: #fff; font-weight: 500; }
+    .btn--primary:hover { background: #4096ff; border-color: #4096ff; color: #fff; }
+
+    /* Tabs */
+    .tabs { display: flex; align-items: center; padding: 12px 24px 0; border-bottom: 1px solid #f0f0f0; }
+    .tab { background: none; border: none; padding: 8px 16px; font-size: 14px; color: rgba(0,0,0,0.65); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 4px; transition: color 0.2s; }
+    .tab:hover { color: #1677ff; }
+    .tab--active { color: #1677ff; border-bottom-color: #1677ff; font-weight: 500; }
+    .tab__count { font-size: 12px; color: rgba(0,0,0,0.45); }
+    .tab--active .tab__count { color: #1677ff; }
+    .tab--add { color: #1677ff; }
+
+    /* 筛选区 */
+    .filter-section { padding: 16px 24px; position: relative; }
+    .filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .filter-input { width: 200px; height: 32px; padding: 0 11px 0 30px; border: 1px solid #d9d9d9; border-radius: 2px; font-size: 14px; color: rgba(0,0,0,0.45); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%23bfbfbf' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242 1.156a5 5 0 1 1 0-10 5 5 0 0 1 0 10z'/%3E%3C/svg%3E") 10px center no-repeat; transition: all 0.2s; }
+    .filter-input:hover, .filter-input:focus { border-color: #1677ff; outline: none; }
+    .filter-select { width: 140px; height: 32px; padding: 0 11px; border: 1px solid #d9d9d9; border-radius: 2px; font-size: 14px; color: rgba(0,0,0,0.45); background: #fff; cursor: pointer; transition: all 0.2s; }
+    .filter-select:hover, .filter-select:focus { border-color: #1677ff; outline: none; }
+    .filter-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+    .filter-icon-btn { width: 32px; height: 32px; border: none; background: none; cursor: pointer; color: rgba(0,0,0,0.65); font-size: 16px; border-radius: 2px; transition: all 0.2s; display: flex; align-items: center; justify-content: center; }
+    .filter-icon-btn:hover { background: rgba(0,0,0,0.04); color: #1677ff; }
+    .filter-icon-btn--active { color: #1677ff; background: #e6f4ff; }
+    .filter-reset { height: 32px; padding: 0 15px; border: 1px solid #d9d9d9; border-radius: 2px; background: #fff; cursor: pointer; font-size: 14px; color: rgba(0,0,0,0.88); transition: all 0.2s; }
+    .filter-reset:hover { color: #1677ff; border-color: #1677ff; }
+
+    /* 高级筛选浮层 */
+    .advanced-filter { position: absolute; top: 56px; right: 24px; width: 320px; background: #fff; border: 1px solid #f0f0f0; border-radius: 2px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 16px; z-index: 10; }
+    .advanced-filter__item { margin-bottom: 14px; }
+    .advanced-filter__label { font-size: 13px; color: rgba(0,0,0,0.88); margin-bottom: 6px; }
+    .advanced-filter__field { width: 100%; height: 32px; border: 1px solid #d9d9d9; border-radius: 2px; padding: 0 11px; font-size: 13px; color: rgba(0,0,0,0.45); background: #fff; transition: all 0.2s; }
+    .advanced-filter__field:focus { border-color: #1677ff; outline: none; box-shadow: 0 0 0 2px rgba(5,145,255,0.1); }
+    .advanced-filter__field--filled { color: rgba(0,0,0,0.88); }
+    .date-range { display: flex; align-items: center; gap: 8px; }
+    .date-range input { flex: 1; height: 32px; border: 1px solid #d9d9d9; border-radius: 2px; padding: 0 8px; font-size: 12px; color: rgba(0,0,0,0.45); background: #fff; }
+    .date-range__sep { color: rgba(0,0,0,0.25); }
+
+    /* 表格 */
+    .table-wrap { flex: 1; padding: 0 24px 16px; overflow: auto; }
+    .table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .table th { padding: 12px 16px; text-align: left; background: #fafafa; color: rgba(0,0,0,0.88); font-weight: 500; border-bottom: 1px solid #f0f0f0; white-space: nowrap; }
+    .table td { padding: 14px 16px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+    .table tbody tr { transition: background 0.15s; }
+    .table tbody tr:hover td { background: #fafafa; }
+
+    .checkbox { width: 16px; height: 16px; cursor: pointer; accent-color: #1677ff; }
+
+    /* 名称列 */
+    .name-cell { display: flex; flex-direction: column; gap: 4px; }
+    .name-row { display: flex; align-items: center; gap: 6px; }
+    .name-link { font-weight: 500; color: #1677ff; cursor: pointer; }
+    .name-link:hover { text-decoration: underline; }
+    .name-star { color: #faad14; font-size: 14px; }
+    .name-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .name-tag { font-size: 11px; padding: 0 6px; line-height: 20px; border-radius: 2px; background: #fafafa; color: rgba(0,0,0,0.65); border: 1px solid #f0f0f0; }
+    .name-tag--green { background: #f6ffed; color: #389e0d; border-color: #b7eb8f; }
+
+    /* 密级标签 */
+    .sec-tag { display: inline-flex; align-items: center; font-size: 11px; padding: 0 7px; height: 22px; line-height: 22px; border-radius: 2px; white-space: nowrap; }
+    .sec-tag--hexin   { background: #fff1f0; color: #cf1322; border: 1px solid #ffa39e; }
+    .sec-tag--zhongyao{ background: #fff7e6; color: #d46b08; border: 1px solid #ffd591; }
+    .sec-tag--yiban   { background: #f9f0ff; color: #531dab; border: 1px solid #d3adf7; }
+    .sec-tag--neibu  { background: #e6f4ff; color: #0958d9; border: 1px solid #91caff; }
+    .sec-tag--feimi  { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
+
+    /* 状态徽章 */
+    .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+    .status__icon { font-size: 14px; }
+    .status--success { color: #52c41a; }
+    .status--running { color: #1677ff; }
+    .status--idle { color: rgba(0,0,0,0.45); }
+    .status__meta { font-size: 12px; color: rgba(0,0,0,0.45); }
+    .status__count { font-weight: 500; color: rgba(0,0,0,0.88); }
+
+    /* 代码源 */
+    .source-cell { display: flex; flex-direction: column; gap: 4px; }
+    .source-repo { display: flex; align-items: center; gap: 6px; font-size: 13px; color: rgba(0,0,0,0.88); }
+    .source-icon { font-size: 11px; color: rgba(0,0,0,0.45); font-family: monospace; padding: 1px 4px; background: #fafafa; border-radius: 2px; }
+    .source-branch { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(0,0,0,0.65); }
+    .source-commit { font-size: 12px; color: rgba(0,0,0,0.45); font-family: var(--mono); }
+
+    /* 触发信息 */
+    .trigger-cell { display: flex; flex-direction: column; gap: 6px; }
+    .trigger-row { display: flex; align-items: center; gap: 6px; }
+    .trigger-tag { font-size: 11px; padding: 0 7px; line-height: 20px; border-radius: 2px; background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
+    .trigger-tag--manual { background: #f0f7ff; color: #1677ff; border-color: #91caff; }
+    .trigger-check { color: #52c41a; font-size: 14px; }
+    .trigger-user { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(0,0,0,0.65); }
+    .trigger-avatar { width: 20px; height: 20px; border-radius: 50%; background: #1677ff; color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+    /* 操作 */
+    .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+    .action-btn { width: 28px; height: 28px; border: none; background: none; cursor: pointer; color: #1677ff; font-size: 14px; border-radius: 2px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .action-btn:hover { background: #e6f4ff; }
+    .action-btn--starred { color: #faad14; }
+
+    /* 分页 */
+    .pagination { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 24px 16px; font-size: 13px; color: rgba(0,0,0,0.65); }
+    .pagination__total { margin-right: 16px; }
+    .page-btn { min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 2px; background: #fff; cursor: pointer; font-size: 13px; color: rgba(0,0,0,0.88); transition: all 0.2s; }
+    .page-btn:hover { color: #1677ff; border-color: #1677ff; }
+    .page-btn--active { border-color: #1677ff; color: #1677ff; background: #fff; font-weight: 500; }
+    .page-ellipsis { color: rgba(0,0,0,0.25); }
+    .page-size { height: 32px; padding: 0 11px; border: 1px solid #d9d9d9; border-radius: 2px; font-size: 13px; cursor: pointer; margin-left: 8px; }
+
+    /* 帮助悬浮按钮 */
+    .help-fab { position: fixed; right: 24px; bottom: 24px; width: 40px; height: 40px; border-radius: 50%; background: #1677ff; color: #fff; border: none; font-size: 18px; cursor: pointer; box-shadow: 0 2px 8px rgba(22,119,255,0.15); z-index: 100; transition: all 0.2s; }
+    .help-fab:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(22,119,255,0.25); }
+
+    body.annot-panel-open .help-fab { right: 384px; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <a class="proto-bar__back" href="../index.html">&larr; 原型索引</a>
+    <span class="proto-bar__title">流水线列表</span>
+    <span class="proto-bar__meta">0904 迭代 · 高保真原型 · 代码库筛选 + 密级标签</span>
+    <div class="proto-bar__actions">
+      <button id="toggle-annot" class="proto-bar__btn proto-bar__btn--active">隐藏批注</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__left">
+        <div class="logo"><span class="logo__mark">G</span> Gitee</div>
+        <div class="breadcrumb">
+          <span class="breadcrumb__home">⌂ 首页</span>
+          <span class="breadcrumb__sep">/</span>
+          <span class="breadcrumb__product">⎇ 流水线 Pipe</span>
+        </div>
+      </div>
+      <div class="topbar__right">
+        <span class="topbar__icon-btn" title="帮助">?</span>
+        <span class="topbar__icon-btn" title="通知">🔔<span class="topbar__icon-badge">2</span></span>
+        <div class="user-info">
+          <span class="user-info__avatar">超</span>
+          <span>企业负责人(osc-admin)</span>
+          <span class="user-info__caret">▼</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="body">
+      <nav class="suite-nav">
+        <div class="suite-nav__item"><span class="suite-nav__icon">👥</span>团队</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">🧪</span>测试</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">🚀</span>交付</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">&lt;/&gt;</span>代码</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">🔍</span>扫描</div>
+        <div class="suite-nav__item suite-nav__item--active"><span class="suite-nav__icon">⎇</span>Pipe</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">✓</span>审批</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">📊</span>报表</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">📦</span>部署</div>
+        <div class="suite-nav__item"><span class="suite-nav__icon">📁</span>制品</div>
+        <div class="suite-nav__footer">
+          <div class="suite-nav__item" title="空间设置"><span class="suite-nav__icon">⚙</span></div>
+        </div>
+      </nav>
+
+      <aside class="group-sidebar">
+        <div class="group-sidebar__head">
+          <span>流水线分组</span>
+          <span class="group-sidebar__head-icon">&lt;</span>
+        </div>
+        <div class="group-sidebar__search">
+          <input type="text" placeholder="请输入关键词" />
+        </div>
+        <div class="group-sidebar__list">
+          <div class="group-item group-item--active">
+            <span class="group-item__icon">📁</span>
+            <span class="group-item__name">Pipe-实践案例</span>
+            <span class="group-item__count">661</span>
+          </div>
+          <div class="group-item">
+            <span class="group-item__icon">📁</span>
+            <span class="group-item__name">案例流水线</span>
+            <span class="group-item__count">24</span>
+          </div>
+          <div class="group-item">
+            <span class="group-item__icon">📁</span>
+            <span class="group-item__name">现场问题测试</span>
+            <span class="group-item__count">35</span>
+          </div>
+          <div class="group-item">
+            <span class="group-item__icon">📁</span>
+            <span class="group-item__name">Pipe项目</span>
+            <span class="group-item__count">3</span>
+          </div>
+          <div class="group-item">
+            <span class="group-item__icon">📁</span>
+            <span class="group-item__name">osc全局_共享</span>
+            <span class="group-item__count">3</span>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="content-header">
+          <h2 class="content-title">Pipe-实践案例</h2>
+          <div class="content-actions">
+            <button class="btn btn--ai">🤖 AI 创建流水线</button>
+            <button class="btn btn--primary">+ 新建流水线</button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab tab--active">全部 <span class="tab__count">661</span></button>
+          <button class="tab">我创建的 <span class="tab__count">37</span></button>
+          <button class="tab">我收藏的 <span class="tab__count">5</span></button>
+          <button class="tab tab--add">+ 自定义视图</button>
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-bar">
+            <input class="filter-input" placeholder="请输入流水线名称" />
+            <select class="filter-select"><option>请选择标签</option></select>
+            <select class="filter-select"><option>请选择创建人</option></select>
+            <select class="filter-select"><option>请选择触发人</option></select>
+            <div class="filter-actions">
+              <button class="filter-icon-btn filter-icon-btn--active" title="高级筛选">☰</button>
+              <button class="filter-icon-btn" title="刷新">↻</button>
+              <button class="filter-reset">重置</button>
+            </div>
+          </div>
+          <div class="advanced-filter">
+            <div class="advanced-filter__item">
+              <div class="advanced-filter__label">触发来源</div>
+              <select class="advanced-filter__field"><option>请选择触发来源</option></select>
+            </div>
+            <div class="advanced-filter__item" data-annot="source-name-filter">
+              <div class="advanced-filter__label">代码库名称</div>
+              <input class="advanced-filter__field advanced-filter__field--filled" type="text" value="java-maven-pipe-repo" />
+            </div>
+            <div class="advanced-filter__item">
+              <div class="advanced-filter__label">配置方式</div>
+              <select class="advanced-filter__field"><option>请选择配置方式</option></select>
+            </div>
+            <div class="advanced-filter__item">
+              <div class="advanced-filter__label">状态</div>
+              <select class="advanced-filter__field"><option>请选择状态</option></select>
+            </div>
+            <div class="advanced-filter__item">
+              <div class="advanced-filter__label">触发时间</div>
+              <div class="date-range">
+                <input placeholder="开始日期" /><span class="date-range__sep">→</span><input placeholder="结束日期" />
+              </div>
+            </div>
+            <div class="advanced-filter__item">
+              <div class="advanced-filter__label">创建时间</div>
+              <div class="date-range">
+                <input placeholder="开始日期" /><span class="date-range__sep">→</span><input placeholder="结束日期" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th style="width:40px"><input type="checkbox" class="checkbox" /></th>
+                <th style="min-width:200px">流水线名称</th>
+                <th style="width:90px">密级</th>
+                <th style="width:130px">分组</th>
+                <th style="width:160px">状态</th>
+                <th style="width:200px">源</th>
+                <th style="min-width:200px">触发信息</th>
+                <th style="width:130px;text-align:right">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><input type="checkbox" class="checkbox" /></td>
+                <td>
+                  <div class="name-cell">
+                    <div class="name-row"><span class="name-link">流水线20240814142512</span></div>
+                    <div class="name-tags">
+                      <span class="name-tag name-tag--green">普通中国</span>
+                      <span class="name-tag">多源</span>
+                    </div>
+                  </div>
+                </td>
+                <td data-annot="pipeline-security-column"><span class="sec-tag sec-tag--zhongyao">重要</span></td>
+                <td>Pipe-实践案例</td>
+                <td>
+                  <div class="status status--success">
+                    <span class="status__icon">✓</span>
+                    <span>成功</span>
+                    <span class="status__count">#4</span>
+                    <span class="status__meta">1分58秒</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="source-cell">
+                    <div class="source-repo"><span class="source-icon">&lt;/&gt;</span> osc/dtd/java-maven-pipe-repo</div>
+                    <div class="source-branch">⎇ master · <span class="source-commit">a0e9710</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="trigger-cell">
+                    <div class="trigger-row">
+                      <span class="trigger-tag">自动触发</span>
+                      <span class="trigger-check">✓</span>
+                    </div>
+                    <div class="trigger-user">
+                      <span class="trigger-avatar">张</span>
+                      <span>2026-08-14 15:18:28</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button class="action-btn" title="收藏">☆</button>
+                    <button class="action-btn" title="运行">▶</button>
+                    <button class="action-btn" title="编辑">✎</button>
+                    <button class="action-btn" title="更多">⋮</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><input type="checkbox" class="checkbox" /></td>
+                <td>
+                  <div class="name-cell">
+                    <div class="name-row"><span class="name-link">定时任务</span></div>
+                  </div>
+                </td>
+                <td><span class="sec-tag sec-tag--zhongyao">重要</span></td>
+                <td>Pipe-实践案例</td>
+                <td>
+                  <div class="status status--idle">
+                    <span class="status__icon">○</span>
+                    <span>待运行</span>
+                    <span class="status__count">#1</span>
+                    <span class="status__meta">1天前</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="source-cell">
+                    <div class="source-repo"><span class="source-icon">&lt;/&gt;</span> osc/dtd/cron-demo</div>
+                    <div class="source-branch">⎇ master · <span class="source-commit">b3f2a11</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="trigger-cell">
+                    <div class="trigger-row"><span class="trigger-tag">自动触发</span></div>
+                    <div class="trigger-user"><span class="trigger-avatar">系</span><span>2026-08-13 08:00:00</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button class="action-btn">☆</button>
+                    <button class="action-btn">▶</button>
+                    <button class="action-btn">✎</button>
+                    <button class="action-btn">⋮</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><input type="checkbox" class="checkbox" /></td>
+                <td>
+                  <div class="name-cell">
+                    <div class="name-row"><span class="name-link">流水线20250814142512</span></div>
+                    <div class="name-tags"><span class="name-tag name-tag--green">普通中国</span></div>
+                  </div>
+                </td>
+                <td><span class="sec-tag sec-tag--yiban">一般</span></td>
+                <td>Pipe-实践案例</td>
+                <td>
+                  <div class="status status--running">
+                    <span class="status__icon">⟳</span>
+                    <span>进行中</span>
+                    <span class="status__count">#2</span>
+                    <span class="status__meta">1分58秒</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="source-cell">
+                    <div class="source-repo"><span class="source-icon">&lt;/&gt;</span> osc/dtd/frontend-vue</div>
+                    <div class="source-branch">⎇ develop · <span class="source-commit">c8d4e22</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="trigger-cell">
+                    <div class="trigger-row"><span class="trigger-tag">自动触发</span><span class="trigger-check">✓</span></div>
+                    <div class="trigger-user"><span class="trigger-avatar">李</span><span>2026-08-14 15:20:05</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button class="action-btn">☆</button>
+                    <button class="action-btn">▶</button>
+                    <button class="action-btn">✎</button>
+                    <button class="action-btn">⋮</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><input type="checkbox" class="checkbox" /></td>
+                <td>
+                  <div class="name-cell">
+                    <div class="name-row">
+                      <span class="name-link">pipeDemo开发环境部署及探测</span>
+                      <span class="name-star" title="已收藏">★</span>
+                    </div>
+                  </div>
+                </td>
+                <td><span class="sec-tag sec-tag--zhongyao">重要</span></td>
+                <td>Pipe-实践案例</td>
+                <td>
+                  <div class="status status--success">
+                    <span class="status__icon">✓</span><span>成功</span>
+                    <span class="status__count">#4</span><span class="status__meta">1分58秒</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="source-cell">
+                    <div class="source-repo"><span class="source-icon">&lt;/&gt;</span> osc/dtd/pipe-demo</div>
+                    <div class="source-branch">⎇ master · <span class="source-commit">f1a9b33</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="trigger-cell">
+                    <div class="trigger-row"><span class="trigger-tag">自动触发</span><span class="trigger-check">✓</span></div>
+                    <div class="trigger-user"><span class="trigger-avatar">王</span><span>2026-08-14 14:02:11</span></div>
+                  </div>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button class="action-btn action-btn--starred">★</button>
+                    <button class="action-btn">▶</button>
+                    <button class="action-btn">✎</button>
+                    <button class="action-btn">⋮</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination">
+          <span class="pagination__total">共 661 条</span>
+          <button class="page-btn">‹</button>
+          <button class="page-btn page-btn--active">1</button>
+          <button class="page-btn">2</button>
+          <button class="page-btn">3</button>
+          <button class="page-btn">4</button>
+          <button class="page-btn">5</button>
+          <span class="page-ellipsis">…</span>
+          <button class="page-btn">67</button>
+          <button class="page-btn">›</button>
+          <select class="page-size"><option>10 条/页</option><option>20 条/页</option><option>50 条/页</option></select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class="help-fab" title="帮助">?</button>
+
+  <script>
+  window.PROTO_ANNOTATIONS = [
+    { id: 1, key: 'source-name-filter', label: '[0904] 代码库筛选', type: '规则', content: '0904 迭代新增：在高级筛选中支持按<strong>代码源</strong>筛选流水线。输入代码库名称，匹配流水线配置中的代码源仓库。<br><br>代码源类型包括：<strong>code</strong>、<strong>gitlab</strong>、<strong>svn</strong>、<strong>gerrit</strong>，筛选时以上述类型配置的源仓库名称作为匹配对象。<br><br>【规划说明】流水线源分为代码源、制品源、流水线源三种类型，后续迭代将扩展制品源、流水线源筛选。', rule: '模糊匹配、忽略大小写；多代码源流水线任一命中即展示；与 Tab/分组/基础筛选及其他高筛字段 AND 组合；变更后重置到第 1 页；「重置」同步清空该字段。' },
+    { id: 2, key: 'pipeline-security-column', label: '[0904] 密级标签列', type: '状态', content: '0904 迭代新增：流水线列表新增<strong>「密级」列</strong>，展示每条流水线的独立密级标签。<br><br>密级标签颜色：核心=红、重要=橙、一般=紫、内部=蓝、非密=绿。<br><br>流水线密级默认继承所属分组密级，可手动降低但不可高于分组密级。详见流水线基本信息页密级字段设计。', rule: '历史流水线无独立密级时默认继承分组密级；列表按密级列支持排序（后续迭代）；密级标签为只读展示，不可在列表直接编辑。' }
+  ];
+  </script>
+  <script src="../assets/proto-annotate.js"></script>
+</body>
+</html>
