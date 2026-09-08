@@ -3,6 +3,7 @@ import type { PluginItem } from './mockPlugins';
 import type { PipelineRunIntent } from '../utils/aiPipelineRunIntentAnalyzer';
 import type { PipelineRunProgressItem, PipelineRunResult } from '../utils/aiPipelineRunSimulator';
 import type { AiTroubleshootAnalysis } from '../utils/aiPipelineRunTroubleshooter';
+import type { AiFixPlan } from '../utils/aiFixBridge';
 import type { PipelineRunConfig } from '../utils/pipelineRunConfig';
 import type { AiPipelineBlueprint } from '../utils/aiPipelineGenerator';
 import type { AiPluginBlueprint } from '../utils/aiPluginGenerator';
@@ -59,6 +60,8 @@ export type PipeProductAssistantMessage =
       runDetailUrl?: string;
       runNumberPreview?: number;
       troubleshoot?: AiTroubleshootAnalysis;
+      /** 结构化修复方案（fix-offer / fix-diagnosis 消息携带，用于渲染可操作修复卡片） */
+      fixPlan?: AiFixPlan;
       configConfirmed?: boolean;
       awaitingFixOffer?: boolean;
       awaitingRerunOffer?: boolean;

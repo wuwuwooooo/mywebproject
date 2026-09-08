@@ -23,6 +23,7 @@ import { PluginDevStepConfig } from './PluginDevStepConfig';
 import { PluginDevFormConfig } from './PluginDevFormConfig';
 import { PluginDevResultConfig } from './PluginDevResultConfig';
 import { PluginDevCallbackConfig } from './PluginDevCallbackConfig';
+import { PluginDevCancelCallbackConfig } from './PluginDevCancelCallbackConfig';
 import { PluginDevFooter } from './PluginDevFooter';
 import { PluginAiAssistantPage } from './PluginAiAssistantPage';
 import {
@@ -269,6 +270,19 @@ export function PluginDevelopPage({
             enabled={config.callbackEnabled}
             script={config.callbackScript}
             onChange={patchConfig}
+          />
+        );
+      case 'cancelCallback':
+        return (
+          <PluginDevCancelCallbackConfig
+            enabled={config.cancelCallbackEnabled}
+            config={config.cancelCallbackConfig}
+            onChange={(next) =>
+              patchConfig({
+                cancelCallbackEnabled: next.cancelCallbackEnabled,
+                cancelCallbackConfig: next.cancelCallbackConfig,
+              })
+            }
           />
         );
       default:

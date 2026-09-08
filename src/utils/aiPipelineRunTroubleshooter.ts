@@ -1,7 +1,7 @@
 import type { PipelineItem } from '../data/mockPipelines';
 import type { PipelineRunResult } from './aiPipelineRunSimulator';
 import { invokePipeAiModel, PIPE_AI_SYSTEM_PROMPT } from './aiModelClient';
-import { ensureAiModelConfigured, formatAiModelConfigError } from './aiModelStore';
+import { ensureEmbeddingModelConfigured } from './aiModelStore';
 import type { TroubleshootScenario } from '../data/mockTroubleshootKnowledge';
 import {
   addAutoDiscoveredKnowledge,
@@ -189,10 +189,10 @@ export async function analyzePipelineRunFailureAsync(
   pipeline: PipelineItem,
   runResult: PipelineRunResult,
 ): Promise<AiTroubleshootAnalysis> {
-  ensureAiModelConfigured();
   const base = analyzePipelineRunFailure(pipeline, runResult);
 
   try {
+    ensureEmbeddingModelConfigured();
     const aiAdvice = await invokePipeAiModel(
       [
         `流水线：${pipeline.name}`,
@@ -211,8 +211,12 @@ export async function analyzePipelineRunFailureAsync(
       oneLineDiagnosis: aiAdvice.split('\n').find((line) => line.trim()) ?? base.oneLineDiagnosis,
       fixGuide: `${aiAdvice}\n\n---\n\n${base.fixGuide}`,
     };
-  } catch (error) {
-    throw new Error(formatAiModelConfigError(error));
+  } catch {
+    // 模型未配置或调用失败：降级为本地知识库分析，保证原型环境可展示排错内容
+    return {
+      ...base,
+      intro: `${base.intro}\n\n（当前为本地知识库分析，未接入在线 AI 模型）`,
+    };
   }
 }
 

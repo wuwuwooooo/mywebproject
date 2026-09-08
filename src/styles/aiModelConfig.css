@@ -6,7 +6,7 @@
 }
 
 .ai-model-config__header {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .ai-model-config__title {
@@ -25,12 +25,25 @@
   font-size: 18px;
 }
 
+.ai-model-config__intro {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--pipe-text-secondary);
+}
+
+.ai-model-config__intro b {
+  color: var(--pipe-text-primary);
+}
+
 .ai-model-config__card {
-  background: #fff;
+  max-width: 760px;
+  background: transparent;
   border: none;
   border-radius: 0;
   padding: 0;
-  margin-bottom: 0;
+  margin-bottom: 16px;
+  box-shadow: none;
 }
 
 .ai-model-config__card-header {
@@ -68,4 +81,82 @@
   padding-top: 16px;
   border-top: 1px solid var(--pipe-border);
   margin-top: 8px;
+}
+
+.ai-model-config__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pipe-text-tertiary, #999);
+}
+
+/* 协议徽标 */
+.ai-model-config__protocol-badge {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--pipe-primary);
+  background: var(--pipe-primary-subtle, #e6f0ff);
+  border: 1px solid var(--pipe-primary, #1677ff);
+  border-radius: 2px;
+}
+
+/* 密钥字段：不回显 */
+.secret-key--set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.secret-key__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: #389e0d;
+  background: #f6ffed;
+  border: 1px solid #b7eb8f;
+  border-radius: 2px;
+}
+
+.secret-key__hint {
+  font-size: 12px;
+  color: var(--pipe-text-tertiary, #999);
+}
+
+/* 共用凭证说明：平铺展示在三字段下方 */
+.ai-model-config__note--inline {
+  margin: 0 0 4px;
+}
+
+/* 表单分组 */
+.ai-model-config__group {
+  margin-bottom: 24px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--pipe-border);
+}
+
+.ai-model-config__group:last-of-type {
+  border-bottom: none;
+  margin-bottom: 8px;
+}
+
+.ai-model-config__group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.ai-model-config__group-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
 }

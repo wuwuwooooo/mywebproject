@@ -11,6 +11,7 @@ import type {
   PluginScriptLanguage,
   PluginStepType,
 } from '../data/mockPluginDevConfig';
+import { DEFAULT_CANCEL_CALLBACK_CONFIG } from '../data/mockPluginDevConfig';
 import type { PluginComponentType } from '../data/pluginComponentLibrary';
 
 /** YAML 文档结构（不含 versionId） */
@@ -290,6 +291,8 @@ export function yamlDocumentToConfig(doc: PluginDevYamlDocument, versionId: stri
     hostConfig: parseHost(doc.environment?.host),
     callbackEnabled: Boolean(doc.callback?.enabled),
     callbackScript: typeof doc.callback?.script === 'string' ? doc.callback.script : '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
   };
 }
 

@@ -10,7 +10,6 @@ import type { PipelineNavKey } from './PipelinePrimaryNav';
 const BREADCRUMB_LABELS: Record<PipelineNavKey, string> = {
   pipeline: '流水线 Pipe',
   'pipe-ai': 'Pipe AI',
-  'ai-fix': 'Pipe AI · 智能修复',
   approval: '审批待办',
   report: '数据报表',
   'space-settings': '空间设置',

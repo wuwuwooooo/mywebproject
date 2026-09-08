@@ -1,42 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Tabs, Tag, message } from 'antd';
+import { useMemo, useState } from 'react';
+import { Alert, Button, Tabs, Tag, message } from 'antd';
 import {
   ArrowLeftOutlined,
   CloseCircleFilled,
   ReloadOutlined,
   RightOutlined,
-  RobotOutlined,
 } from '@ant-design/icons';
 import type { PipelineItem } from '../../data/mockPipelines';
 import { PIPELINE_RUN_STATUS_LABELS } from '../../data/mockPipelines';
 import { buildPipelineRunDetail, findJobRun, getFailedJobs } from '../../data/mockPipelineRunDetail';
-import { analyzePipelineRunFailure } from '../../utils/aiPipelineRunTroubleshooter';
-import {
-  buildDemoFailureResult,
-  simulatePipelineRunAsync,
-  type PipelineRunResult,
-} from '../../utils/aiPipelineRunSimulator';
-import {
-  buildFixPlan,
-  type AiFixPlan,
-} from '../../utils/aiFixBridge';
-import { seedPipeAiFixConversation } from '../../data/pipeAiConversationStore';
-import { buildDefaultPipelineRunConfig } from '../../utils/pipelineRunConfig';
-import type { AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
+import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
 import { PipelineRunGraphView } from './PipelineRunGraphView';
 import { PipelineRunDevtoolPanel } from './PipelineRunDevtoolPanel';
-import { PipelineRunFailureFixModal } from '../Troubleshoot/PipelineRunFailureFixModal';
+import { PipelineCancelCallDemo } from './PipelineCancelCallDemo';
+import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 
 interface PipelineVisualRunPageProps {
   pipeline: PipelineItem;
   onBack: () => void;
-  /** 跳转到 Pipe AI 修复页（由失败修复弹窗触发） */
-  onOpenAiFix?: () => void;
+  /** 点击「帮我修复」时，进入流水线编辑态 AI 助手发起修复轮 */
+  onStartFixInEditor?: (request: PipeAiPipelineFixRequest) => void;
 }
 
 type RunSubTab = 'overview' | 'execution' | 'artifacts' | 'reports' | 'params';
 
-export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: PipelineVisualRunPageProps) {
+export function PipelineVisualRunPage({ pipeline, onBack, onStartFixInEditor }: PipelineVisualRunPageProps) {
   const runDetail = useMemo(() => buildPipelineRunDetail(pipeline), [pipeline]);
   const defaultFailedJob = useMemo(
     () => getFailedJobs(runDetail)[0] ?? findJobRun(runDetail, runDetail.failedJobId ?? ''),
@@ -48,13 +36,8 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
   const [devtoolOpen, setDevtoolOpen] = useState(Boolean(defaultFailedJob));
   const [showAiAnalysis, setShowAiAnalysis] = useState(Boolean(defaultFailedJob));
 
-  // ===== AI 智能排错 / 失败修复弹窗状态 =====
   const [running, setRunning] = useState(false);
-  const [fixModalOpen, setFixModalOpen] = useState(false);
-  const [failedResult, setFailedResult] = useState<PipelineRunResult | null>(null);
-  const [analysis, setAnalysis] = useState<AiTroubleshootAnalysis | null>(null);
-  const [fixPlan, setFixPlan] = useState<AiFixPlan | null>(null);
-  const autoOpenedFor = useRef<string>('');
+  const [showCancelDemo, setShowCancelDemo] = useState(false);
 
   const selectedJob = selectedJobId ? findJobRun(runDetail, selectedJobId) : undefined;
 
@@ -65,57 +48,18 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
     setActiveSubTab('execution');
   };
 
-  /** 根据失败运行结果生成 AI 排错结论 + 知识库修复方案，并弹出修复弹窗 */
-  const openFixModal = (runResult: PipelineRunResult) => {
-    const report = analyzePipelineRunFailure(pipeline, runResult);
-    const plan = buildFixPlan(report);
-    setFailedResult(runResult);
-    setAnalysis(report);
-    setFixPlan(plan);
-    setFixModalOpen(true);
-  };
-
-  /** 真实模拟一次运行：失败则进入 AI 排错弹窗，成功则提示 */
+  /** 真实模拟一次运行 */
   const handleRun = async () => {
     setRunning(true);
     try {
       const result = await simulatePipelineRunAsync(pipeline, undefined, undefined);
-      if (result.status === 'failed') {
-        openFixModal(result);
-      } else {
+      if (result.status === 'success') {
         message.success(`流水线「${pipeline.name}」运行成功 #${result.runNumber}`);
       }
     } finally {
       setRunning(false);
     }
   };
-
-  /** 演示入口：强制构造一次失败运行并弹出 AI 排错弹窗（mock 失败数据） */
-  const handleDemoFailure = () => {
-    openFixModal(buildDemoFailureResult(pipeline));
-  };
-
-  /** 弹窗「帮我修复」：把诊断+修复建议种入 Pipe AI 对话，并跳转到 Pipe AI 对话页 */
-  const handleFix = () => {
-    if (!failedResult || !analysis) return;
-    seedPipeAiFixConversation({
-      pipeline,
-      runResult: failedResult,
-      analysis,
-      runConfig: buildDefaultPipelineRunConfig(pipeline),
-    });
-    setFixModalOpen(false);
-    onOpenAiFix?.();
-  };
-
-  // 进入运行页时，若该流水线最近一次运行失败，自动弹出 AI 排错弹窗（mock 失败场景演示）
-  useEffect(() => {
-    if (pipeline.lastRunStatus === 'failed' && autoOpenedFor.current !== pipeline.id) {
-      autoOpenedFor.current = pipeline.id;
-      openFixModal(buildDemoFailureResult(pipeline));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pipeline.id]);
 
   return (
     <div className="pipeline-visual-run">
@@ -149,9 +93,6 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
           </div>
         </div>
         <div className="pipeline-visual-run__hero-actions">
-          <Button size="small" onClick={handleDemoFailure} icon={<RobotOutlined />}>
-            AI 排错演示
-          </Button>
           <Button size="small" onClick={() => void handleRun()} loading={running}>
             重新运行
           </Button>
@@ -174,6 +115,30 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
           { key: 'params', label: '参数' },
         ]}
       />
+
+      {activeSubTab === 'execution' && (
+        <div className="pipeline-visual-run__cancel-demo-bar" style={{ marginBottom: 12 }}>
+          <Alert
+            type="warning"
+            showIcon
+            message="本期新增：取消流水线任务时立即进入「已取消」状态，并异步发起「取消调用」HTTP 请求真实通知测试平台停止外部任务；开启取消调用的插件，其日志中新增「取消调用」步骤展示请求日志与结论。"
+            action={
+              <Button
+                size="small"
+                type="primary"
+                onClick={() => setShowCancelDemo((v) => !v)}
+              >
+                {showCancelDemo ? '收起演示' : '体验取消即触发取消调用'}
+              </Button>
+            }
+          />
+          {showCancelDemo && (
+            <div style={{ marginTop: 12 }}>
+              <PipelineCancelCallDemo />
+            </div>
+          )}
+        </div>
+      )}
 
       {activeSubTab === 'execution' ? (
         <div className={`pipeline-visual-run__execution${devtoolOpen ? ' pipeline-visual-run__execution--split' : ''}`}>
@@ -201,6 +166,7 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
                 setShowAiAnalysis(false);
               }}
               onToggleAi={() => setShowAiAnalysis((prev) => !prev)}
+              onStartFixInEditor={onStartFixInEditor}
             />
           )}
         </div>
@@ -210,16 +176,6 @@ export function PipelineVisualRunPage({ pipeline, onBack, onOpenAiFix }: Pipelin
         </div>
       )}
 
-      {analysis && fixPlan && (
-        <PipelineRunFailureFixModal
-          open={fixModalOpen}
-          pipeline={pipeline}
-          analysis={analysis}
-          fixPlan={fixPlan}
-          onCancel={() => setFixModalOpen(false)}
-          onFix={handleFix}
-        />
-      )}
     </div>
   );
 }

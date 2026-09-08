@@ -28,7 +28,10 @@ const MENU_GROUPS: MenuGroup[] = [
   },
   {
     title: '高级能力',
-    items: [{ key: 'callback', label: '回调解析' }],
+    items: [
+      { key: 'callback', label: '回调解析' },
+      { key: 'cancelCallback', label: '取消调用' },
+    ],
   },
 ];
 

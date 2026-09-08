@@ -89,11 +89,6 @@
 /* 字段通用 */
 .pipeline-source-edit__field {
   padding: 10px 16px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.pipeline-source-edit__field:last-child {
-  border-bottom: none;
 }
 
 .pipeline-source-edit__label {
@@ -185,9 +180,95 @@
   justify-content: center;
 }
 
-/* 添加源 */
-.pipeline-source-edit__add-source-bar {
-  padding: 12px 16px;
-  border-top: 1px solid var(--pipe-border);
-  background: #fff;
+/* 自动触发配置 */
+.pipeline-source-edit__trigger-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pipeline-source-edit__trigger-toggle .pipeline-source-edit__label {
+  margin-bottom: 0;
+}
+
+.pipeline-source-edit__trigger-event {
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.pipeline-source-edit__trigger-event:last-child {
+  border-bottom: none;
+}
+
+.pipeline-source-edit__trigger-event .ant-checkbox-wrapper {
+  font-size: 13px;
+  color: var(--pipe-text);
+}
+
+.pipeline-source-edit__trigger-rules {
+  margin-top: 10px;
+  padding-left: 22px;
+}
+
+.pipeline-source-edit__trigger-rule {
+  margin-bottom: 12px;
+}
+
+.pipeline-source-edit__trigger-rule:last-child {
+  margin-bottom: 0;
+}
+
+.pipeline-source-edit__trigger-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.pipeline-source-edit__trigger-rule-head .pipeline-source-edit__label {
+  margin-bottom: 0;
+}
+
+.pipeline-source-edit__trigger-add {
+  padding: 0;
+  height: auto;
+  line-height: 1;
+  font-size: 13px;
+}
+
+.pipeline-source-edit__trigger-add .anticon {
+  font-size: 12px;
+}
+
+.pipeline-source-edit__trigger-rule-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pipeline-source-edit__trigger-rule-item:last-child {
+  margin-bottom: 0;
+}
+
+.pipeline-source-edit__trigger-rule-mode {
+  flex-shrink: 0;
+  width: 110px;
+}
+
+.pipeline-source-edit__trigger-rule-mode .ant-select-selector {
+  border-radius: 2px 0 0 2px !important;
+}
+
+.pipeline-source-edit__trigger-rule-item .ant-input {
+  border-radius: 0 2px 2px 0 !important;
+}
+
+.pipeline-source-edit__trigger-rule-delete {
+  color: rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.pipeline-source-edit__trigger-rule-delete:hover {
+  color: #ff4d4f;
 }

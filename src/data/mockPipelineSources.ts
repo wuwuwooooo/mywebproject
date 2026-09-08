@@ -58,6 +58,43 @@ export const PIPELINE_SOURCE_KIND_META: Record<PipelineSourceKind, PipelineSourc
   delivery: { kind: 'delivery', category: 'delivery', label: '集成交付', shortName: 'Dl', color: '#eb2f96' },
 };
 
+/** 自动触发配置（代码源） */
+export interface SourceTriggerConfig {
+  /** 是否启用自动触发 */
+  enabled: boolean;
+  /** 触发事件勾选 */
+  events: {
+    codeCommit: boolean;
+    createUpdatePR: boolean;
+    createTag: boolean;
+  };
+  /** 分支匹配规则（代码提交） */
+  branchMatchRules: string[];
+  /** 提交文件/目录匹配规则（代码提交） */
+  fileDirMatchRules: string[];
+  /** 提交信息匹配规则（代码提交）：每条规则可选正则匹配/正则排除 */
+  commitMsgMatchRules: Array<{ mode: 'include' | 'exclude'; pattern: string }>;
+  /** 提交文件/目录匹配规则（创建/更新 PR）：支持精确匹配 / 正则匹配 */
+  prFileDirMatchRules: Array<{ mode: 'exact' | 'regex'; pattern: string }>;
+  /** 目标分支匹配规则（创建/更新 PR） */
+  prTargetBranchRules: string[];
+  /** 匹配规则（创建标签） */
+  tagMatchRules: string[];
+}
+
+export function createDefaultTriggerConfig(enabled = false): SourceTriggerConfig {
+  return {
+    enabled,
+    events: { codeCommit: enabled, createUpdatePR: enabled, createTag: enabled },
+    branchMatchRules: [],
+    fileDirMatchRules: [],
+    commitMsgMatchRules: [],
+    prFileDirMatchRules: [],
+    prTargetBranchRules: [],
+    tagMatchRules: [],
+  };
+}
+
 /** 流水线源（编辑页右侧「源配置」面板使用） */
 export interface PipelineSource {
   id: string;
@@ -72,10 +109,12 @@ export interface PipelineSource {
   refKey: string;
   /** 默认分支 / 标签（仅代码源使用） */
   defaultBranch?: string;
-  /** 触发配置（仅示意） */
-  triggerEnabled: boolean;
+  /** 自动触发配置 */
+  trigger: SourceTriggerConfig;
   /** 工作区标识：用户可编辑，初始按规则生成 */
   workspaceId: string;
+  /** 工作目录：代码克隆的相对路径，默认等于代码库名称（refKey） */
+  workspaceDir?: string;
 }
 
 /** 生成 4 位随机字符（用于多源重名兜底） */
@@ -135,8 +174,18 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
     space: 'osc/osc-admin',
     refKey: 'harmony-linter-demo',
     defaultBranch: 'master',
-    triggerEnabled: true,
+    trigger: {
+      enabled: true,
+      events: { codeCommit: true, createUpdatePR: true, createTag: true },
+      branchMatchRules: [],
+      fileDirMatchRules: [],
+    commitMsgMatchRules: [],
+    prFileDirMatchRules: [],
+    prTargetBranchRules: [],
+      tagMatchRules: [],
+    },
     workspaceId: 'harmony-linter-demo',
+    workspaceDir: 'harmony-linter-demo',
   },
   {
     id: 'src-2',
@@ -146,8 +195,9 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
     space: 'osc/osc-admin',
     refKey: 'harmony-linter-demo', // 模拟重名：与 src-1 默认值相同
     defaultBranch: 'main',
-    triggerEnabled: false,
+    trigger: createDefaultTriggerConfig(false),
     workspaceId: 'harmony-linter-demo_a3f2', // 重名后兜底
+    workspaceDir: 'harmony-linter-demo',
   },
   {
     id: 'src-3',
@@ -155,8 +205,9 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
     kind: 'repo',
     displayName: 'release-build',
     refKey: 'release-build',
-    triggerEnabled: false,
+    trigger: createDefaultTriggerConfig(false),
     workspaceId: 'release-build',
+    workspaceDir: 'release-build',
   },
 ];
 

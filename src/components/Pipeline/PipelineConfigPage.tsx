@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Drawer, Form, Input, Select, Tooltip, message } from 'antd';
 import { ArrowLeftOutlined, LockOutlined, PlusOutlined, QuestionCircleOutlined, RobotOutlined } from '@ant-design/icons';
 import {
@@ -17,8 +17,12 @@ import { validatePipelineYaml } from '../../utils/pipelineYamlValidator';
 import {
   createPipelineAssistantSession,
   createPipelineAssistantSessionForCreate,
+  createPipelineMessageId,
   type PipelineAiAssistantSession,
 } from '../../data/pipelineAiAssistantSession';
+import type { PipelineAssistantMessage } from '../../data/pipelineAiAssistantSession';
+import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
+import { applyAiPipelineModificationAsync } from '../../utils/aiPipelineModifier';
 import { PipelineYamlEditor } from './PipelineYamlEditor';
 import { PipelinePluginPanel } from './PipelinePluginPanel';
 import { PipelineGraphPreviewModal } from './PipelineGraphPreviewModal';
@@ -49,6 +53,10 @@ interface PipelineConfigPageProps {
   isNew: boolean;
   aiCreateMode?: boolean;
   autoOpenAssistant?: boolean;
+  /** 来自「帮我修复」的修复上下文：进入即按步骤发起一轮修复 */
+  fixRequest?: PipeAiPipelineFixRequest;
+  /** 修复轮执行完后清理父级请求，避免重复触发 */
+  onFixRequestConsumed?: () => void;
   onBack: () => void;
   onSave: (updates: Partial<PipelineItem>, options?: { silent?: boolean }) => void;
 }
@@ -58,6 +66,8 @@ export function PipelineConfigPage({
   configMode: initialMode,
   aiCreateMode,
   autoOpenAssistant,
+  fixRequest,
+  onFixRequestConsumed,
   onBack,
   onSave,
 }: PipelineConfigPageProps) {
@@ -97,6 +107,71 @@ export function PipelineConfigPage({
       if (pipeline.globalVariables) setGlobalVariables(pipeline.globalVariables);
     }
   }, [pipeline, basicForm]);
+
+  // 来自「帮我修复」：进入编辑态 AI 助手后，按修改步骤自动发起一轮修复（仅改编辑器缓冲区，未保存）
+  const fixRanRef = useRef(false);
+  useEffect(() => {
+    if (!fixRequest || fixRanRef.current) return;
+    fixRanRef.current = true;
+
+    (async () => {
+      const yamlBefore = yamlText;
+      const configChanges = fixRequest.fixPlan.changes.filter((c) => c.category !== 'credential');
+      const credentialChanges = fixRequest.fixPlan.changes.filter((c) => c.category === 'credential');
+      const prompt =
+        configChanges.length > 0
+          ? configChanges.map((c) => `${c.field}：${c.before} → ${c.after}`).join('；')
+          : '按失败分析调整流水线配置';
+
+      const pipelineName = fixRequest.pipeline.name;
+      const runNumber = fixRequest.runResult.runNumber;
+      const scenarioLabel = fixRequest.analysis.scenarioLabel;
+
+      const steps: string[] = [];
+      const result = await applyAiPipelineModificationAsync(
+        prompt,
+        yamlBefore,
+        (_idx, stepMsg) => {
+          if (!steps.includes(stepMsg)) steps.push(stepMsg);
+        },
+      );
+
+      const newMessages: PipelineAssistantMessage[] = [
+        ...assistantSession.messages,
+        {
+          id: createPipelineMessageId(),
+          role: 'assistant',
+          kind: 'success',
+          content: `基于「${pipelineName}」#${runNumber}（${scenarioLabel}）运行日志，失败原因已定位：\n${fixRequest.analysis.rootCause}\n\n我可以对构建任务做如下修改（仅写入编辑器缓冲区，尚未保存）：`,
+        },
+        {
+          id: createPipelineMessageId(),
+          role: 'assistant',
+          kind: 'success',
+          content: result.summary,
+          changes: result.changes,
+          previewYaml: result.yamlContent,
+          baseYaml: yamlBefore,
+          steps: steps.length > 0 ? steps : undefined,
+        },
+      ];
+
+      if (credentialChanges.length > 0) {
+        newMessages.push({
+          id: createPipelineMessageId(),
+          role: 'assistant',
+          kind: 'success',
+          content: `以下凭证类变更需你人工去凭证页处理，无法自动修改：\n${credentialChanges
+            .map((c) => `- ${c.field}：${c.before} → ${c.after}`)
+            .join('\n')}`,
+        });
+      }
+
+      setAssistantSession((prev) => ({ ...prev, messages: newMessages }));
+      setYamlText(result.yamlContent);
+      onFixRequestConsumed?.();
+    })();
+  }, [fixRequest, yamlText, assistantSession.messages, setAssistantSession, setYamlText, onFixRequestConsumed]);
 
   const displayName = useMemo(() => {
     if (isYamlMode) {

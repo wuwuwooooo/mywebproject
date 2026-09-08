@@ -1,6 +1,10 @@
 import type { PipelineItem } from '../data/mockPipelines';
 import type { PipelineRunResult } from './aiPipelineRunSimulator';
 import type { AiTroubleshootAnalysis } from './aiPipelineRunTroubleshooter';
+import type { TroubleshootScenario } from '../data/mockTroubleshootKnowledge';
+
+/** 修复项的分类：配置类可由 AI 直接修改；凭证类需人工去凭证页处理 */
+export type AiFixChangeCategory = 'config' | 'credential';
 
 /** 单条配置调整项（修复建议的具体落地点） */
 export interface AiFixChange {
@@ -12,6 +16,47 @@ export interface AiFixChange {
   after: string;
   /** 调整原因（来自知识库根因） */
   reason: string;
+  /** 分类：配置类 / 凭证类（可选，由 decorateFixPlan 标注） */
+  category?: AiFixChangeCategory;
+}
+
+/** 凭证/密钥类字段关键词（命中则不走一键应用，需人工处理） */
+const CREDENTIAL_FIELD_PATTERN = /凭证|Token|SSH|访问令牌|密钥|凭据|秘钥/i;
+
+export function isCredentialField(field: string): boolean {
+  return CREDENTIAL_FIELD_PATTERN.test(field);
+}
+
+/**
+ * 可经「流水线编排 / 参数修改」直接修复的场景：显示「帮我修复」入口。
+ * - maven-compile / npm-install：纯配置与参数调整
+ * - git-clone / artifact-upload：含配置项（分支、server id）可调，凭证部分单列人工处理
+ * 下列场景不提供入口（无法靠改编排/参数解决）：
+ * - agent-offline（环境/资源问题）
+ * - maven-test（代码/测试问题）
+ * - generic（兜底，根因不确定）
+ */
+export const CONFIG_FIXABLE_SCENARIOS: TroubleshootScenario[] = [
+  'maven-compile',
+  'npm-install',
+  'git-clone',
+  'artifact-upload',
+];
+
+/** 是否提供「帮我修复」入口：仅当失败属于「配置/参数类」可修场景 */
+export function shouldShowFixEntry(analysis: AiTroubleshootAnalysis): boolean {
+  return CONFIG_FIXABLE_SCENARIOS.includes(analysis.scenario);
+}
+
+/** 为修复方案中的每一项标注 category，便于区分「可一键应用」与「需人工处理」 */
+export function decorateFixPlan(plan: AiFixPlan): AiFixPlan {
+  return {
+    ...plan,
+    changes: plan.changes.map((change) => ({
+      ...change,
+      category: isCredentialField(change.field) ? 'credential' : 'config',
+    })),
+  };
 }
 
 /** 知识库生成的修复方案 */

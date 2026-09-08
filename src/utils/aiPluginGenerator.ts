@@ -6,6 +6,7 @@ import type {
   PluginFormComponent,
   PluginK8sRuntimeConfig,
 } from '../data/mockPluginDevConfig';
+import { DEFAULT_CANCEL_CALLBACK_CONFIG } from '../data/mockPluginDevConfig';
 import {
   analyzePrompt,
   buildFormComponentsFromPrompt,
@@ -732,6 +733,8 @@ export function blueprintToDevConfig(
     hostConfig: { platforms: ['linux'], execMode: 'native' },
     callbackEnabled: blueprint.callbackEnabled,
     callbackScript: blueprint.callbackScript,
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
   };
 }
 

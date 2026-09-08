@@ -9,6 +9,7 @@ import type { PipelineItem } from './mockPipelines';
 import type { PipelineRunResult } from '../utils/aiPipelineRunSimulator';
 import type { PipelineRunConfig } from '../utils/pipelineRunConfig';
 import type { AiTroubleshootAnalysis } from '../utils/aiPipelineRunTroubleshooter';
+import { buildFixPlan, decorateFixPlan } from '../utils/aiFixBridge';
 
 export interface PipeAiConversationRecord {
   id: string;
@@ -162,7 +163,6 @@ export function seedPipeAiFixConversation(input: {
   const list = loadPipeAiConversations();
   if (list.length === 0) return;
 
-  const target = list[0];
   const failedStageLabel = input.runResult.failedStage ?? input.runResult.failedJob ?? '未知';
 
   const seedMessages: PipeProductAssistantMessage[] = [
@@ -170,7 +170,7 @@ export function seedPipeAiFixConversation(input: {
       id: createPipeProductMessageId(),
       role: 'assistant',
       kind: 'diagnosis-enter',
-      content: `已进入 AI 诊断流程。本次运行在「${failedStageLabel}」阶段失败，根因：${input.analysis.oneLineDiagnosis}`,
+      content: `已进入 AI 智能修复流程。本次运行在「${failedStageLabel}」阶段失败。\n根因：${input.analysis.rootCause}`,
       selectedPipeline: input.pipeline,
       runResult: input.runResult,
       troubleshoot: input.analysis,
@@ -179,8 +179,9 @@ export function seedPipeAiFixConversation(input: {
       id: createPipeProductMessageId(),
       role: 'assistant',
       kind: 'fix-offer',
-      content: `是否需要我根据知识库修复建议帮你调整「${input.pipeline.name}」的流水线配置？回复「需要修复」继续，或「暂不需要」结束。`,
+      content: `已根据知识库《${input.analysis.scenarioLabel}》为你生成修复方案。点击下方「应用修复」可自动调整配置；凭证类变更需你人工去凭证页处理。`,
       awaitingFixOffer: true,
+      fixPlan: decorateFixPlan(buildFixPlan(input.analysis)),
       selectedPipeline: input.pipeline,
       runConfig: input.runConfig,
       runResult: input.runResult,
@@ -188,15 +189,20 @@ export function seedPipeAiFixConversation(input: {
     },
   ];
 
-  const nextMessages = [...target.session.messages, ...seedMessages];
-  const updated: PipeAiConversationRecord = {
-    ...target,
-    session: { ...target.session, messages: nextMessages },
+  // 新建一个专用的修复会话，而不是把诊断消息追加到历史会话（list[0]）。
+  // 这样切到 AI 助手后，当前会话直接就是干净的「诊断 → 修复方案」，避免污染旧对话导致「看起来没反应」。
+  const fixConversation: PipeAiConversationRecord = {
+    id: uid(),
+    title: `修复「${input.pipeline.name}」运行失败`,
+    createdAt: Date.now(),
     updatedAt: Date.now(),
-    title: deriveConversationTitle(nextMessages),
+    session: {
+      ...createPipeProductAssistantSession(),
+      messages: seedMessages,
+    },
   };
 
-  savePipeAiConversations(upsertConversation(list, updated));
+  savePipeAiConversations(upsertConversation(list, fixConversation));
 }
 
 export function formatConversationTime(ts: number): string {

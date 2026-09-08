@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Dropdown, message } from 'antd';
 import type { MenuProps } from 'antd';
-import { PlusOutlined, PushpinFilled, PushpinOutlined, RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { PIPELINE_GROUPS, PIPELINE_LIST_TABS, type PipelineListTab } from '../../data/mockPipelineGroups';
 import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
 import {
@@ -20,7 +20,7 @@ import { PipelineListTable } from './PipelineListTable';
 import { PipelineConfigPage } from './PipelineConfigPage';
 import { PipelineVisualRunPage } from './PipelineVisualRunPage';
 import { getPipeAiPipelines, subscribePipeAiAssets } from '../../data/pipeAiAssetRegistry';
-import type { PipeAiPipelineEditRequest } from '../../data/pipeAiNavigation';
+import type { PipeAiPipelineEditRequest, PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 import '../../styles/pipeline.css';
 
 type PipelineView =
@@ -31,23 +31,23 @@ type PipelineView =
       configMode: PipelineConfigMode;
       autoOpenAssistant?: boolean;
       aiCreateMode?: boolean;
+      fixRequest?: PipeAiPipelineFixRequest;
     }
   | { type: 'run'; pipelineId: string };
 
 interface PipelineHomeProps {
   editRequest?: PipeAiPipelineEditRequest | null;
   onEditRequestConsumed?: () => void;
-  /** 跳转到 Pipe AI 修复页（由失败修复弹窗触发） */
-  onOpenAiFix?: () => void;
+  /** 点击「帮我修复」时，进入流水线编辑态 AI 助手发起修复轮 */
+  onStartFixInEditor?: (request: PipeAiPipelineFixRequest) => void;
 }
 
-export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }: PipelineHomeProps) {
+export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInEditor }: PipelineHomeProps) {
   const [view, setView] = useState<PipelineView>({ type: 'list' });
   const [pipelines, setPipelines] = useState<PipelineItem[]>(PIPELINES);
   const [selectedGroupId, setSelectedGroupId] = useState('grp-walkthrough');
-  /** 0904迭代：置顶（pin）分组与视图，置顶项排到最前 */
+  /** 0904迭代：置顶（pin）分组，置顶项排到最前 */
   const [pinnedGroupIds, setPinnedGroupIds] = useState<string[]>([]);
-  const [pinnedTabKeys, setPinnedTabKeys] = useState<string[]>([]);
 
   useEffect(() => {
     const syncPipeAiPipelines = () => {
@@ -74,12 +74,24 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
     if (!pipeline) return;
 
     setSelectedGroupId(pipeline.groupId);
-    setView({
-      type: 'config',
-      pipelineId: pipeline.id,
-      configMode: pipeline.configMode,
-    });
-    onEditRequestConsumed?.();
+
+    if (editRequest.fixRequest) {
+      // 修复请求：进入编辑态并自动打开 AI 助手，强制 YAML 模式（AI 助手仅在 YAML 模式下可用）
+      setView({
+        type: 'config',
+        pipelineId: pipeline.id,
+        configMode: 'yaml',
+        autoOpenAssistant: true,
+        fixRequest: editRequest.fixRequest,
+      });
+    } else {
+      setView({
+        type: 'config',
+        pipelineId: pipeline.id,
+        configMode: pipeline.configMode,
+      });
+      onEditRequestConsumed?.();
+    }
   }, [editRequest, onEditRequestConsumed, pipelines]);
   const [groupSearch, setGroupSearch] = useState('');
   const [activeTab, setActiveTab] = useState<PipelineListTab>('all');
@@ -95,23 +107,11 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
 
   const selectedGroup = PIPELINE_GROUPS.find((g) => g.id === selectedGroupId);
 
-  /* ── 置顶（pin）开关 ── */
+  /* ── 置顶（pin）分组开关 ── */
   const togglePinGroup = (id: string) =>
     setPinnedGroupIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
-  const togglePinTab = (key: string) =>
-    setPinnedTabKeys((prev) =>
-      prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key],
-    );
-
-  /* ── 视图按置顶优先排序 ── */
-  const sortedTabs = useMemo(() => {
-    const pinned = new Set(pinnedTabKeys);
-    return [...PIPELINE_LIST_TABS].sort(
-      (a, b) => (pinned.has(b.key) ? 1 : 0) - (pinned.has(a.key) ? 1 : 0),
-    );
-  }, [pinnedTabKeys]);
 
   const runningPipeline = useMemo(
     () =>
@@ -302,7 +302,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
       <PipelineVisualRunPage
         pipeline={runningPipeline}
         onBack={() => setView({ type: 'list' })}
-        onOpenAiFix={onOpenAiFix}
+        onStartFixInEditor={onStartFixInEditor}
       />
     );
   }
@@ -315,6 +315,8 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
         isNew={!view.pipelineId || view.pipelineId.startsWith('pl-new-')}
         aiCreateMode={view.aiCreateMode}
         autoOpenAssistant={view.autoOpenAssistant}
+        fixRequest={view.fixRequest}
+        onFixRequestConsumed={onEditRequestConsumed}
         onBack={() => setView({ type: 'list' })}
         onSave={(updates) => {
           if (editingPipeline) handleSave(editingPipeline.id, updates);
@@ -358,8 +360,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
             </div>
 
             <div className="pipeline__tabs">
-              {sortedTabs.map((tab) => {
-                const isPinned = pinnedTabKeys.includes(tab.key);
+              {PIPELINE_LIST_TABS.map((tab) => {
                 let count: number | undefined;
                 if (tab.key === 'all') count = tabCounts.all;
                 if (tab.key === 'created') count = tabCounts.created;
@@ -368,9 +369,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
                   <button
                     key={tab.key}
                     type="button"
-                    className={`pipeline__tab${activeTab === tab.key ? ' pipeline__tab--active' : ''}${
-                      isPinned ? ' pipeline__tab--pinned' : ''
-                    }`}
+                    className={`pipeline__tab${activeTab === tab.key ? ' pipeline__tab--active' : ''}`}
                     onClick={() => {
                       setActiveTab(tab.key);
                       setCurrentPage(1);
@@ -378,18 +377,6 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onOpenAiFix }
                   >
                     {tab.label}
                     {count != null && <span className="pipeline__tab-count">{count}</span>}
-                    <span
-                      role="button"
-                      aria-label={isPinned ? '取消置顶' : '置顶视图'}
-                      title={isPinned ? '取消置顶' : '置顶视图'}
-                      className={`pipeline__tab-pin${isPinned ? ' pipeline__tab-pin--pinned' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        togglePinTab(tab.key);
-                      }}
-                    >
-                      {isPinned ? <PushpinFilled /> : <PushpinOutlined />}
-                    </span>
                   </button>
                 );
               })}

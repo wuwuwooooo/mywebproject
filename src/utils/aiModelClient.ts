@@ -27,12 +27,9 @@ function buildHeaders(config: AiModelConnectionConfig): HeadersInit {
     'Content-Type': 'application/json',
   };
 
+  // 仅支持 OpenAI 兼容协议：统一使用 Bearer 鉴权
   if (config.apiKey.trim()) {
     headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-  }
-
-  if (config.provider === 'azure_openai') {
-    headers['api-key'] = config.apiKey.trim();
   }
 
   return headers;
@@ -115,6 +112,60 @@ export async function chatWithAiModel(
 ): Promise<string> {
   const config = options?.config ?? ensureAiModelConfigured();
   return requestChatCompletion(config, messages, options?.maxTokens);
+}
+
+interface EmbeddingResponse {
+  data?: unknown[];
+  error?: {
+    message?: string;
+  };
+}
+
+/** 调用嵌入接口（仅用合成探针文本，绝不发送业务数据） */
+async function requestEmbedding(
+  config: AiModelConnectionConfig,
+  input: string[],
+): Promise<void> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), config.timeoutSeconds * 1000);
+
+  try {
+    const response = await fetch(config.apiUrl.trim(), {
+      method: 'POST',
+      headers: buildHeaders(config),
+      body: JSON.stringify({ model: config.modelName.trim(), input }),
+      signal: controller.signal,
+    });
+
+    const payload = (await response.json()) as EmbeddingResponse;
+    if (!response.ok) {
+      throw new AiModelConfigError(payload.error?.message ?? `嵌入模型请求失败（HTTP ${response.status}）`);
+    }
+    if (!Array.isArray(payload.data) || payload.data.length === 0) {
+      throw new AiModelConfigError('嵌入模型未返回有效向量');
+    }
+  } catch (error) {
+    if (error instanceof AiModelConfigError) throw error;
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new AiModelConfigError(`嵌入模型请求超时（${config.timeoutSeconds} 秒）`);
+    }
+    throw new AiModelConfigError('无法连接嵌入模型，请检查 API 地址与网络');
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+/** 测试嵌入模型连接（与对话模型测试区分，仅用合成探针） */
+export async function testEmbeddingModelConnection(
+  config: AiModelConnectionConfig = loadAiModelConnection(),
+): Promise<string> {
+  const error = validateAiModelConnection(config);
+  if (error) {
+    throw new AiModelConfigError(error);
+  }
+
+  await requestEmbedding(config, ['Pipe AI 嵌入模型连接测试']);
+  return '连接测试成功，嵌入模型响应正常';
 }
 
 export async function invokePipeAiModel(

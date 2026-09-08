@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Button, Input, message } from 'antd';
+import { Button, Input, message, Modal } from 'antd';
 import {
   BulbOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
   LoadingOutlined,
+  RedoOutlined,
   RobotOutlined,
   SendOutlined,
   UserOutlined,
@@ -52,6 +53,7 @@ import {
   classifyPipelineFixability,
   FIX_CATEGORY_LABELS,
 } from '../../utils/aiPipelineFixabilityClassifier';
+import { type AiFixPlan, type AiFixChange } from '../../utils/aiFixBridge';
 import { buildDefaultPipelineRunConfig, type PipelineRunConfig } from '../../utils/pipelineRunConfig';
 import {
   applyRunConfigUpdates,
@@ -451,6 +453,15 @@ export function PipeProductAiAssistantPage() {
     return list[0]?.id ?? createBlankConversation().id;
   });
   const [processing, setProcessing] = useState(false);
+  /** 修复计划确认 Modal 的暂存状态 */
+  const [confirmFix, setConfirmFix] = useState<{
+    messageId: string;
+    plan: AiFixPlan;
+    pipeline: PipelineItem;
+    runConfig?: PipelineRunConfig;
+  } | null>(null);
+  /** 是否正在应用配置修复（进度动画期间） */
+  const [fixApplying, setFixApplying] = useState(false);
   const listEndRef = useRef<HTMLDivElement>(null);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
@@ -1274,7 +1285,12 @@ export function PipeProductAiAssistantPage() {
   );
 
   const handleRunPipeline = useCallback(
-    async (pipeline: PipelineItem, runConfig: PipelineRunConfig, configMessageId?: string) => {
+    async (
+      pipeline: PipelineItem,
+      runConfig: PipelineRunConfig,
+      configMessageId?: string,
+      forceOutcome?: 'success' | 'failed',
+    ) => {
       if (configMessageId) {
         updateMessage(configMessageId, { configConfirmed: true });
       }
@@ -1299,15 +1315,20 @@ export function PipeProductAiAssistantPage() {
       setProcessing(true);
 
       try {
-        const result = await simulatePipelineRunAsync(pipeline, runConfig, (items) => {
-          setSession((prev) => ({
+        const result = await simulatePipelineRunAsync(
+          pipeline,
+          runConfig,
+          (items) => {
+            setSession((prev) => ({
             ...prev,
             messages: prev.messages.map((m) => {
               if (m.id !== progressId || m.role !== 'assistant') return m;
               return { ...m, runProgressItems: items.map((item) => ({ ...item })) };
             }),
           }));
-        });
+          },
+          forceOutcome ? { forceOutcome } : undefined,
+        );
 
         if (result.status === 'success') {
           updateMessage(progressId, {
@@ -1514,6 +1535,83 @@ export function PipeProductAiAssistantPage() {
       });
     },
     [appendMessage, updateMessage],
+  );
+
+  const handleApplyFix = useCallback(
+    async (payload: {
+      messageId: string;
+      plan: AiFixPlan;
+      pipeline: PipelineItem;
+      runConfig?: PipelineRunConfig;
+    }) => {
+      const configChanges = payload.plan.changes.filter((c) => c.category !== 'credential');
+      const credentialChanges = payload.plan.changes.filter((c) => c.category === 'credential');
+      setConfirmFix(null);
+      setFixApplying(true);
+      updateMessage(payload.messageId, { awaitingFixOffer: false });
+
+      const progressId = createPipeProductMessageId();
+      appendMessage({
+        id: progressId,
+        role: 'assistant',
+        kind: 'run-progress',
+        content: `正在应用 ${configChanges.length} 项配置调整…`,
+        selectedPipeline: payload.pipeline,
+        runConfig: payload.runConfig,
+        runProgressItems: [
+          { stageName: '应用配置修复', jobName: 'AI 自动修复', status: 'running' },
+        ],
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
+      updateMessage(progressId, {
+        kind: 'config-updated',
+        content: `已应用 ${configChanges.length} 项配置调整${
+          credentialChanges.length > 0
+            ? `，${credentialChanges.length} 项凭证类变更需你人工去凭证页处理`
+            : ''
+        }。`,
+        selectedPipeline: payload.pipeline,
+        runConfig: payload.runConfig,
+        runProgressItems: [
+          { stageName: '应用配置修复', jobName: 'AI 自动修复', status: 'success' },
+        ],
+      });
+      setFixApplying(false);
+
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'rerun-offer',
+        content: `配置已更新。是否重新运行「${payload.pipeline.name}」验证修复效果？点击「重新运行」即可，或回复「重新运行」。`,
+        awaitingRerunOffer: true,
+        selectedPipeline: payload.pipeline,
+        runConfig: payload.runConfig,
+      });
+    },
+    [appendMessage, updateMessage],
+  );
+
+  const handleDeclineFix = useCallback(
+    (messageId: string) => {
+      updateMessage(messageId, { awaitingFixOffer: false });
+      appendMessage({
+        id: createPipeProductMessageId(),
+        role: 'assistant',
+        kind: 'error',
+        content: '好的，已保留修复方案。需要修复时可随时点击「应用修复」。',
+      });
+    },
+    [appendMessage, updateMessage],
+  );
+
+  const handleRerunNow = useCallback(
+    async (pipeline: PipelineItem, runConfig?: PipelineRunConfig) => {
+      if (!runConfig) return;
+      await handleRunPipeline(pipeline, runConfig, undefined, 'success');
+    },
+    [handleRunPipeline],
   );
 
   const handleSearchPipelines = useCallback(
@@ -2319,11 +2417,106 @@ export function PipeProductAiAssistantPage() {
                     )}
 
                     {msg.kind === 'rerun-offer' && msg.content && (
-                      <p className="plugin-ai-assistant__text">{msg.content}</p>
+                      <div className="pipe-ai-run__rerun-offer">
+                        <p className="plugin-ai-assistant__text">{msg.content}</p>
+                        {msg.awaitingRerunOffer && msg.selectedPipeline && msg.runConfig && (
+                          <div className="pipe-ai-run__rerun-actions">
+                            <Button
+                              type="primary"
+                              size="small"
+                              icon={<RedoOutlined />}
+                              disabled={processing || fixApplying}
+                              onClick={() =>
+                                handleRerunNow(msg.selectedPipeline!, msg.runConfig)
+                              }
+                            >
+                              重新运行
+                            </Button>
+                            <Button
+                              size="small"
+                              disabled={processing}
+                              onClick={() =>
+                                appendMessage({
+                                  id: createPipeProductMessageId(),
+                                  role: 'user',
+                                  content: '暂不运行',
+                                })
+                              }
+                            >
+                              暂不运行
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {msg.kind === 'fix-offer' && msg.content && (
-                      <p className="plugin-ai-assistant__text">{msg.content}</p>
+                      <div className="pipe-ai-run__fix-offer">
+                        <p className="plugin-ai-assistant__text">{msg.content}</p>
+                        {msg.fixPlan && (
+                          <div className="pipe-ai-fix-card">
+                            <div className="pipe-ai-fix-card__title">{msg.fixPlan.title}</div>
+                            <div className="pipe-ai-fix-card__summary">{msg.fixPlan.summary}</div>
+                            <ul className="pipe-ai-fix-card__changes">
+                              {msg.fixPlan.changes
+                                .filter((c: AiFixChange) => c.category !== 'credential')
+                                .map((c, i) => (
+                                  <li key={i} className="pipe-ai-fix-change">
+                                    <div className="pipe-ai-fix-change__field">{c.field}</div>
+                                    <div className="pipe-ai-fix-change__diff">
+                                      <span className="pipe-ai-fix-change__before">{c.before}</span>
+                                      <span className="pipe-ai-fix-change__arrow">→</span>
+                                      <span className="pipe-ai-fix-change__after">{c.after}</span>
+                                    </div>
+                                    <div className="pipe-ai-fix-change__reason">{c.reason}</div>
+                                  </li>
+                                ))}
+                            </ul>
+                            {msg.fixPlan.changes.some((c) => c.category === 'credential') && (
+                              <div className="pipe-ai-fix-card__credential">
+                                <div className="pipe-ai-fix-card__credential-title">
+                                  ⚠️ 以下凭证类变更需你人工去凭证页处理：
+                                </div>
+                                <ul className="pipe-ai-fix-card__credential-list">
+                                  {msg.fixPlan.changes
+                                    .filter((c: AiFixChange) => c.category === 'credential')
+                                    .map((c, i) => (
+                                      <li key={i}>{c.field}</li>
+                                    ))}
+                                </ul>
+                                <Button size="small" type="link">
+                                  去凭证管理
+                                </Button>
+                              </div>
+                            )}
+                            <div className="pipe-ai-fix-card__actions">
+                              <Button
+                                type="primary"
+                                size="small"
+                                icon={<RobotOutlined />}
+                                disabled={fixApplying}
+                                onClick={() =>
+                                  setConfirmFix({
+                                    messageId: msg.id,
+                                    plan: msg.fixPlan!,
+                                    pipeline: msg.selectedPipeline!,
+                                    runConfig: msg.runConfig,
+                                  })
+                                }
+                              >
+                                应用修复
+                              </Button>
+                              <Button
+                                size="small"
+                                disabled={fixApplying}
+                                onClick={() => handleDeclineFix(msg.id)}
+                              >
+                                暂不需要
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {msg.kind === 'fix-diagnosis' && msg.content && (
@@ -2525,6 +2718,44 @@ export function PipeProductAiAssistantPage() {
           </div>
         </div>
       </div>
+      <Modal
+        title="确认应用修复"
+        open={Boolean(confirmFix)}
+        onCancel={() => setConfirmFix(null)}
+        okText="确认并应用"
+        cancelText="再看看"
+        okButtonProps={{ disabled: fixApplying }}
+        onOk={() => confirmFix && handleApplyFix(confirmFix)}
+      >
+        {confirmFix && (
+          <div className="pipe-ai-fix-confirm">
+            <p className="pipe-ai-fix-confirm__hint">
+              即将修改「{confirmFix.pipeline.name}」的以下配置项，确认后 AI 将自动应用并重新运行验证：
+            </p>
+            <ul className="pipe-ai-fix-confirm__list">
+              {confirmFix.plan.changes
+                .filter((c) => c.category !== 'credential')
+                .map((c, i) => (
+                  <li key={i}>
+                    <span className="pipe-ai-fix-confirm__field">{c.field}</span>
+                    <span className="pipe-ai-fix-confirm__diff">
+                      <span className="pipe-ai-fix-confirm__before">{c.before}</span>
+                      <span className="pipe-ai-fix-confirm__arrow">→</span>
+                      <span className="pipe-ai-fix-confirm__after">{c.after}</span>
+                    </span>
+                  </li>
+                ))}
+            </ul>
+            {confirmFix.plan.changes.some((c) => c.category === 'credential') && (
+              <p className="pipe-ai-fix-confirm__credential">
+                ⚠️ 另有{' '}
+                {confirmFix.plan.changes.filter((c) => c.category === 'credential').length}{' '}
+                项凭证类变更不会自动应用，需你人工去凭证页处理。
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
         </div>
       </div>
     </div>

@@ -5,6 +5,8 @@ import type { PipelineItem } from '../../data/mockPipelines';
 import type { PipelineJobRun } from '../../data/mockPipelineRunDetail';
 import { analyzePipelineRunFailureAsync } from '../../utils/aiPipelineRunTroubleshooter';
 import { buildRunResultForJob } from '../../utils/pipelineRunDetailUtils';
+import { buildFixPlan, decorateFixPlan, shouldShowFixEntry } from '../../utils/aiFixBridge';
+import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 import type { PipelineRunDetail } from '../../data/mockPipelineRunDetail';
 import type { AiTroubleshootAnalysis } from '../../utils/aiPipelineRunTroubleshooter';
 import { AiTroubleshootDevtoolFeedback } from './AiTroubleshootDevtoolFeedback';
@@ -15,14 +17,8 @@ interface AiTroubleshootDevtoolPanelProps {
   job: PipelineJobRun;
   visible: boolean;
   onToggle: () => void;
-}
-
-function firstRootCauseLine(rootCause: string): string {
-  const line = rootCause
-    .split('\n')
-    .map((item) => item.replace(/^\d+\.\s*/, '').replace(/\*\*/g, '').trim())
-    .find(Boolean);
-  return line ?? rootCause;
+  /** 点击「帮我修复」时，进入流水线编辑态 AI 助手并发起修复轮 */
+  onStartFixInEditor: (request: PipeAiPipelineFixRequest) => void;
 }
 
 export function AiTroubleshootDevtoolPanel({
@@ -31,6 +27,7 @@ export function AiTroubleshootDevtoolPanel({
   job,
   visible,
   onToggle,
+  onStartFixInEditor,
 }: AiTroubleshootDevtoolPanelProps) {
   const [loading, setLoading] = useState(true);
   const [analysis, setAnalysis] = useState<AiTroubleshootAnalysis | null>(null);
@@ -42,7 +39,7 @@ export function AiTroubleshootDevtoolPanel({
     [pipeline, runDetail, job],
   );
 
-  // 面板可见或切换任务时重置重试计数，确保每次进入都能演示「AI 不稳定 → 重试」流程
+  // 面板可见或切换任务时重置重试计数
   useEffect(() => {
     if (visible) {
       setRetryKey(0);
@@ -58,15 +55,6 @@ export function AiTroubleshootDevtoolPanel({
 
     (async () => {
       try {
-        // 原型演示：首次调用模拟 AI 模型不稳定导致的失败
-        if (retryKey === 0) {
-          await new Promise((_, reject) =>
-            window.setTimeout(
-              () => reject(new Error('AI 模型响应超时，请稍后重试')),
-              600,
-            ),
-          );
-        }
         const result = await analyzePipelineRunFailureAsync(pipeline, runResult);
         if (!cancelled) {
           setAnalysis(result);
@@ -91,6 +79,27 @@ export function AiTroubleshootDevtoolPanel({
     setRetryKey((k) => k + 1);
   };
 
+  const handleOpenFix = () => {
+    if (!analysis) return;
+    const fixPlan = decorateFixPlan(buildFixPlan(analysis));
+    onStartFixInEditor({
+      pipeline,
+      runResult,
+      analysis,
+      fixPlan,
+    });
+  };
+
+  const evidenceLogs = analysis?.evidenceLogs ?? [];
+
+  const fixGuideSteps = useMemo(() => {
+    if (!analysis) return [];
+    return analysis.fixGuide
+      .split('\n')
+      .map((line) => line.replace(/^\s*[-*]\s*/, '').replace(/\*\*/g, '').trim())
+      .filter((line) => line.length > 0);
+  }, [analysis]);
+
   if (!visible) return null;
 
   const keyLog =
@@ -104,6 +113,9 @@ export function AiTroubleshootDevtoolPanel({
         ...(analysis.goodNews ? [analysis.goodNews] : []),
       ]
     : [];
+
+  // 截图中的「日志相关度」：真实实现可接入语义匹配算法；原型按置信度/匹配度映射一个近似值
+  const relevanceScore = analysis ? Math.max(60, Math.round(analysis.confidenceScore * 0.9)) : 0;
 
   return (
     <aside className="pipeline-devtool-ai">
@@ -133,6 +145,22 @@ export function AiTroubleshootDevtoolPanel({
 
         {!loading && analysis && (
           <>
+            <div className="pipeline-devtool-ai__header">
+              <h4 className="pipeline-devtool-ai__title">AI 智能排错分析</h4>
+              <div className="pipeline-devtool-ai__badges">
+                <span className="pipeline-devtool-ai__badge pipeline-devtool-ai__badge--confidence">
+                  方案可信度 {analysis.confidenceScore}% ✅ 专家认证
+                </span>
+                <span className="pipeline-devtool-ai__badge pipeline-devtool-ai__badge--relevance">
+                  日志相关度 {relevanceScore}% （与本次失败日志的语义匹配）
+                </span>
+              </div>
+            </div>
+
+            <p className="pipeline-devtool-ai__intro">
+              您好，AI 分析了您的 <strong>{job.pluginId ?? job.name}</strong> 任务日志。
+            </p>
+
             <section className="pipeline-devtool-ai__section">
               <h4 className="pipeline-devtool-ai__section-title">关键日志</h4>
               <pre className="pipeline-devtool-ai__log">{keyLog}</pre>
@@ -149,7 +177,51 @@ export function AiTroubleshootDevtoolPanel({
 
             <section className="pipeline-devtool-ai__section">
               <h4 className="pipeline-devtool-ai__section-title">根因</h4>
-              <p className="pipeline-devtool-ai__text">{firstRootCauseLine(analysis.rootCause)}</p>
+              <p className="pipeline-devtool-ai__cause">{analysis.rootCause}</p>
+            </section>
+
+            <section className="pipeline-devtool-ai__section">
+              <h4 className="pipeline-devtool-ai__section-title">依据</h4>
+              <ul className="pipeline-devtool-ai__list pipeline-devtool-ai__list--evidence">
+                {evidenceLogs.map((log, idx) => (
+                  <li key={idx} className="pipeline-devtool-ai__evidence">
+                    {log.content}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="pipeline-devtool-ai__section">
+              <h4 className="pipeline-devtool-ai__section-title">修复步骤</h4>
+              <ol className="pipeline-devtool-ai__steps">
+                {fixGuideSteps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+              {shouldShowFixEntry(analysis) ? (
+                <Button
+                  type="primary"
+                  block
+                  icon={<RobotOutlined />}
+                  className="pipeline-devtool-ai__fix-btn"
+                  onClick={handleOpenFix}
+                >
+                  帮我修复
+                </Button>
+              ) : (
+                <div className="pipeline-devtool-ai__fix-disabled">
+                  <RobotOutlined />
+                  <span>
+                    该失败属于
+                    {analysis.scenario === 'agent-offline'
+                      ? '主机/环境资源问题'
+                      : analysis.scenario === 'maven-test'
+                        ? '代码/单元测试问题'
+                        : '非编排参数类问题'}
+                    ，需人工处理，暂不支持一键修复。
+                  </span>
+                </div>
+              )}
             </section>
           </>
         )}

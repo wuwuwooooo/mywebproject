@@ -72,7 +72,37 @@ export interface PluginDevConfig {
   hostConfig: PluginHostRuntimeConfig;
   callbackEnabled: boolean;
   callbackScript: string;
+  cancelCallbackEnabled: boolean;
+  cancelCallbackConfig: PluginCancelCallbackConfig;
 }
+
+export type CancelCallMethod = 'POST';
+
+export interface CancelCallHeader {
+  key: string;
+  value: string;
+}
+
+export interface PluginCancelCallbackConfig {
+  /** 取消时由平台发起的 HTTP 请求方法 */
+  method: CancelCallMethod;
+  /** 接口地址，支持变量 ${externalTaskId} 引用运行上下文中的外部任务句柄 */
+  url: string;
+  /** 请求头（鉴权头、Content-Type 等），key-value 列表 */
+  headers: CancelCallHeader[];
+  /** 请求体，支持变量 ${externalTaskId} */
+  body: string;
+  /** 超时（秒），默认 15；超时则标记外部通知失败 */
+  timeout: number;
+}
+
+export const DEFAULT_CANCEL_CALLBACK_CONFIG: PluginCancelCallbackConfig = {
+  method: 'POST',
+  url: '',
+  headers: [{ key: 'Content-Type', value: 'application/json' }],
+  body: '{\n  "reason": "pipeline_canceled"\n}',
+  timeout: 15,
+};
 
 const DEFAULT_K8S: PluginK8sRuntimeConfig = {
   cluster: '默认集群',
@@ -172,6 +202,8 @@ export function getPluginDevConfig(
     hostConfig: { ...DEFAULT_HOST },
     callbackEnabled: false,
     callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
   };
 }
 
@@ -190,6 +222,8 @@ export function createAiPendingDevConfig(versionId: string): PluginDevConfig {
     hostConfig: { ...DEFAULT_HOST },
     callbackEnabled: false,
     callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
   };
 }
 
@@ -245,6 +279,17 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
     hostConfig: DEFAULT_HOST,
     callbackEnabled: false,
     callbackScript: '',
+    cancelCallbackEnabled: true,
+    cancelCallbackConfig: {
+      method: 'POST',
+      url: 'https://test-platform.example.com/api/v1/tasks/${externalTaskId}/abort',
+      headers: [
+        { key: 'Content-Type', value: 'application/json' },
+        { key: 'Authorization', value: 'Bearer ${credential:cred_test_platform}' },
+      ],
+      body: '{\n  "reason": "pipeline_canceled",\n  "operator": "${operator}"\n}',
+      timeout: 15,
+    },
   },
 };
 
@@ -303,6 +348,7 @@ export const PLUGIN_DEV_MENU_ORDER = [
   'form',
   'result',
   'callback',
+  'cancelCallback',
 ] as const;
 
 export type PluginDevMenuKey = (typeof PLUGIN_DEV_MENU_ORDER)[number];
