@@ -34,6 +34,12 @@ export interface PluginComponentTypeItem {
   category: PluginComponentCategory;
   /** 可用于配置页面 / 结果页面 */
   pages: ('config' | 'result')[];
+  /**
+   * 是否在「添加组件」列表中隐藏。
+   * 1010 迭代：选择器组件已支持手动录入 / 调用接口获取两种选项来源，
+   * 「远程选择器」能力被完全覆盖，不再作为新建组件开放；类型本身保留，存量插件配置照常解析与运行。
+   */
+  hidden?: boolean;
 }
 
 export const PLUGIN_COMPONENT_TYPES: PluginComponentTypeItem[] = [
@@ -41,7 +47,13 @@ export const PLUGIN_COMPONENT_TYPES: PluginComponentTypeItem[] = [
   { type: 'textarea', label: '多行文本', category: 'basic', pages: ['config'] },
   { type: 'commandEditor', label: '命令编辑器', category: 'basic', pages: ['config'] },
   { type: 'select', label: '选择器', category: 'basic', pages: ['config'] },
-  { type: 'remoteSelect', label: '远程选择器', category: 'basic', pages: ['config'] },
+  {
+    type: 'remoteSelect',
+    label: '远程选择器',
+    category: 'basic',
+    pages: ['config'],
+    hidden: true,
+  },
   { type: 'radio', label: '单选', category: 'basic', pages: ['config'] },
   { type: 'checkbox', label: '复选框', category: 'basic', pages: ['config'] },
   { type: 'switch', label: '开关', category: 'basic', pages: ['config'] },
@@ -65,9 +77,72 @@ export const PLUGIN_COMPONENT_TYPE_LABELS: Record<PluginComponentType, string> =
   >;
 
 export function getComponentsForPage(page: 'config' | 'result'): PluginComponentTypeItem[] {
-  return PLUGIN_COMPONENT_TYPES.filter((c) => c.pages.includes(page));
+  return PLUGIN_COMPONENT_TYPES.filter((c) => c.pages.includes(page) && !c.hidden);
 }
 
 export function generateComponentName(): string {
   return `field_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/* ==========================================================================
+   审批弹窗待填内容：可添加的字段类型
+   —— 只开放基础组件子集；命令编辑器与全部业务组件不适用于审批弹窗
+   ========================================================================== */
+
+/** 可在审批弹窗中使用的组件类型（基础组件子集） */
+export const APPROVAL_FIELD_TYPE_LIST: PluginComponentType[] = [
+  'input',
+  'textarea',
+  'select',
+  'remoteSelect',
+  'radio',
+  'checkbox',
+  'switch',
+  'autoList',
+];
+
+/** 审批弹窗中不开放的类型 */
+export const APPROVAL_EXCLUDED_TYPE_LIST: PluginComponentType[] = [
+  'commandEditor',
+  'credential',
+  'artifactUpload',
+  'privateRepo',
+  'repoUrl',
+  'artifactRepo',
+  'qualityGate',
+  'approval',
+  'fileUpload',
+  'singleFileUpload',
+  'codeScan',
+];
+
+export function getApprovalFieldTypes(): PluginComponentTypeItem[] {
+  return APPROVAL_FIELD_TYPE_LIST.map((t) =>
+    PLUGIN_COMPONENT_TYPES.find((c) => c.type === t),
+  ).filter((c): c is PluginComponentTypeItem => !!c && !c.hidden);
+}
+
+export function getApprovalExcludedTypes(): PluginComponentTypeItem[] {
+  return APPROVAL_EXCLUDED_TYPE_LIST.map((t) =>
+    PLUGIN_COMPONENT_TYPES.find((c) => c.type === t),
+  ).filter((c): c is PluginComponentTypeItem => Boolean(c));
+}
+
+export function isApprovalFieldType(type: PluginComponentType): boolean {
+  return APPROVAL_FIELD_TYPE_LIST.includes(type);
+}
+
+/* ---- 候选值来源 ---- */
+
+/** 需要配置候选值的字段类型（选择类字段） */
+export const APPROVAL_OPTION_TYPE_LIST: PluginComponentType[] = [
+  'select',
+  'remoteSelect',
+  'radio',
+  'checkbox',
+  'autoList',
+];
+
+export function needValueSource(type: PluginComponentType): boolean {
+  return APPROVAL_OPTION_TYPE_LIST.includes(type);
 }

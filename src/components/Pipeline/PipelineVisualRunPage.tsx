@@ -12,7 +12,8 @@ import { buildPipelineRunDetail, findJobRun, getFailedJobs } from '../../data/mo
 import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
 import { PipelineRunGraphView } from './PipelineRunGraphView';
 import { PipelineRunDevtoolPanel } from './PipelineRunDevtoolPanel';
-import { PipelineCancelCallDemo } from './PipelineCancelCallDemo';
+import { ApprovalDialogPreview } from '../PluginCenter/ApprovalDialogPreview';
+import { getRunReleaseApprovalComponent } from '../../data/mockApprovalCandidates';
 import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 
 interface PipelineVisualRunPageProps {
@@ -37,7 +38,20 @@ export function PipelineVisualRunPage({ pipeline, onBack, onStartFixInEditor }: 
   const [showAiAnalysis, setShowAiAnalysis] = useState(Boolean(defaultFailedJob));
 
   const [running, setRunning] = useState(false);
-  const [showCancelDemo, setShowCancelDemo] = useState(false);
+  const [showApprovalDemo, setShowApprovalDemo] = useState(false);
+
+  /* 执行中选择镜像：用运行态演示的发布审批组件 + 本次运行的真实上下文 */
+  const releaseApprovalComponent = useMemo(() => getRunReleaseApprovalComponent(), []);
+  const runContext = useMemo(
+    () => [
+      { label: '流水线', value: `${pipeline.name} #${runDetail.runNumber}` },
+      { label: '任务', value: '人工卡位（发布审批）· 等待人工处理' },
+      { label: '提交人', value: runDetail.triggeredBy },
+      { label: '提交时间', value: runDetail.triggeredAt },
+      { label: '上游产出', value: 'imagelist：3 个镜像待选择' },
+    ],
+    [pipeline.name, runDetail],
+  );
 
   const selectedJob = selectedJobId ? findJobRun(runDetail, selectedJobId) : undefined;
 
@@ -117,28 +131,27 @@ export function PipelineVisualRunPage({ pipeline, onBack, onStartFixInEditor }: 
       />
 
       {activeSubTab === 'execution' && (
-        <div className="pipeline-visual-run__cancel-demo-bar" style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 12 }}>
           <Alert
-            type="warning"
+            type="info"
             showIcon
-            message="本期新增：取消流水线任务时立即进入「已取消」状态，并异步发起「取消调用」HTTP 请求真实通知测试平台停止外部任务；开启取消调用的插件，其日志中新增「取消调用」步骤展示请求日志与结论。"
+            message="本期新增：流水线执行到「人工卡位」任务时挂起，审批人可在弹窗中直接从上游产出的镜像列表里选择本次要发布的镜像——候选项来自引用参数（imagelist），选择结果以「人工审批组件标识_字段标识」作为参数供插件脚本与下游任务使用。该弹窗对应插件开放平台已配置的「镜像发布审批」插件（人工审批组件），可前往开发台查看配置侧。"
             action={
-              <Button
-                size="small"
-                type="primary"
-                onClick={() => setShowCancelDemo((v) => !v)}
-              >
-                {showCancelDemo ? '收起演示' : '体验取消即触发取消调用'}
+              <Button size="small" type="primary" onClick={() => setShowApprovalDemo(true)}>
+                体验执行中选择镜像
               </Button>
             }
           />
-          {showCancelDemo && (
-            <div style={{ marginTop: 12 }}>
-              <PipelineCancelCallDemo />
-            </div>
-          )}
         </div>
       )}
+
+      <ApprovalDialogPreview
+        open={showApprovalDemo}
+        onClose={() => setShowApprovalDemo(false)}
+        component={releaseApprovalComponent}
+        pluginLabel="镜像发布 · 发布审批"
+        runContext={runContext}
+      />
 
       {activeSubTab === 'execution' ? (
         <div className={`pipeline-visual-run__execution${devtoolOpen ? ' pipeline-visual-run__execution--split' : ''}`}>

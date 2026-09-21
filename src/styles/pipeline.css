@@ -515,7 +515,14 @@
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
+  /* 状态单元格是 button，YAML 配置方式的流水线不带 --clickable，会露出浏览器默认按钮外观；
+     这里在基础类上统一抹掉，保证 YAML 行与图形可视化行的状态样式一致 */
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
   font-size: 13px;
+  text-align: left;
 }
 
 .pipeline-status__icon {
@@ -3701,11 +3708,7 @@
 }
 
 .pipeline-status--clickable {
-  padding: 0;
-  border: none;
-  background: none;
   cursor: pointer;
-  text-align: left;
 }
 
 /* ── 图形可视化运行详情（严格对齐产品 UI） ── */

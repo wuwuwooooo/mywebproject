@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Input } from 'antd';
+// antd v6：Input.TextArea 的 ref 类型由 HTMLTextAreaElement 改为 TextAreaRef（DOM 挂在 .nativeElement 上）
+import type { TextAreaRef } from 'antd/es/input/TextArea';
 import {
   CheckCircleOutlined,
   CloseOutlined,
@@ -108,7 +110,7 @@ export function PipelineAiAssistPanel({
   const [panelWidth, setPanelWidth] = useState(readStoredPanelWidth);
   const [isResizing, setIsResizing] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<TextAreaRef>(null);
   const panelWidthRef = useRef(panelWidth);
 
   useEffect(() => {
@@ -133,7 +135,7 @@ export function PipelineAiAssistPanel({
 
   useEffect(() => {
     if (open) {
-      inputRef.current?.focus();
+      inputRef.current?.nativeElement?.focus();
     }
   }, [open]);
 

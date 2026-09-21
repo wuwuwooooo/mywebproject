@@ -59,7 +59,10 @@ function nowStr() {
 
 function findDuplicateComponentNames(config: PluginDevConfig): boolean {
   const all = [...config.configComponents, ...config.resultComponents];
-  const names = all.map((c) => c.name);
+  const names = all.flatMap((c) => [
+    c.name,
+    ...(c.approval?.fields.map((f) => f.name) ?? []),
+  ]);
   return new Set(names).size !== names.length;
 }
 

@@ -13,6 +13,18 @@ import type {
 } from '../data/mockPluginDevConfig';
 import { DEFAULT_CANCEL_CALLBACK_CONFIG } from '../data/mockPluginDevConfig';
 import type { PluginComponentType } from '../data/pluginComponentLibrary';
+import {
+  DEFAULT_OPTION_TIMEOUT,
+  DEFAULT_SEARCH_KEY,
+  createDefaultParamOptionConfig,
+  createDefaultRemoteOptionConfig,
+  createEmptyOptionItem,
+  getValidOptionItems,
+  type OptionConfig,
+  type OptionItem,
+  type OptionRequestMethod,
+  type OptionSource,
+} from '../data/optionConfig';
 
 /** YAML 文档结构（不含 versionId） */
 export interface PluginDevYamlDocument {
@@ -64,7 +76,7 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
 }
 
 function componentToYaml(c: PluginFormComponent): PluginFormComponentYaml {
-  return stripUndefined({
+  const base = stripUndefined({
     id: c.id,
     label: c.label,
     name: c.name,
@@ -78,6 +90,63 @@ function componentToYaml(c: PluginFormComponent): PluginFormComponentYaml {
     displayOperator: c.displayOperator,
     displayValue: c.displayValue,
   }) as PluginFormComponentYaml;
+
+  /* 1010 迭代：选择器组件的单选 / 多选与选项配置 */
+  if (c.type === 'select') {
+    return {
+      ...base,
+      multiple: Boolean(c.multiple),
+      ...(c.multiple && c.defaultValues && c.defaultValues.length > 0
+        ? { defaultValues: [...c.defaultValues] }
+        : {}),
+      ...(c.optionConfig ? { optionConfig: optionConfigToYaml(c.optionConfig) } : {}),
+    } as unknown as PluginFormComponentYaml;
+  }
+
+  return base;
+}
+
+/**
+ * 选项配置序列化
+ * 注意：调试得到的 fetchedOptions 不落库，选项内容在使用时重新请求接口获取
+ */
+function optionConfigToYaml(config: OptionConfig): Record<string, unknown> {
+  if (config.source === 'manual') {
+    return {
+      source: 'manual',
+      options: getValidOptionItems(config.options).map((opt) => ({
+        label: opt.label,
+        value: opt.value,
+      })),
+    };
+  }
+  /* 引用参数：只下发参数名，运行时由平台解析参数值作为候选项 */
+  if (config.source === 'param') {
+    return {
+      source: 'param',
+      param: stripUndefined({ paramName: config.param.paramName }),
+    };
+  }
+  return {
+    source: 'api',
+    remote: stripUndefined({
+      method: config.remote.method,
+      url: config.remote.url,
+      headers:
+        config.remote.headers.length > 0
+          ? config.remote.headers
+              .filter((h) => h.key.trim() !== '')
+              .map((h) => ({ key: h.key, value: h.value }))
+          : undefined,
+      body: config.remote.method === 'GET' ? '' : config.remote.body,
+      labelPath: config.remote.labelPath,
+      valuePath: config.remote.valuePath,
+      timeout: config.remote.timeout,
+      /* 远程检索：接口支持按关键字检索时，把关键字参数名下发给运行时 */
+      searchEnabled: config.remote.searchEnabled,
+      searchKey: config.remote.searchEnabled ? config.remote.searchKey : undefined,
+    }),
+  };
 }
 
 function stepToYaml(s: PluginBackendStep): PluginBackendStepYaml {
@@ -151,6 +220,12 @@ function parseComponent(raw: unknown, index: number, section: string): PluginFor
   if (typeof o.type !== 'string') {
     throw new Error(`${section} 第 ${index + 1} 项缺少 type`);
   }
+  const rawOptionConfig = o.optionConfig as Record<string, unknown> | undefined;
+  const optionConfig: OptionConfig | undefined =
+    rawOptionConfig && typeof rawOptionConfig === 'object'
+      ? parseOptionConfig(rawOptionConfig)
+      : undefined;
+
   return {
     id: typeof o.id === 'string' && o.id ? o.id : `cmp_${o.name}`,
     label: o.label,
@@ -164,6 +239,71 @@ function parseComponent(raw: unknown, index: number, section: string): PluginFor
     displayField: typeof o.displayField === 'string' ? o.displayField : undefined,
     displayOperator: typeof o.displayOperator === 'string' ? o.displayOperator : undefined,
     displayValue: typeof o.displayValue === 'string' ? o.displayValue : undefined,
+    ...(o.type === 'select'
+      ? {
+          multiple: o.multiple === true,
+          defaultValues: Array.isArray(o.defaultValues)
+            ? o.defaultValues.filter((v): v is string => typeof v === 'string')
+            : undefined,
+          optionConfig,
+        }
+      : {}),
+  };
+}
+
+/** 解析选择器组件的选项配置 */
+function parseOptionConfig(raw: Record<string, unknown>): OptionConfig {
+  const source: OptionSource =
+    raw.source === 'api' ? 'api' : raw.source === 'param' ? 'param' : 'manual';
+
+  const rawOptions = Array.isArray(raw.options) ? raw.options : [];
+  const options: OptionItem[] = rawOptions
+    .map((item) => {
+      const opt = (item ?? {}) as Record<string, unknown>;
+      return {
+        label: typeof opt.label === 'string' ? opt.label : '',
+        value: typeof opt.value === 'string' ? opt.value : '',
+      };
+    })
+    .filter((opt) => opt.label !== '' || opt.value !== '');
+
+  const rawRemote = (raw.remote ?? {}) as Record<string, unknown>;
+  const method: OptionRequestMethod = rawRemote.method === 'POST' ? 'POST' : 'GET';
+  const headers = Array.isArray(rawRemote.headers)
+    ? rawRemote.headers
+        .map((item) => {
+          const h = (item ?? {}) as Record<string, unknown>;
+          return {
+            key: typeof h.key === 'string' ? h.key : '',
+            value: typeof h.value === 'string' ? h.value : '',
+          };
+        })
+        .filter((h) => h.key !== '')
+    : undefined;
+
+  return {
+    source,
+    options: options.length > 0 ? options : [createEmptyOptionItem()],
+    remote: createDefaultRemoteOptionConfig({
+      method,
+      url: typeof rawRemote.url === 'string' ? rawRemote.url : '',
+      ...(headers ? { headers } : {}),
+      body: typeof rawRemote.body === 'string' ? rawRemote.body : '',
+      labelPath: typeof rawRemote.labelPath === 'string' ? rawRemote.labelPath : '',
+      valuePath: typeof rawRemote.valuePath === 'string' ? rawRemote.valuePath : '',
+      timeout: typeof rawRemote.timeout === 'number' ? rawRemote.timeout : DEFAULT_OPTION_TIMEOUT,
+      searchEnabled: rawRemote.searchEnabled === true,
+      searchKey:
+        typeof rawRemote.searchKey === 'string' && rawRemote.searchKey.trim() !== ''
+          ? rawRemote.searchKey
+          : DEFAULT_SEARCH_KEY,
+    }),
+    param: createDefaultParamOptionConfig({
+      paramName:
+        typeof (raw.param as Record<string, unknown> | undefined)?.paramName === 'string'
+          ? ((raw.param as Record<string, unknown>).paramName as string)
+          : '',
+    }),
   };
 }
 

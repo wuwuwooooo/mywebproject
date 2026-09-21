@@ -1,5 +1,75 @@
 import type { PluginRuntime } from './mockPlugins';
 import type { PluginComponentType } from './pluginComponentLibrary';
+import {
+  createDefaultOptionConfig,
+  type OptionConfig,
+  type OptionItem,
+} from './optionConfig';
+
+/** 候选项 */
+export interface ApprovalOption {
+  label: string;
+  value: string;
+}
+
+/**
+ * 审批弹窗中的待填字段
+ * —— 选中「人工审批」组件后，由插件开发者自定义审批弹窗的内容
+ */
+export interface ApprovalField {
+  id: string;
+  label: string;
+  /** 组件唯一标识：插件脚本按此读取审批人填写的内容 */
+  name: string;
+  /** 字段类型，限定为审批弹窗可用的基础组件子集 */
+  type: PluginComponentType;
+  required: boolean;
+  placeholder?: string;
+  description?: string;
+  /** 内置字段（审批意见）不可删除 */
+  builtin?: boolean;
+  /**
+   * 选择模式：选择器字段可配单选 / 多选（与插件表单的选择器组件一致）
+   * 多选时该参数以数组形式传给插件脚本
+   */
+  multiple?: boolean;
+  /** 默认值（单选，仅手动录入的选项支持） */
+  defaultValue?: string;
+  /** 默认值（多选，仅手动录入的选项支持） */
+  defaultValues?: string[];
+  /**
+   * 候选值配置（手动录入 / 调用接口获取 / 引用参数）
+   * 1010 迭代：与插件表单的选择器组件、流水线参数复用同一套选项配置结构
+   */
+  optionConfig?: OptionConfig;
+  /** 显示条件：依赖同一弹窗内的其他字段 */
+  displayField?: string;
+  displayOperator?: string;
+  displayValue?: string;
+}
+
+export type ApprovalExamineType = 'all' | 'any';
+
+export interface ApprovalUser {
+  id: string;
+  name: string;
+  nickname?: string;
+  department?: string;
+}
+
+/** 人工审批组件配置 */
+export interface ApprovalComponentConfig {
+  /** 会签 all / 或签 any */
+  examineType: ApprovalExamineType;
+  examineUsers: ApprovalUser[];
+  /**
+   * 人工卡点提示：由使用者在配置人工卡位任务时填写，不由插件开发者配置。
+   * 原型保留该字段仅用于兼容历史演示数据，审批弹窗顶部只读展示。
+   */
+  tips?: ApprovalOption[];
+  /** 审批弹窗待填内容 */
+  fields: ApprovalField[];
+}
 
 /** 前端表单组件定义 */
 export interface PluginFormComponent {
@@ -16,6 +86,20 @@ export interface PluginFormComponent {
   displayField?: string;
   displayOperator?: string;
   displayValue?: string;
+  /** type = approval 时的人工审批配置 */
+  approval?: ApprovalComponentConfig;
+  /**
+   * 1010 迭代：选择器组件的模式。
+   * true = 多选（组件值以数组传给插件脚本），false / 缺省 = 单选
+   */
+  multiple?: boolean;
+  /**
+   * 1010 迭代：选择器组件的选项配置（手动录入 / 调用接口获取）
+   * 与流水线参数、审批弹窗候选项复用同一套结构
+   */
+  optionConfig?: OptionConfig;
+  /** 多选时的默认值（保持数组类型） */
+  defaultValues?: string[];
 }
 
 export type PluginStepType = 'codeClone' | 'artifactUpload' | 'custom';
@@ -149,6 +233,104 @@ function defaultCustomStep(name: string, command: string): PluginBackendStep {
   };
 }
 
+/* ==========================================================================
+   人工审批组件：默认配置与工厂方法
+   ========================================================================== */
+
+/** 审批弹窗内置字段：审批意见（固定展示在审批弹窗首位，不可删除） */
+export const BUILTIN_APPROVAL_COMMENT_FIELD: ApprovalField = {
+  id: 'af_approve_comment',
+  label: '审批意见',
+  name: 'manualApproval_approveComment',
+  type: 'textarea',
+  required: false,
+  placeholder: '请输入审批意见',
+  description: '内置字段，最多 200 字',
+  builtin: true,
+};
+
+export function createApprovalConfig(): ApprovalComponentConfig {
+  return {
+    examineType: 'all',
+    examineUsers: [],
+    fields: [{ ...BUILTIN_APPROVAL_COMMENT_FIELD }],
+  };
+}
+
+/** 新建人工审批组件 */
+export function createApprovalComponent(): PluginFormComponent {
+  return {
+    id: `cmp_approval_${Date.now()}`,
+    label: '人工审批',
+    name: 'manualApproval',
+    type: 'approval',
+    required: false,
+    description: '人工卡位',
+    approval: createApprovalConfig(),
+  };
+}
+
+/* ==========================================================================
+   1010 迭代：选择器组件
+   —— 选项来源支持「手动录入 / 调用接口获取」，选择模式支持单选、多选
+   ========================================================================== */
+
+/** 新建选择器组件（默认手动录入 · 单选） */
+export function createSelectComponent(): PluginFormComponent {
+  return {
+    id: `cmp_select_${Date.now()}`,
+    label: '选择器',
+    name: 'selectField',
+    type: 'select',
+    required: false,
+    multiple: false,
+    description: '',
+    optionConfig: createDefaultOptionConfig(),
+  };
+}
+
+/** 选择器演示：手动录入的选项 */
+function manualSelectOptions(): OptionItem[] {
+  return [
+    { label: 'JDK 8', value: '8' },
+    { label: 'JDK 11', value: '11' },
+    { label: 'JDK 17', value: '17' },
+    { label: 'JDK 21', value: '21' },
+  ];
+}
+
+/** 选择器演示：调用接口获取的选项（原型缓存一次调试结果，实际不落库） */
+function remoteSelectOptionConfig(): OptionConfig {
+  const config = createDefaultOptionConfig({ source: 'api' });
+  return {
+    ...config,
+    remote: {
+      ...config.remote,
+      method: 'POST',
+      url: 'https://pipe-api.example.com/api/v1/build/nodes?space=osc',
+      headers: [
+        { key: 'Content-Type', value: 'application/json' },
+        { key: 'Authorization', value: 'Bearer ${credential:cred_build}' },
+      ],
+      body: '{ "spaceKey": "${spaceKey}", "arch": "amd64" }',
+      labelPath: '$.data.list[*].label',
+      valuePath: '$.data.list[*].value',
+      /* 接口支持按关键字检索：使用者输入关键字后由接口筛选候选项 */
+      searchEnabled: true,
+      searchKey: 'keyword',
+      fetchedOptions: [
+        { label: 'node-a（北京一区）', value: 'node-a' },
+        { label: 'node-b（北京一区）', value: 'node-b' },
+        { label: 'node-c（上海二区）', value: 'node-c' },
+        { label: 'node-d（上海二区）', value: 'node-d' },
+        { label: 'node-e（广州三区）', value: 'node-e' },
+        { label: 'node-f（广州三区）', value: 'node-f' },
+        { label: 'node-g（新加坡）', value: 'node-g' },
+      ],
+    },
+  };
+}
+
 export function getPluginDevConfig(
   versionId: string,
   version: string,
@@ -227,7 +409,322 @@ export function createAiPendingDevConfig(versionId: string): PluginDevConfig {
   };
 }
 
+/** 人工审批类插件的配置模板（配置页面首个组件即人工审批） */
+function buildApprovalDemoConfig(
+  versionId: string,
+  version: string,
+  description: string,
+  runtime: PluginRuntime,
+  approval: ApprovalComponentConfig,
+  stepCommand: string,
+): PluginDevConfig {
+  return {
+    versionId,
+    version,
+    description,
+    runtime,
+    configComponents: [
+      {
+        id: 'cmp_approval_main',
+        label: '人工审批',
+        name: 'manualApproval',
+        type: 'approval',
+        required: false,
+        description: '人工卡位',
+        approval,
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_result_title', label: '执行结果', name: 'result_title', type: 'title', required: false },
+      {
+        id: 'cmp_result_html',
+        label: '测试结论',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [
+      {
+        id: 'step_after_approval',
+        type: 'custom',
+        name: '按审批结果执行',
+        description: '读取审批人填写的内容',
+        language: 'shell',
+        command: stepCommand,
+      },
+    ],
+    k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: false,
+    callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  };
+}
+
+/** 制品晋级插件：审批弹窗中勾选上游产出中已通过手工测试的镜像 */
+const ARTIFACT_PROMOTION_APPROVAL: ApprovalComponentConfig = {
+  examineType: 'all',
+  examineUsers: [
+    { id: 'user-qianqi', name: 'qianqi', nickname: '钱七', department: '测试部' },
+    { id: 'user-zhaoliu', name: 'zhaoliu', nickname: '赵六', department: '运维部' },
+  ],
+  fields: [
+    { ...BUILTIN_APPROVAL_COMMENT_FIELD },
+    {
+      id: 'af_promote_images',
+      label: '选择晋级镜像',
+      name: 'manualApproval_promoteImages',
+      type: 'checkbox',
+      required: true,
+      placeholder: '请选择通过手工测试的镜像',
+      description: '候选项来自上游构建任务产出的镜像（引用参数 upstreamArtifacts），可多选',
+      optionConfig: createDefaultOptionConfig({
+        source: 'param',
+        param: { paramName: 'upstreamArtifacts' },
+      }),
+    },
+    {
+      id: 'af_skip_regression',
+      label: '是否跳过回归',
+      name: 'manualApproval_skipRegression',
+      type: 'switch',
+      required: true,
+      description: '开启后本次晋级不触发回归测试',
+    },
+    {
+      id: 'af_promote_note',
+      label: '晋级备注',
+      name: 'manualApproval_promoteNote',
+      type: 'input',
+      required: false,
+      placeholder: '选填，例如：仅晋级已灰度验证的镜像',
+    },
+  ],
+};
+
+/** 人工审批插件：选择发布窗口 + 填写变更单号 */
+const MANUAL_APPROVAL_CONFIG_DEMO: ApprovalComponentConfig = {
+  examineType: 'any',
+  examineUsers: [{ id: 'user-zhangsan', name: 'zhangsan', nickname: '张三', department: '研发一部' }],
+  fields: [
+    { ...BUILTIN_APPROVAL_COMMENT_FIELD },
+    {
+      id: 'af_release_window',
+      label: '发布窗口',
+      name: 'manualApproval_releaseWindow',
+      type: 'select',
+      required: true,
+      description: '由审批人指定本次变更的执行窗口',
+      optionConfig: createDefaultOptionConfig({
+        options: [
+          { label: '立即发布', value: 'now' },
+          { label: '今晚 22:00', value: 'tonight' },
+          { label: '明早 09:00', value: 'tomorrow' },
+        ],
+      }),
+    },
+    /* 候选值来自参数：与表单配置的选择器一致 */
+    {
+      id: 'af_target_cluster',
+      label: '目标集群',
+      name: 'manualApproval_targetCluster',
+      type: 'select',
+      required: true,
+      description: '从上游产出参数中选择本次发布的集群',
+      optionConfig: createDefaultOptionConfig({
+        source: 'param',
+        param: { paramName: 'deployTargets' },
+      }),
+    },
+    {
+      id: 'af_change_no',
+      label: '变更单号',
+      name: 'manualApproval_changeNo',
+      type: 'input',
+      required: true,
+      placeholder: '请输入 IT 变更单号',
+    },
+    {
+      id: 'af_notify_biz',
+      label: '是否通知业务方',
+      name: 'manualApproval_notifyBiz',
+      type: 'switch',
+      required: false,
+      description: '开启后变更完成后自动通知业务负责人',
+    },
+  ],
+};
+
+/** 演示用：取出制品晋级插件的人工审批组件（运行态审批弹窗演示复用） */
+export function getApprovalDemoComponent(): PluginFormComponent {
+  return {
+    id: 'cmp_approval_main',
+    label: '人工审批',
+    name: 'manualApproval',
+    type: 'approval',
+    required: false,
+    description: '人工卡位',
+    approval: ARTIFACT_PROMOTION_APPROVAL,
+  };
+}
+
+/** 镜像发布审批：审批人从上游产出镜像列表中选择本次发布镜像（与运行页「执行中选择镜像」弹窗对应） */
+const RELEASE_APPROVAL_DEMO: ApprovalComponentConfig = {
+  examineType: 'any',
+  examineUsers: [
+    { id: 'user-zhangsan', name: 'zhangsan', nickname: '张三', department: '研发一部' },
+    { id: 'user-lisi', name: 'lisi', nickname: '李四', department: '运维部' },
+  ],
+  fields: [
+    { ...BUILTIN_APPROVAL_COMMENT_FIELD },
+    {
+      id: 'af_target_image',
+      label: '选择发布镜像',
+      name: 'manualApproval_targetImage',
+      type: 'select',
+      required: true,
+      placeholder: '请从上游产出的镜像列表中选择本次要发布的镜像',
+      description: '候选值来自上游任务产出的镜像列表（引用参数 imagelist）',
+      optionConfig: createDefaultOptionConfig({
+        source: 'param',
+        param: { paramName: 'imagelist' },
+      }),
+    },
+    {
+      id: 'af_release_window',
+      label: '发布窗口',
+      name: 'manualApproval_releaseWindow',
+      type: 'select',
+      required: true,
+      description: '由审批人指定本次发布的执行窗口（手动录入）',
+      optionConfig: createDefaultOptionConfig({
+        options: [
+          { label: '立即发布', value: 'now' },
+          { label: '今晚 22:00', value: 'tonight' },
+          { label: '明早 09:00', value: 'tomorrow' },
+        ],
+      }),
+    },
+    {
+      id: 'af_target_cluster',
+      label: '目标集群',
+      name: 'manualApproval_targetCluster',
+      type: 'select',
+      required: true,
+      description: '候选值来自上游任务产出的集群列表（引用参数 deployTargets）',
+      optionConfig: createDefaultOptionConfig({
+        source: 'param',
+        param: { paramName: 'deployTargets' },
+      }),
+    },
+    {
+      id: 'af_notify_biz',
+      label: '是否通知业务方',
+      name: 'manualApproval_notifyBiz',
+      type: 'switch',
+      required: false,
+      description: '开启后发布完成自动通知业务负责人',
+    },
+  ],
+};
+
 const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
+  /**
+   * 1010 迭代演示：选择器组件
+   * —— 「构建 JDK 版本」手动录入 · 单选 · 带默认值；「构建节点」调用接口获取 · 多选
+   */
+  'v1-2': {
+    versionId: 'v1-2',
+    version: '2.5.0',
+    description: '支持多模块并行编译；表单新增选择器组件，选项支持手动录入与调用接口获取',
+    runtime: 'k8s',
+    configComponents: [
+      {
+        id: 'cmp_mvn_cmd',
+        label: '执行命令',
+        name: 'maven_command',
+        type: 'commandEditor',
+        required: true,
+        placeholder: 'mvn clean package',
+        description: 'Maven 构建命令',
+      },
+      {
+        id: 'cmp_build_jdk',
+        label: '构建 JDK 版本',
+        name: 'build_jdk',
+        type: 'select',
+        required: true,
+        multiple: false,
+        description: '选择本次编译使用的 JDK 版本',
+        defaultValue: '17',
+        optionConfig: createDefaultOptionConfig({ options: manualSelectOptions() }),
+      },
+      {
+        id: 'cmp_build_nodes',
+        label: '构建节点',
+        name: 'build_nodes',
+        type: 'select',
+        required: false,
+        multiple: true,
+        description: '从构建节点池中选择多个执行节点',
+        optionConfig: remoteSelectOptionConfig(),
+      },
+      /* 1010 迭代新增能力演示：选择器组件（引用参数 · 单选） */
+      {
+        id: 'cmp_target_image',
+        label: '目标镜像',
+        name: 'target_image',
+        type: 'select',
+        required: true,
+        multiple: false,
+        description: '从上游产出参数中选择本次要发布的镜像',
+        optionConfig: createDefaultOptionConfig({
+          source: 'param',
+          param: { paramName: 'imagelist' },
+        }),
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_result_title', label: '构建结果', name: 'build_title', type: 'title', required: false },
+      {
+        id: 'cmp_build_html',
+        label: '测试结论',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [
+      {
+        id: 'step_build',
+        type: 'custom',
+        name: 'Maven 构建',
+        description: '按所选 JDK 版本在指定节点上执行编译',
+        language: 'shell',
+        command:
+          'export JAVA_HOME=/opt/jdk-${build_jdk}\n${maven_command}\necho "构建节点：${build_nodes}"\necho "目标镜像：${target_image}"',
+      },
+    ],
+    k8sConfig: {
+      cluster: '默认集群',
+      baseImage: 'docker-hub.gitee.work/gitee-prod/ubuntu:plugin-20',
+      architectures: ['amd64', 'arm64'],
+      workDir: '/root/workspace',
+      runUser: 'root',
+      resourceSpecs: [{ id: 'spec_default', name: '默认规格', cpu: 1, memory: 2048 }],
+    },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: false,
+    callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  },
   'v1-1': {
     versionId: 'v1-1',
     version: '2.4.1',
@@ -291,6 +788,32 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
       timeout: 15,
     },
   },
+  /** 制品晋级：人工审批组件已配置自定义审批弹窗内容（本期新增能力示例） */
+  'v13-1': buildApprovalDemoConfig(
+    'v13-1',
+    '1.2.0',
+    '支持自定义审批弹窗内容：可勾选上游产出中通过手工测试的镜像后晋级',
+    'k8s',
+    ARTIFACT_PROMOTION_APPROVAL,
+    'echo "晋级镜像：${manualApproval_promoteImages}"\necho "跳过回归：${manualApproval_skipRegression}"\necho "备注：${manualApproval_promoteNote}"',
+  ),
+  /** 人工审批：人工审批组件已配置自定义审批弹窗内容（本期新增能力示例） */
+  'v10-1': buildApprovalDemoConfig(    'v10-1',
+    '1.1.0',
+    '支持自定义审批弹窗内容：审批人可指定发布窗口并登记变更单号',
+    'serverless',
+    MANUAL_APPROVAL_CONFIG_DEMO,
+    'echo "发布窗口：${manualApproval_releaseWindow}"\necho "变更单号：${manualApproval_changeNo}"',
+  ),
+  /** 镜像发布审批：与流水线运行页「执行中选择镜像」人工卡位弹窗对应的插件配置 demo（含选择器） */
+  'v16-1': buildApprovalDemoConfig(
+    'v16-1',
+    '1.1.0',
+    '支持生产发布前人工审批：审批人从上游产出镜像列表中选择本次发布镜像，并指定目标集群与发布窗口',
+    'k8s',
+    RELEASE_APPROVAL_DEMO,
+    'echo "发布镜像：${manualApproval_targetImage}"\necho "目标集群：${manualApproval_targetCluster}"\necho "发布窗口：${manualApproval_releaseWindow}"\necho "通知业务方：${manualApproval_notifyBiz}"',
+  ),
 };
 
 export function savePluginDevConfig(config: PluginDevConfig): void {

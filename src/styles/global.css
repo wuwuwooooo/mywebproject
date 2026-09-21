@@ -1,15 +1,20 @@
+/* ==========================================================================
+   设计令牌 —— 家族标准（值取自 SCA/SCM 实测代码）
+   主色：品牌紫 #6049e7 ｜ 圆角梯度 6/8/12 ｜ 底色冷调浅灰蓝 #f9fafd
+   ========================================================================== */
 :root {
-  /* 主色 blue-1 ~ blue-10（默认 blue-6） */
-  --pipe-blue-1: #e6f4ff;
-  --pipe-blue-2: #bae0ff;
-  --pipe-blue-3: #91caff;
-  --pipe-blue-4: #69b1ff;
-  --pipe-blue-5: #4096ff;
-  --pipe-blue-6: #1677ff;
-  --pipe-blue-7: #0958d9;
-  --pipe-blue-8: #003eb3;
-  --pipe-blue-9: #002c8c;
-  --pipe-blue-10: #001d66;
+  /* --- 主色阶：家族品牌紫。
+     变量名沿用 --pipe-blue-* 以兼容既有样式文件（9 个 css 文件大量引用），值已按家族规范替换为紫阶 --- */
+  --pipe-blue-1: #f0edff;
+  --pipe-blue-2: #e4dcff;
+  --pipe-blue-3: #d9d0ff;
+  --pipe-blue-4: #c4b4ff;
+  --pipe-blue-5: #7d68ea;
+  --pipe-blue-6: #6049e7;
+  --pipe-blue-7: #4a35c4;
+  --pipe-blue-8: #3a28a0;
+  --pipe-blue-9: #2b1d7a;
+  --pipe-blue-10: #1e1352;
 
   --pipe-primary: var(--pipe-blue-6);
   --pipe-primary-hover: var(--pipe-blue-5);
@@ -17,52 +22,63 @@
   --pipe-link: var(--pipe-blue-6);
   --pipe-info: var(--pipe-blue-6);
 
-  /* 中性色 gray */
+  /* --- 中性色 --- */
   --pipe-gray-1: #ffffff;
-  --pipe-gray-2: #fafafa;
-  --pipe-gray-3: #f5f5f5;
-  --pipe-gray-4: #f0f0f0;
-  --pipe-gray-5: #d9d9d9;
-  --pipe-gray-6: #bfbfbf;
-  --pipe-gray-7: #8c8c8c;
-  --pipe-gray-8: #595959;
-  --pipe-gray-9: #434343;
-  --pipe-gray-10: #262626;
+  --pipe-gray-2: #f8f8f8;
+  --pipe-gray-3: #f5f5f8;
+  --pipe-gray-4: #f0f1f5;
+  --pipe-gray-5: #e9eaec;
+  --pipe-gray-6: #d9d9d9;
+  --pipe-gray-7: #848c9f;
+  --pipe-gray-8: #5a5b70;
+  --pipe-gray-9: #4d545e;
+  --pipe-gray-10: #1e2a3d;
 
-  /* 功能色 */
-  --pipe-success: #52c41a;
-  --pipe-success-bg: #f6ffed;
-  --pipe-success-border: #b7eb8f;
-  --pipe-success-text: #389e0d;
-  --pipe-warning: #faad14;
-  --pipe-warning-bg: #fffbe6;
-  --pipe-warning-border: #ffe58f;
-  --pipe-warning-text: #d48806;
-  --pipe-danger: #ff4d4f;
-  --pipe-danger-bg: #fff1f0;
-  --pipe-danger-border: #ffccc7;
-  --pipe-danger-text: #cf1322;
+  /* --- 语义色：降饱和深字 + 高亮淡底成对 --- */
+  --pipe-success: #00875a;
+  --pipe-success-bg: #e2ffee;
+  --pipe-success-border: #bfe9d8;
+  --pipe-success-text: #00875a;
+  --pipe-warning: #ffab00;
+  --pipe-warning-bg: #fff8e6;
+  --pipe-warning-border: #ffe8b8;
+  --pipe-warning-text: #b65c00;
+  --pipe-danger: #ff5630;
+  --pipe-danger-bg: #ffebe5;
+  --pipe-danger-border: #ffd3c8;
+  --pipe-danger-text: #de350d;
 
-  /* 辅助色（-6 基准） */
-  --pipe-teal: #13c2c2;
-  --pipe-purple: #722ed1;
+  /* --- 辅助色 --- */
+  --pipe-teal: #0ea5e9;
+  --pipe-purple: #6049e7;
   --pipe-magenta: #eb2f96;
   --pipe-yellow: #fadb14;
-  --pipe-gold: #faad14;
+  --pipe-gold: #ca8a04;
 
-  /* 语义文本 / 边框 / 背景 */
-  --pipe-text-primary: rgba(0, 0, 0, 0.88);
-  --pipe-text-secondary: rgba(0, 0, 0, 0.65);
-  --pipe-text-tertiary: rgba(0, 0, 0, 0.45);
-  --pipe-text-quaternary: rgba(0, 0, 0, 0.25);
-  --pipe-border: var(--pipe-gray-4);
-  --pipe-border-secondary: var(--pipe-gray-5);
-  --pipe-bg-page: var(--pipe-gray-3);
-  --pipe-bg-sidebar: var(--pipe-gray-1);
+  /* --- 文本 / 边框 / 背景 --- */
+  --pipe-text-primary: #1e2a3d;
+  --pipe-text-secondary: #4d545e;
+  --pipe-text-tertiary: #5a5b70;
+  --pipe-text-quaternary: #848c9f;
+  --pipe-border: #e9eaec;
+  --pipe-border-secondary: #ecedf0;
+  --pipe-bg-page: #f9fafd;
+  --pipe-bg-sidebar: #ffffff;
   --pipe-bg-active: var(--pipe-blue-1);
-  --pipe-bg-table-head: var(--pipe-gray-2);
-  --pipe-bg-subtle: var(--pipe-gray-2);
-  --pipe-font-family: 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
+  --pipe-bg-table-head: #f8f8f8;
+  --pipe-bg-subtle: #f8f8f8;
+
+  /* --- 圆角梯度（容器 12 / 控件 8 / 小控件 6 / 标签 4） --- */
+  --pipe-radius-sm: 6px;
+  --pipe-radius: 8px;
+  --pipe-radius-lg: 12px;
+  --pipe-radius-tag: 4px;
+
+  /* --- 卡片双层柔影 --- */
+  --pipe-shadow-card: 0 0 2px rgba(9, 25, 64, 0.1), 0 2px 6px -2px rgba(9, 25, 64, 0.25);
+  --pipe-shadow-popup: 0 0 2px rgba(9, 25, 64, 0.1), 0 6px 16px -4px rgba(9, 25, 64, 0.16);
+
+  --pipe-font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei',
     'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -76,6 +92,8 @@ body {
   font-size: 14px;
   color: var(--pipe-text-primary);
   background: var(--pipe-bg-page);
+  /* tnum：数字等宽，数值列/统计大字不左右跳动 */
+  font-feature-settings: 'tnum';
   -webkit-font-smoothing: antialiased;
 }
 
@@ -83,6 +101,92 @@ body {
   min-height: 100vh;
 }
 
+/* hash / 编号 / git 地址 / 纯数值列专用 */
+.mono {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+/* ==================== 滚动条 ==================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 200, 200, 0.5);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Select 下拉虚拟列表滚动条：4px 默认隐形，hover 才现（极易漏的一条） */
+.ant-select-dropdown {
+  --rc-virtual-list-scrollbar-bg: #d5d5d5;
+}
+
+.ant-select-dropdown .rc-virtual-list-scrollbar {
+  width: 4px !important;
+  opacity: 0 !important;
+  transition: opacity 0.2s !important;
+}
+
+.ant-select-dropdown:hover .rc-virtual-list-scrollbar,
+.ant-select-dropdown .rc-virtual-list-scrollbar-moving {
+  opacity: 1 !important;
+}
+
+.ant-select-dropdown .rc-virtual-list-scrollbar-thumb:hover,
+.ant-select-dropdown .rc-virtual-list-scrollbar-thumb:active {
+  --rc-virtual-list-scrollbar-bg: #bfbfbf;
+}
+
+/* ==================== 卡片 ==================== */
+.ant-card {
+  animation: fadeSlideUp 0.5s ease-out both;
+  border-radius: 8px !important;
+  box-shadow: var(--pipe-shadow-card) !important;
+  border: 1px solid #fff !important;
+}
+
+.ant-card:nth-child(1) { animation-delay: 0s; }
+.ant-card:nth-child(2) { animation-delay: 0.06s; }
+.ant-card:nth-child(3) { animation-delay: 0.12s; }
+.ant-card:nth-child(4) { animation-delay: 0.18s; }
+.ant-card:nth-child(5) { animation-delay: 0.24s; }
+.ant-card:nth-child(6) { animation-delay: 0.3s; }
+.ant-card:nth-child(7) { animation-delay: 0.36s; }
+.ant-card:nth-child(8) { animation-delay: 0.42s; }
+
+@media (max-width: 1200px) {
+  .ant-card-body { padding: 12px !important; }
+}
+
+@media (max-width: 768px) {
+  .ant-card-body { padding: 8px !important; }
+}
+
+/* ==================== 表格 ==================== */
+/* 注意：实际生效的是这里，theme 的 headerBg #eaedf1 会被覆写 */
+.ant-table-thead > tr > th {
+  font-weight: 500 !important;
+  font-size: 13px !important;
+  background: var(--pipe-bg-table-head) !important;
+  color: var(--pipe-text-quaternary) !important;
+  border-bottom: 1px solid var(--pipe-border-secondary) !important;
+}
+
+.ant-table-tbody > tr > td {
+  font-size: 13px !important;
+  border-bottom: 1px solid var(--pipe-border) !important;
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: var(--pipe-bg-table-head) !important;
+}
+
+/* ==================== 按钮 / 表单控件 ==================== */
 .ant-btn-primary {
   background: var(--pipe-primary);
   box-shadow: none;
@@ -90,21 +194,6 @@ body {
 
 .ant-btn-primary:not(:disabled):hover {
   background: var(--pipe-primary-hover);
-}
-
-.ant-table-thead > tr > th {
-  background: var(--pipe-bg-table-head) !important;
-  color: var(--pipe-text-secondary) !important;
-  font-weight: 500 !important;
-  border-bottom: 1px solid var(--pipe-border) !important;
-}
-
-.ant-table-tbody > tr > td {
-  border-bottom: 1px solid var(--pipe-border) !important;
-}
-
-.ant-table-tbody > tr:hover > td {
-  background: var(--pipe-gray-2) !important;
 }
 
 .ant-pagination .ant-pagination-item-active {
@@ -120,13 +209,280 @@ body {
   border-color: var(--pipe-primary);
 }
 
+.ant-radio-checked .ant-radio-inner {
+  border-color: var(--pipe-primary);
+}
+
 .ant-select-multiple .ant-select-selection-item {
   background: var(--pipe-gray-3);
   border: 1px solid var(--pipe-border);
-  border-radius: 2px;
+  border-radius: var(--pipe-radius-tag);
 }
 
-.ant-input,
-.ant-select-selector {
-  border-radius: 2px !important;
+/* ==================== Segmented ==================== */
+.ant-segmented {
+  background: #f0f1f5;
+}
+
+.ant-segmented .ant-segmented-item-selected {
+  box-shadow: 0 1px 2px rgba(9, 25, 64, 0.1);
+}
+
+/* ==================== Alert（成功态：淡绿底 + 绿字） ==================== */
+.ant-alert-success {
+  background-color: #f0fbf6;
+  border-color: #bfe9d8;
+}
+
+.ant-alert-success .ant-alert-icon,
+.ant-alert-success .ant-alert-title,
+.ant-alert-success .ant-alert-description {
+  color: var(--pipe-success);
+}
+
+/* ==================== .view-toggle 板块切换器（无灰底轨道，SCA 定稿） ==================== */
+.view-card-head {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--pipe-border-secondary);
+}
+
+.view-card-body {
+  padding: 16px 20px;
+}
+
+.view-toggle {
+  display: flex;
+  width: fit-content;
+  gap: 12px;
+}
+
+.view-toggle > button {
+  height: 30px;
+  padding: 0 16px;
+  font-size: 14px;
+  line-height: 30px;
+  font-family: inherit;
+  border: none;
+  background: transparent;
+  color: var(--pipe-text-tertiary);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+
+.view-toggle > button:not(.active):hover {
+  color: var(--pipe-text-secondary);
+  background: #f6f7fd;
+}
+
+.view-toggle > button.active {
+  background: rgba(96, 73, 231, 0.08);
+  color: var(--pipe-primary);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   侧边栏菜单 —— ★必须靠这套 CSS 而非 ConfigProvider Menu token
+   只设 token 会让 group 分组看起来像"可折叠堆叠的子菜单"（用户点名返工点）
+   ========================================================================== */
+.ant-menu-item::after {
+  opacity: 0 !important;
+}
+
+.ant-menu-item-group > .ant-menu-item-group-title {
+  padding: 8px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: #646464 !important;
+  white-space: nowrap !important;
+  line-height: 20px !important;
+  margin-top: 4px !important;
+}
+
+.ant-menu-item {
+  width: 100% !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 8px !important;
+  border-radius: 8px !important;
+  position: relative !important;
+  color: #646464 !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  margin-bottom: 2px !important;
+  font-size: 13px !important;
+  transition: background 0.2s, color 0.2s !important;
+}
+
+.ant-menu-item .ant-menu-item-icon,
+.ant-menu-item .anticon {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  line-height: 16px !important;
+}
+
+.ant-menu-item .ant-menu-title-content {
+  font-size: 13px !important;
+  margin-left: 8px !important;
+  line-height: 32px !important;
+}
+
+.ant-menu-item:not(.ant-menu-item-selected):hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: #202020 !important;
+}
+
+/* ★选中态 = 灰底黑字加粗，不是 antd 默认的紫底 */
+.ant-menu-item-selected {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: #202020 !important;
+}
+
+.ant-menu-item-selected .ant-menu-title-content {
+  font-weight: 500 !important;
+}
+
+/* SubMenu（仅设置中心等深层收纳场景用） */
+.ant-menu-submenu > .ant-menu-submenu-title {
+  border-radius: 8px !important;
+  padding: 0 8px !important;
+  margin-bottom: 2px !important;
+  margin-top: 0 !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  color: #646464 !important;
+}
+
+.ant-menu-submenu > .ant-menu-submenu-title .ant-menu-title-content {
+  font-size: 13px !important;
+  margin-left: 8px !important;
+}
+
+.ant-menu-submenu > .ant-menu-submenu-title .ant-menu-submenu-arrow {
+  color: #848c9f !important;
+  position: static !important;
+}
+
+.ant-menu-submenu > .ant-menu-submenu-title .ant-menu-item-icon,
+.ant-menu-submenu > .ant-menu-submenu-title .anticon {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.ant-menu-submenu:not(.ant-menu-submenu-selected) > .ant-menu-submenu-title:hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: #202020 !important;
+}
+
+.ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #202020 !important;
+}
+
+.ant-menu-submenu .ant-menu-item::before {
+  content: '' !important;
+  display: block !important;
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  background: #d9d9d9 !important;
+  margin-left: 4px !important;
+  flex-shrink: 0 !important;
+}
+
+.ant-menu-submenu .ant-menu-item .ant-menu-title-content {
+  margin-left: 20px !important;
+}
+
+.ant-menu-submenu .ant-menu-item-selected::before {
+  background: var(--pipe-primary) !important;
+}
+
+.ant-menu-submenu .ant-menu-item-selected {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+.ant-menu-submenu .ant-menu-item-selected .ant-menu-title-content {
+  font-weight: 500 !important;
+}
+
+/* 折叠模式 */
+.ant-menu-inline-collapsed .ant-menu-item {
+  padding: 0 !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+
+.ant-menu-inline-collapsed .ant-menu-item .ant-menu-item-icon,
+.ant-menu-inline-collapsed .ant-menu-item .anticon {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  line-height: 16px !important;
+  margin: 0 !important;
+  display: inline-block !important;
+}
+
+.ant-menu-inline-collapsed .ant-menu-item-group-title {
+  display: none !important;
+}
+
+/* ==========================================================================
+   侧边栏导航滚动 —— ★滚动能力常开，不做溢出判定
+   坑：.ant-layout-sider-children 是 position:absolute 且不是 flex 容器，
+       直接给子元素写 flex:1 不生效；配 height:0 会把菜单塌成一条缝。
+   ========================================================================== */
+.ant-layout-sider > .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.sider-nav {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  overscroll-behavior: contain;
+}
+
+.sider-nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sider-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background 0.2s;
+}
+
+.sider-nav:hover {
+  scrollbar-color: rgba(200, 200, 200, 0.5) transparent;
+}
+
+.sider-nav:hover::-webkit-scrollbar-thumb {
+  background: rgba(200, 200, 200, 0.5);
+}
+
+/* ==================== 入场动画 ==================== */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
