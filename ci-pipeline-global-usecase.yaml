@@ -1,0 +1,67 @@
+# CI 流水线 — 全局流水线使用案例
+# 导入目标：https://osc.gitee.work/xly-poc 「全局流水线使用案例」分组下
+# 仓库：https://osc.gitee.work/enterprise/wumaojia/gitee-pipe-prototype.git 分支：new-ui
+#
+# 用途：本项目（gitee-pipe-prototype，React 18 + Vite 6 + TypeScript 5 前端原型）
+#       的持续集成流水线，代码提交 / 创建 PR 时触发，执行依赖安装、类型检查与生产构建。
+
+pipelineName: gitee-pipe-prototype CI 构建
+
+variables:
+  NODE_VERSION: "20"
+  DEPLOY_ENV: "ci"
+
+sources:
+  gitee-pipe-prototype:
+    type: gitee
+    branch: new-ui
+    endpoint: https://osc.gitee.work/enterprise/wumaojia/gitee-pipe-prototype.git
+    trigger:
+      enable: true
+      branch: new-ui
+      event:
+        - codeCommit
+        - createUpdatePR
+
+stages:
+  build:
+    name: 构建校验
+    jobs:
+      install:
+        plugin: HOST_SCRIPT
+        name: 安装依赖
+        with:
+          language: shell
+          os: Linux
+          command: |
+            export PATH="/usr/local/n/versions/node/${NODE_VERSION}/bin:$PATH"
+            node -v
+            npm -v
+            npm ci
+      typecheck_build:
+        plugin: HOST_SCRIPT
+        name: 类型检查与生产构建
+        dependsOn:
+          - install
+        with:
+          language: shell
+          os: Linux
+          command: |
+            export PATH="/usr/local/n/versions/node/${NODE_VERSION}/bin:$PATH"
+            # tsc -b 做类型检查 + vite build 做生产构建（对齐 package.json 的 build 脚本）
+            npm run build
+            echo "构建产物 dist/ 已生成："
+            ls -lh dist
+  scan:
+    name: 代码扫描
+    jobs:
+      typescript_scan:
+        plugin: TYPESCRIPT_CODE_SCANNER@v1.0.0
+        name: TypeScript 代码扫描
+        with:
+          codeScan:
+            scanType: 2
+            scanLevel: 2
+            baselineEnabled: 0
+            scanOnlyPaths: []
+            exclusionPaths: []

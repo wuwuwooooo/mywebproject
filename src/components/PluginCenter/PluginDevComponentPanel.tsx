@@ -264,7 +264,6 @@ export function PluginDevComponentPanel({
               onChange={patchOptionConfig}
               readonly={readonly}
               sourceLabel="选项配置方式"
-              hiddenSources={['param']}
               urlPlaceholder="请输入可返回选项列表的接口地址"
               urlHint="填写可返回选项列表的 HTTP 接口地址；支持通过 ${} 方式引用插件表单参数与系统参数"
             />

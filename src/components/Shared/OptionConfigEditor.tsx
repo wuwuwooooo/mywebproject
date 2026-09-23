@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Empty, Form, Input, Radio, Select, Switch, Tabs, Tooltip, message } from 'antd';
+import { Button, Empty, Form, Input, Radio, Select, Tabs, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import {
   DEFAULT_OPTION_TIMEOUT,
@@ -36,7 +36,6 @@ interface OptionConfigEditorProps {
   sourceSwitcher?: 'inline' | 'hidden';
   /**
    * 需要隐藏的来源项（不渲染对应 Radio），用于某处宿主暂不支持某来源时只隐藏入口、保留其余复用逻辑。
-   * 例如表单配置-选择器组件暂隐藏「引用参数」：hiddenSources={['param']}。
    * 注意：仅影响 UI 选择入口；若存量数据 source 已是被隐藏项，仍按原逻辑渲染对应子表单。
    */
   hiddenSources?: OptionSource[];
@@ -329,37 +328,26 @@ export function OptionConfigEditor({
               </div>
             </div>
 
-            <div className="option-config__field">
+            <div className="option-config__field option-config__field--stack">
               <span className="option-config__field-label">
-                关键字检索
-                <Tooltip title="接口支持按关键字检索时开启；开启后使用者在选择器中输入关键字，平台把关键字随请求传给接口，由接口筛选候选项">
+                搜索配置
+                <Tooltip title="接口支持按关键字检索时填写；填写后平台把使用者在选择器中输入的关键字作为查询参数拼在接口地址后，由接口筛选候选项。留空表示不开启关键字检索。">
                   <QuestionCircleOutlined className="option-config__help" />
                 </Tooltip>
               </span>
-              <Switch
-                checked={remote.searchEnabled}
-                onChange={(checked) =>
-                  patchRemoteAndInvalidate({ searchEnabled: checked, fetchedOptions: undefined })
-                }
+              <Input
+                value={remote.searchEnabled ? remote.searchKey : ''}
+                placeholder="请输入接收关键字的参数名，如 keyword"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  patchRemoteAndInvalidate({
+                    searchEnabled: v.trim() !== '',
+                    searchKey: v,
+                    fetchedOptions: undefined,
+                  });
+                }}
               />
             </div>
-
-            {remote.searchEnabled && (
-              <div className="option-config__field option-config__field--stack">
-                <span className="option-config__field-label">
-                  <span className="option-config__required">*</span>
-                  关键字参数名
-                  <Tooltip title="接口接收搜索关键字的参数名，作为查询参数拼接在接口地址后，如 ?keyword=生产">
-                    <QuestionCircleOutlined className="option-config__help" />
-                  </Tooltip>
-                </span>
-                <Input
-                  value={remote.searchKey}
-                  placeholder="请输入接收关键字的参数名，如 keyword"
-                  onChange={(e) => patchRemote({ searchKey: e.target.value })}
-                />
-              </div>
-            )}
 
             {showTimeout && (
               <div className="option-config__field">
@@ -460,7 +448,7 @@ export function OptionConfigEditor({
             <span className="option-config__field-label">
               <span className="option-config__required">*</span>
               参数名
-              <Tooltip title="平台在使用时解析该参数的值作为候选项：参数值需为 JSON 数组，元素形如「选项标题:选项值」，例如 [&quot;a:b&quot;,&quot;x:y&quot;] 会解析出标题 a 值 b、标题 x 值 y 两个选项；元素不含冒号时标题与值相同。参数可使用的范围：流水线系统参数、自定义参数、表单组件上下文、本插件产出的参数">
+              <Tooltip title="参数值需为 JSON 数组，例如 [&quot;a:b&quot;,&quot;x:y&quot;] 会解析出标题 a 值b、标题 x 值 y 两个选项；元素不含冒号时标题与值相同。可使用流水线系统/自定义参数、步骤配置产出参数、表单组件上下文">
                 <QuestionCircleOutlined className="option-config__help" />
               </Tooltip>
             </span>

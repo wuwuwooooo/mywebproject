@@ -163,6 +163,21 @@ export const PLUGIN_VERSIONS: Record<string, PluginVersionItem[]> = {
       templateRefCount: 2,
     },
   ],
+  /* 本期新增：制品晋级卡位（贴合方案文档的人工审批卡位 demo，审批弹窗选择器引用上游镜像参数 imagelist） */
+  p17: [
+    {
+      id: 'v17-1',
+      pluginId: 'p17',
+      version: '1.0.0',
+      description: '制品晋级卡位：人工审批弹窗内选择器引用上游镜像参数 imagelist，审批后晋级到生产制品库',
+      runtime: 'k8s',
+      status: 'unpublished',
+      updatedAt: '2026-09-22 14:00:00',
+      updatedBy: 'osc-admin',
+      pipelineRefCount: 0,
+      templateRefCount: 0,
+    },
+  ],
 };
 
 /** 获取插件版本列表，无 Mock 时返回默认初始版本 */

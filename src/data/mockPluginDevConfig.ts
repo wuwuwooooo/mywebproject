@@ -632,6 +632,35 @@ const RELEASE_APPROVAL_DEMO: ApprovalComponentConfig = {
   ],
 };
 
+/**
+ * 制品晋级卡位：严格贴合方案文档
+ * —— 流水线跑至本插件时任务挂起，审批人从「上游构建产出的镜像列表（引用参数 imagelist）」中
+ * 勾选本次要晋级的镜像，提交后回调解析取 ${manualApproval_targetImage} 调用制品晋级接口。
+ */
+const ARTIFACT_PROMOTION_GATE_APPROVAL: ApprovalComponentConfig = {
+  examineType: 'any',
+  examineUsers: [
+    { id: 'user-tester1', name: 'tester1', nickname: '测试同学甲', department: '测试部' },
+  ],
+  fields: [
+    { ...BUILTIN_APPROVAL_COMMENT_FIELD },
+    {
+      id: 'af_target_image',
+      label: '选择晋级镜像',
+      name: 'manualApproval_targetImage',
+      type: 'select',
+      multiple: true,
+      required: true,
+      placeholder: '请选择通过测试的镜像',
+      description: '候选值来自上游构建任务产出的镜像列表（引用参数 imagelist），可多选',
+      optionConfig: createDefaultOptionConfig({
+        source: 'param',
+        param: { paramName: 'imagelist' },
+      }),
+    },
+  ],
+};
+
 const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
   /**
    * 1010 迭代演示：选择器组件
@@ -814,6 +843,64 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
     RELEASE_APPROVAL_DEMO,
     'echo "发布镜像：${manualApproval_targetImage}"\necho "目标集群：${manualApproval_targetCluster}"\necho "发布窗口：${manualApproval_releaseWindow}"\necho "通知业务方：${manualApproval_notifyBiz}"',
   ),
+  /** 制品晋级卡位：人工审批弹窗内「选择器」引用上游镜像参数 imagelist，审批后晋级（贴合方案文档） */
+  'v17-1': {
+    versionId: 'v17-1',
+    version: '1.0.0',
+    description:
+      '制品晋级卡位：流水线跑至本插件时任务挂起，审批人从上游产出的镜像列表中勾选通过测试的镜像，提交后晋级到生产制品库',
+    runtime: 'k8s',
+    configComponents: [
+      {
+        id: 'cmp_approval_gate',
+        label: '人工卡位审批',
+        name: 'manualApproval',
+        type: 'approval',
+        required: false,
+        description: '人工卡位：任务挂起等待审批',
+        approval: ARTIFACT_PROMOTION_GATE_APPROVAL,
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_result_title', label: '执行结果', name: 'result_title', type: 'title', required: false },
+      {
+        id: 'cmp_result_html',
+        label: '晋级结果',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [
+      {
+        id: 'step_gen_imagelist',
+        type: 'custom',
+        name: '生成镜像列表参数',
+        description: '读取上游构建产物，拼接镜像候选值并输出为 imagelist 参数',
+        language: 'groovy',
+        command:
+          '// 读取上游构建任务输出的镜像产物环境变量\ndef armImage = System.getenv("GITEE_IPIPE_PIPELINE_RAM") ?: "xxx:arm-3765"\ndef amdImage = System.getenv("GITEE_IPIPE_PIPELINE_AMD") ?: "xxxxxx:amd-3765"\n// 拼接镜像候选值（标题:值）并序列化为 JSON 数组输出为流水线参数 imagelist\ndef images = ["ARM 镜像:" + armImage, "AMD 镜像:" + amdImage]\nparam.put("imagelist", new groovy.json.JsonBuilder(images).toString())',
+      },
+      {
+        id: 'step_promote',
+        type: 'custom',
+        name: '按审批结果晋级',
+        description: '读取审批人选择的镜像，调用制品晋级接口',
+        language: 'shell',
+        command:
+          'echo "晋级镜像：${manualApproval_targetImage}"\n# 调用制品晋级接口，将审批人勾选的镜像晋级到生产制品库\ncurl -X POST https://repo.example.com/api/v1/promote -H "Content-Type: application/json" -d "{\\"images\\": ${manualApproval_targetImage}}"',
+      },
+    ],
+    k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: true,
+    callbackScript:
+      '# 解析审批人选择的镜像，调用制品晋级接口完成晋级\nIMAGES="${manualApproval_targetImage}"\necho "晋级镜像列表：${IMAGES}"\ncurl -X POST https://repo.example.com/api/v1/promote -d "{\\"images\\": ${IMAGES}}"',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  },
 };
 
 export function savePluginDevConfig(config: PluginDevConfig): void {
