@@ -4700,7 +4700,6 @@
   padding: 12px 0;
   background: #1e1e1e;
   border-radius: var(--pipe-radius);
-  overflow-x: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 20px;
@@ -4709,7 +4708,9 @@
 
 .plugin-dev__api-code-line {
   display: flex;
-  white-space: pre;
+  align-items: flex-start;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .plugin-dev__api-code-ln {

@@ -23,22 +23,31 @@ const CALLBACK_API_URL =
 /** BODY 示例：字段 + 行尾说明 */
 const CALLBACK_BODY_LINES: Array<{ code: string; comment?: string }> = [
   { code: '{' },
-  { code: '  "pipelineId": 1234567890,', comment: '// 流水线的 buildId' },
-  { code: '  "buildNumber": 42,', comment: '// 流水线的构建序号' },
-  { code: '  "realJobBuildId": 9876543210,', comment: '// 实际执行任务的 buildId' },
-  { code: '  "variables": [', comment: '// 要传给插件的变量' },
+  {
+    code: '  "pipelineId": 1234567890,',
+    comment: '// 流水线id，可通过系统参数AGILE_PIPELINE_ID获取',
+  },
+  {
+    code: '  "buildNumber": 42,',
+    comment: '// 流水线的构建序号，可通过系统参数AGILE_PIPELINE_BUILD_NUMBER获取',
+  },
+  {
+    code: '  "realJobBuildId": 9876543210,',
+    comment: '// 实际执行任务的构建id，可通过任务的AGILE_PIPELINE_REAL_JOB_BUILD_ID获取',
+  },
+  { code: '  "variables": [', comment: '// 要传给插件的参数列表' },
   { code: '    {' },
-  { code: '      "key": "callbackParams",', comment: '// 变量名，解析规则按此取值' },
+  { code: '      "key": "callbackParams",', comment: '// 参数名，解析规则中按此取值' },
   {
     code: '      "value": "{\\"statusCode\\":200,\\"message\\":\\"扫描通过\\",\\"data\\":...}"',
-    comment: '// 变量值',
+    comment: '// 参数值',
   },
   { code: '    }' },
   { code: '  ]' },
   { code: '}' },
 ];
 
-const BODY_TEXT = CALLBACK_BODY_LINES.map((l) => l.code).join('\n');
+const BODY_TEXT = CALLBACK_BODY_LINES.map((l) => `${l.code}${l.comment ?? ''}`).join('\n');
 
 export function PluginDevCallbackConfig({
   enabled,
