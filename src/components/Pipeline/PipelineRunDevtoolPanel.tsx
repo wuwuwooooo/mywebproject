@@ -28,6 +28,8 @@ interface PipelineRunDevtoolPanelProps {
   onSelectJob: (jobId: string) => void;
   onClose: () => void;
   onToggleAi: () => void;
+  /** 演示：抽屉头部重试当前任务 */
+  onRetry?: (label: string) => void;
   /** 点击「帮我修复」时，进入流水线编辑态 AI 助手发起修复轮 */
   onStartFixInEditor?: (request: PipeAiPipelineFixRequest) => void;
 }
@@ -47,6 +49,7 @@ export function PipelineRunDevtoolPanel({
   onSelectJob,
   onClose,
   onToggleAi,
+  onRetry,
   onStartFixInEditor,
 }: PipelineRunDevtoolPanelProps) {
   const [activeTab, setActiveTab] = useState('logs');
@@ -91,6 +94,16 @@ export function PipelineRunDevtoolPanel({
             { key: 'logs', label: '日志' },
           ]}
         />
+        {onRetry && (
+          <Button
+            type="default"
+            size="small"
+            className="pipeline-devtool__retry-btn"
+            onClick={() => onRetry?.(`重试任务「${job.name}」`)}
+          >
+            重试
+          </Button>
+        )}
         <Button type="text" size="small" icon={<CloseOutlined />} onClick={onClose} aria-label="关闭" />
       </div>
 

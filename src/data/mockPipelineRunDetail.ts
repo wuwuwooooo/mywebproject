@@ -1,6 +1,6 @@
 import type { PipelineItem, PipelineRunStatus, StageRunStatus } from './mockPipelines';
 
-export type JobRunStatus = 'success' | 'failed' | 'running' | 'pending' | 'skipped';
+export type JobRunStatus = 'success' | 'failed' | 'running' | 'pending' | 'skipped' | 'cancelled';
 
 export interface PipelineJobRun {
   id: string;
@@ -154,6 +154,14 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
       [failedJobId]: `[INFO] Retry #1 started\n[INFO] Reconnecting to build server...\n[ERROR] Build server still unavailable\n[INFO] BUILD FAILURE`,
     };
     // 最后一次重试使用原始日志（已是最新状态）
+  }
+
+  // 原型演示：失败详情页补充一个「运行中」与一个「已取消」任务，
+  // 以覆盖底部操作按钮组的全部状态（运行中=取消/跳过，已取消=重试/日志）。
+  if (failedJobId) {
+    const successJobs = jobs.filter((job) => job.status === 'success');
+    if (successJobs[0]) successJobs[0].status = 'running';
+    if (successJobs[1]) successJobs[1].status = 'cancelled';
   }
 
   return {

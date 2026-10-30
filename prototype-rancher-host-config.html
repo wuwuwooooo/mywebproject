@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rancher 主机与凭证配置 · 高保真原型</title>
+<style>
+  /* ==========================================================================
+     设计令牌：沿用 prototype-plugin-version-dropdown.html（现状实测值）
+     ========================================================================== */
+  :root{
+    --c-text:        #1f2e53;
+    --c-text-sub:    #4e5969;
+    --c-text-ph:     #bfbfbf;
+    --c-primary:     #1677ff;
+    --c-primary-bg:  #e6f4ff;
+    --c-hover:       #f5f5f5;
+    --c-border:      #dadee2;
+    --c-line:        #f0f0f0;
+    --c-icon:        #86909c;
+    --c-danger:      #ff4d4f;
+    --c-success:     #00b42a;
+    --c-warning:     #ff7d00;
+    --radius:        2px;
+    --shadow-pop:    0 6px 16px 0 rgba(0,0,0,.08), 0 3px 6px -4px rgba(0,0,0,.12), 0 9px 28px 8px rgba(0,0,0,.05);
+    --shadow-focus:  0 0 0 2px rgba(5,145,255,.10);
+    --opt-h:         54px;
+    --opt-h-one:     40px;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    color:var(--c-text);
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;}
+  .icon{display:inline-flex;flex:0 0 auto;}
+
+  /* ==========================================================================
+     ① 主场景：浏览器外壳 + 原型视图切换条 + 页面
+     ========================================================================== */
+  .chrome{
+    height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;
+    background:#f2f3f5;border-bottom:1px solid #e5e6eb;
+  }
+  .chrome__dots{display:flex;gap:6px;}
+  .chrome__dots i{width:10px;height:10px;border-radius:50%;background:#d0d3d9;display:block;}
+  .chrome__url{
+    flex:0 1 560px;height:26px;display:flex;align-items:center;padding:0 12px;
+    background:#fff;border:1px solid #e5e6eb;border-radius:13px;
+    font-size:12px;color:var(--c-text-sub);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  }
+  .chrome__tag{
+    margin-left:auto;font-size:12px;color:var(--c-warning);
+    border:1px solid rgba(255,125,0,.4);background:#fff7e8;border-radius:var(--radius);
+    padding:1px 6px;white-space:nowrap;
+  }
+
+  .stagenav{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:10px 32px;background:#fafafa;border-bottom:1px solid var(--c-line);
+    font-size:12px;color:var(--c-icon);white-space:nowrap;
+  }
+  .stagenav button{
+    height:26px;padding:0 12px;border:1px solid #e5e6eb;border-radius:var(--radius);
+    background:#fff;font-size:12px;color:var(--c-text-sub);
+  }
+  .stagenav button:hover{border-color:var(--c-primary);color:var(--c-primary);}
+  .stagenav button.is-on{background:var(--c-primary);border-color:var(--c-primary);color:#fff;}
+
+  .page{padding:24px 32px 56px;background:#fff;}
+  .page__inner{max-width:1080px;margin:0 auto;}
+
+  .crumb{font-size:12px;line-height:20px;color:var(--c-icon);margin-bottom:10px;}
+  .crumb b{font-weight:400;color:var(--c-text-sub);}
+  .page__title{margin:0 0 6px;font-size:18px;font-weight:500;letter-spacing:.2px;}
+  .page__desc{margin:0 0 20px;font-size:13px;line-height:22px;color:var(--c-text-sub);}
+  .page__desc code{
+    background:#f5f6f7;border-radius:var(--radius);padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--c-text);
+  }
+
+  .view{display:none;max-width:760px;}
+  .view.is-on{display:block;}
+  .view--wide{max-width:100%;}
+
+  /* ---- 表单域 ---- */
+  .field{margin-bottom:14px;}
+  .field__label{
+    display:flex;align-items:center;gap:5px;
+    font-size:14px;line-height:22px;margin-bottom:4px;color:var(--c-text);
+  }
+  .field__label .req{color:var(--c-danger);}
+  .field__label .icon{color:var(--c-icon);}
+  .field__label .opt{font-size:12px;color:var(--c-icon);}
+  .input{
+    width:100%;height:32px;padding:0 12px;
+    border:1px solid var(--c-border);border-radius:var(--radius);
+    font-size:14px;color:var(--c-text);background:#fff;font-family:inherit;
+  }
+  .input::placeholder{color:var(--c-text-ph);}
+  .input:focus{outline:none;border-color:var(--c-primary);box-shadow:var(--shadow-focus);}
+  .input[readonly]{color:var(--c-text);}
+  .input--readonly{background:#fafafa;color:var(--c-text-sub);}
+  .textarea{
+    width:100%;min-height:88px;padding:6px 12px;resize:vertical;
+    border:1px solid var(--c-border);border-radius:var(--radius);
+    font-size:13px;line-height:20px;color:var(--c-text);background:#fff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .textarea::placeholder{color:var(--c-text-ph);}
+  .textarea:focus{outline:none;border-color:var(--c-primary);box-shadow:var(--shadow-focus);}
+  .hint{font-size:12px;line-height:20px;color:var(--c-text-sub);margin-top:4px;}
+  .hint code{
+    background:#f5f6f7;border-radius:var(--radius);padding:1px 4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--c-text);
+  }
+  .inline-act{
+    margin-left:auto;font-size:12px;color:var(--c-primary);
+    display:inline-flex;align-items:center;gap:3px;white-space:nowrap;
+  }
+
+  /* 输入框内嵌按钮（Token 显示/隐藏） */
+  .iaffix{position:relative;}
+  .iaffix .input{padding-right:38px;}
+  .iaffix__btn{
+    position:absolute;right:1px;top:1px;height:30px;width:34px;
+    display:flex;align-items:center;justify-content:center;color:var(--c-icon);
+  }
+
+  /* 分段选择 */
+  .seg{display:inline-flex;border:1px solid var(--c-border);border-radius:var(--radius);overflow:hidden;}
+  .seg button{height:30px;padding:0 16px;font-size:14px;color:var(--c-text);background:#fff;}
+  .seg button + button{border-left:1px solid var(--c-border);}
+  .seg button.is-on{background:var(--c-primary-bg);color:var(--c-primary);}
+
+  /* 按钮 */
+  .btn{
+    height:32px;padding:0 16px;border:1px solid var(--c-border);border-radius:var(--radius);
+    background:#fff;font-size:14px;color:var(--c-text);display:inline-flex;align-items:center;gap:6px;
+  }
+  .btn:hover{border-color:var(--c-primary);color:var(--c-primary);}
+  .btn--primary{background:var(--c-primary);border-color:var(--c-primary);color:#fff;}
+  .btn--primary:hover{background:#4096ff;border-color:#4096ff;color:#fff;}
+  .btn-row{display:flex;gap:12px;margin-top:24px;}
+
+  /* ---- 下拉选择器（沿用现状规格） ---- */
+  .vsel{position:relative;}
+  .vsel__box{
+    display:flex;align-items:center;gap:8px;
+    width:100%;height:32px;padding:0 12px;
+    border:1px solid var(--c-border);border-radius:var(--radius);
+    background:#fff;text-align:left;
+  }
+  .vsel__box:hover{border-color:#c9ccd1;}
+  .vsel__box.is-open,.vsel__box:focus-visible{outline:none;border-color:var(--c-primary);box-shadow:var(--shadow-focus);}
+  .vsel__value{font-size:14px;color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .vsel__value.is-ph{color:var(--c-text-ph);}
+  .vsel__affix{margin-left:auto;display:flex;align-items:center;color:var(--c-icon);}
+  .vsel__panel{
+    position:absolute;left:0;right:0;top:calc(100% + 4px);
+    margin:0;padding:4px 0;background:#fff;border-radius:var(--radius);
+    box-shadow:var(--shadow-pop);z-index:20;max-height:340px;overflow:auto;
+  }
+  .vsel__panel[hidden]{display:none;}
+  .vopt{
+    height:var(--opt-h);padding:6px 12px;
+    display:flex;flex-direction:column;justify-content:center;cursor:pointer;
+  }
+  .vopt--one{height:var(--opt-h-one);}
+  .vopt:hover,.vopt.is-hover{background:var(--c-hover);}
+  .vopt.is-selected{background:var(--c-primary-bg);}
+  .vopt__main{font-size:14px;line-height:24px;color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .vopt__sub{font-size:10px;line-height:18px;color:var(--c-text-sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+  /* ---- 状态横幅 ---- */
+  .banner{
+    display:flex;gap:8px;padding:9px 12px;margin-top:8px;
+    border:1px solid;border-radius:var(--radius);font-size:13px;line-height:20px;
+  }
+  .banner[hidden]{display:none;}
+  .banner--ok{background:#e8ffea;border-color:#aff0b5;}
+  .banner--warn{background:#fff7e8;border-color:#ffcf8b;}
+  .banner--err{background:#ffece8;border-color:#fdcdc5;}
+  .banner--info{background:#e8f3ff;border-color:#bedaff;}
+  .banner__ico{flex:0 0 auto;margin-top:1px;color:var(--c-text);}
+  .banner--ok .banner__ico{color:var(--c-success);}
+  .banner--warn .banner__ico{color:var(--c-warning);}
+  .banner--err .banner__ico{color:var(--c-danger);}
+  .banner--info .banner__ico{color:var(--c-primary);}
+  .banner__title{font-size:13px;font-weight:500;color:var(--c-text);}
+  .banner__desc{font-size:12px;line-height:20px;color:var(--c-text-sub);margin-top:2px;}
+  .banner__act{
+    margin-left:auto;flex:0 0 auto;font-size:12px;color:var(--c-primary);
+    align-self:flex-start;padding-top:1px;white-space:nowrap;
+  }
+
+  /* ==========================================================================
+     ④ 运行详情：任务卡片
+     ========================================================================== */
+  .runbar{
+    display:flex;flex-wrap:wrap;gap:8px 20px;padding:0 0 14px;
+    font-size:13px;color:var(--c-text-sub);border-bottom:1px solid var(--c-line);margin-bottom:16px;
+  }
+  .runbar b{font-weight:400;color:var(--c-text);}
+  .runbar b.is-ok{color:var(--c-success);}
+  .runbar b.is-run{color:var(--c-primary);}
+  .runbar b.is-warn{color:var(--c-warning);}
+  .runbar b.is-err{color:var(--c-danger);}
+
+  .demobar{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:8px 10px;margin-bottom:16px;
+    background:#fafafa;border:1px dashed #e5e6eb;border-radius:var(--radius);
+    font-size:12px;color:var(--c-icon);white-space:nowrap;
+  }
+  .demobar button{
+    height:24px;padding:0 10px;border:1px solid #e5e6eb;border-radius:var(--radius);
+    background:#fff;font-size:12px;color:var(--c-text-sub);
+  }
+  .demobar button:hover{border-color:var(--c-primary);color:var(--c-primary);}
+  .demobar button.is-on{background:var(--c-primary);border-color:var(--c-primary);color:#fff;}
+
+  .tlist{display:grid;gap:8px;}
+  .tcard{border:1px solid #ececec;border-radius:var(--radius);background:#fff;}
+  .tcard--main{border-color:#dcdfe4;}
+  .tcard__hd{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px;}
+  .tcard__ico{flex:0 0 auto;display:inline-flex;color:var(--c-icon);}
+  .tcard__ico.is-ok{color:var(--c-success);}
+  .tcard__ico.is-run{color:var(--c-primary);}
+  .tcard__ico.is-warn{color:var(--c-warning);}
+  .tcard__ico.is-err{color:var(--c-danger);}
+  .tcard__name{font-size:14px;color:var(--c-text);}
+  .tcard__meta{margin-left:auto;font-size:12px;color:var(--c-text-sub);}
+  .tcard__act{
+    height:24px;padding:0 8px;border:1px solid var(--c-border);border-radius:var(--radius);
+    background:#fff;font-size:12px;color:var(--c-primary);white-space:nowrap;
+  }
+  .tcard__act:hover{border-color:var(--c-primary);}
+  .tcard__bd{border-top:1px solid var(--c-line);padding:12px;}
+
+  .chip{
+    display:inline-flex;align-items:center;height:20px;padding:0 6px;
+    border:1px solid;border-radius:var(--radius);font-size:12px;line-height:18px;
+  }
+  .chip--ok{background:#e8ffea;border-color:#aff0b5;color:#0f7a24;}
+  .chip--run{background:#e8f3ff;border-color:#bedaff;color:#0e5bb5;}
+  .chip--warn{background:#fff7e8;border-color:#ffcf8b;color:#a35a00;}
+  .chip--err{background:#ffece8;border-color:#fdcdc5;color:#b32b1b;}
+  .chip--muted{background:#f5f5f5;border-color:#e5e6eb;color:var(--c-text-sub);}
+
+  .kv{margin:0;}
+  .kv__row{display:flex;gap:12px;padding:3px 0;font-size:13px;line-height:20px;}
+  .kv__k{flex:0 0 76px;color:var(--c-text-sub);}
+  .kv__v{color:var(--c-text);}
+  .kv__sub{margin-left:6px;font-size:12px;color:var(--c-text-sub);}
+
+  .conc{margin-top:10px;padding-top:10px;border-top:1px dashed var(--c-line);display:grid;gap:6px;}
+  .conc--bare{margin-top:0;padding:8px 10px;border:1px solid #ececec;border-radius:var(--radius);}
+  .conc__row{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:20px;}
+  .conc__k{flex:0 0 68px;font-size:12px;line-height:20px;color:var(--c-text-sub);}
+  .conc__v{color:var(--c-text);}
+  .conc__v--ok{color:#0f7a24;}
+  .conc__v--run{color:#0e5bb5;}
+  .conc__v--warn{color:#a35a00;}
+  .conc__v--err{color:#b32b1b;}
+  .conc__v--muted{color:var(--c-text-sub);}
+
+  .reason{
+    margin-top:8px;padding:8px 10px;
+    background:#ffece8;border:1px solid #fdcdc5;border-radius:var(--radius);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12px;line-height:20px;color:var(--c-text-sub);
+  }
+  .reason b{display:block;margin-bottom:2px;font-weight:500;color:#b32b1b;font-family:inherit;}
+  .reason--warn{background:#fff7e8;border-color:#ffcf8b;}
+  .reason--warn b{color:#a35a00;}
+
+  /* ==========================================================================
+     集群管理：菜单页（列表 + Rancher 连接）
+     ========================================================================== */
+  .tabs{display:flex;gap:24px;border-bottom:1px solid var(--c-line);margin-bottom:16px;}
+  .tabs button{position:relative;height:36px;font-size:14px;color:var(--c-text-sub);}
+  .tabs button.is-on{color:var(--c-primary);}
+  .tabs button.is-on::after{
+    content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--c-primary);
+  }
+  .tabs button em{font-style:normal;margin-left:5px;font-size:12px;color:var(--c-icon);}
+
+  .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+  .toolbar__search{position:relative;flex:0 0 220px;}
+  .toolbar__search .input{padding-left:30px;}
+  .toolbar__search .icon{position:absolute;left:9px;top:9px;color:var(--c-icon);}
+  .toolbar__right{margin-left:auto;display:flex;gap:8px;}
+
+  .summary{
+    display:flex;gap:20px;flex-wrap:wrap;padding:9px 12px;margin-bottom:14px;
+    background:#fafafa;border:1px solid var(--c-line);border-radius:var(--radius);
+    font-size:12px;color:var(--c-text-sub);white-space:nowrap;
+  }
+  .summary b{font-weight:400;color:var(--c-text);}
+  .summary b.is-ok{color:var(--c-success);}
+  .summary b.is-err{color:var(--c-danger);}
+
+  .tbl-wrap{border:1px solid #ececec;border-radius:var(--radius);overflow:hidden;}
+  .tbl{width:100%;border-collapse:collapse;font-size:13px;}
+  .tbl th,.tbl td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--c-line);vertical-align:middle;}
+  .tbl th{background:#fafafa;font-weight:500;color:var(--c-text-sub);white-space:nowrap;font-size:12px;}
+  .tbl tbody tr:last-child td{border-bottom:0;}
+  .tbl tr.is-off td{background:#fcfcfc;}
+  .tbl__name{color:var(--c-text);}
+  .tbl__sub{
+    display:block;font-size:11px;color:var(--c-icon);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .tbl__acts{display:flex;gap:12px;white-space:nowrap;}
+  .tbl__acts button{font-size:12px;color:var(--c-primary);}
+  .tbl__acts button.is-off{color:var(--c-text-ph);cursor:not-allowed;}
+  .tbl-foot{
+    display:flex;align-items:center;gap:10px;padding:10px 12px;
+    border-top:1px solid var(--c-line);font-size:12px;color:var(--c-icon);
+  }
+  .tbl-foot b{font-weight:400;color:var(--c-text-sub);}
+
+  .vgrp{padding:8px 12px 2px;font-size:11px;color:var(--c-icon);}
+
+  .menu-tree{
+    padding:10px 12px;border:1px solid #ececec;border-radius:var(--radius);
+    font-size:13px;line-height:26px;color:var(--c-text);
+  }
+  .menu-tree .l1{padding-left:14px;}
+  .menu-tree .l2{padding-left:28px;color:var(--c-text-sub);}
+  .menu-tree em{font-style:normal;color:var(--c-primary);}
+  .menu-tree s{color:var(--c-text-ph);}
+
+  /* ==========================================================================
+     ② 对照区
+     ========================================================================== */
+  .compare{max-width:1100px;margin:0 auto;padding:40px 32px 72px;border-top:1px solid #ececec;}
+  .compare__title{margin:0 0 8px;font-size:18px;font-weight:600;letter-spacing:.2px;}
+  .compare__desc{margin:0 0 28px;font-size:13px;line-height:22px;color:var(--c-text-sub);}
+  .compare__desc code{
+    background:#f5f6f7;border-radius:var(--radius);padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--c-text);
+  }
+  .states{display:grid;gap:18px;}
+  .state{display:grid;grid-template-columns:220px 1fr;gap:24px;align-items:start;}
+  .state__cap{font-size:13px;font-weight:500;color:var(--c-text);padding-top:9px;}
+  .state__cap span{display:block;font-weight:400;font-size:12px;line-height:20px;color:var(--c-text-sub);margin-top:2px;}
+  .state .banner{margin-top:0;}
+
+  .spec{margin-top:40px;border:1px solid #ececec;border-radius:var(--radius);}
+  .spec table{width:100%;border-collapse:collapse;font-size:13px;}
+  .spec th,.spec td{padding:9px 14px;text-align:left;border-bottom:1px solid #f2f3f5;vertical-align:top;}
+  .spec th{background:#fafafa;font-weight:500;color:var(--c-text);white-space:nowrap;}
+  .spec tr:last-child td{border-bottom:0;}
+  .spec td{color:var(--c-text-sub);}
+  .spec td code,.spec th code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--c-text);
+    background:#f5f6f7;border-radius:var(--radius);padding:1px 5px;
+  }
+  .swatch{display:inline-flex;align-items:center;gap:6px;}
+  .swatch i{width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.08);display:inline-block;}
+</style>
+</head>
+<body>
+
+<!-- ============ ① 主场景 ============ -->
+<div class="chrome">
+  <span class="chrome__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+  <span class="chrome__url" id="browserUrl">https://pipe.gitee.internal/pipeline/settings/clusters</span>
+  <span class="chrome__tag">入口：设置 → 集群管理</span>
+</div>
+
+<div class="stagenav">
+  <span>原型视图</span>
+  <button class="is-on" data-goto="cluster">① 集群管理</button>
+  <button data-goto="conn">② 纳管 Rancher</button>
+  <button data-goto="cred">③ 新建凭证</button>
+  <button data-goto="step">④ 流水线中引用</button>
+  <button data-goto="run">⑤ 运行详情</button>
+</div>
+
+<div class="page">
+  <div class="page__inner">
+
+    <!-- ---------- 视图 1：集群管理（菜单页） ---------- -->
+    <section class="view view--wide is-on" id="view-cluster">
+      <div class="crumb">设置 / <b>集群管理</b></div>
+      <h1 class="page__title">集群管理</h1>
+      <p class="page__desc">集中管理流水线可部署的 K8s 集群，独立于「主机管理」。纳管一个 Rancher 实例后，其下集群自动同步到本列表；也支持用 kubeconfig 直连单个集群。</p>
+
+      <div class="tabs" id="clusterTabs">
+        <button class="is-on" data-tab="clusters">集群<em>5</em></button>
+        <button data-tab="conns">Rancher 连接<em>2</em></button>
+      </div>
+
+      <div data-pane="clusters">
+        <div class="toolbar">
+          <div class="toolbar__search">
+            <span class="icon">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.6 10.6L14 14"/></svg>
+            </span>
+            <input class="input" placeholder="搜索集群名称或集群 ID" readonly>
+          </div>
+          <div class="toolbar__right">
+            <button class="btn btn--primary" data-goto="conn">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 2.2v7.6M2.2 6h7.6"/></svg>
+              纳管 Rancher
+            </button>
+            <button class="btn">添加 K8s 集群</button>
+          </div>
+        </div>
+
+        <div class="summary">
+          <span>共 <b>5</b> 个集群</span>
+          <span>在线 <b class="is-ok">4</b></span>
+          <span>离线 <b class="is-err">1</b></span>
+          <span>来源：<b>2</b> 个 Rancher 连接 · <b>1</b> 个直连</span>
+        </div>
+
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>集群名称</th><th>集群 ID</th><th>来源</th><th>命名空间</th><th>状态</th><th>最近同步</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tbl__name">prod-shanghai-01</span><span class="tbl__sub">生产 · 上海</span></td>
+                <td class="tbl__sub">c-m-8k2np</td>
+                <td>生产环境 Rancher</td>
+                <td>3</td>
+                <td><span class="chip chip--ok">在线</span></td>
+                <td>5 分钟前</td>
+                <td><div class="tbl__acts"><button>查看</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+              <tr>
+                <td><span class="tbl__name">prod-beijing-02</span><span class="tbl__sub">生产 · 北京</span></td>
+                <td class="tbl__sub">c-m-3j9xq</td>
+                <td>生产环境 Rancher</td>
+                <td>2</td>
+                <td><span class="chip chip--ok">在线</span></td>
+                <td>5 分钟前</td>
+                <td><div class="tbl__acts"><button>查看</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+              <tr class="is-off">
+                <td><span class="tbl__name">prod-dr-03</span><span class="tbl__sub">生产 · 灾备</span></td>
+                <td class="tbl__sub">c-m-7p1wz</td>
+                <td>生产环境 Rancher</td>
+                <td>1</td>
+                <td><span class="chip chip--err">离线</span></td>
+                <td>2 小时前</td>
+                <td><div class="tbl__acts"><button>查看</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+              <tr>
+                <td><span class="tbl__name">test-dev-01</span><span class="tbl__sub">测试 · 研发</span></td>
+                <td class="tbl__sub">c-m-2b6yt</td>
+                <td>测试环境 Rancher</td>
+                <td>2</td>
+                <td><span class="chip chip--ok">在线</span></td>
+                <td>5 分钟前</td>
+                <td><div class="tbl__acts"><button>查看</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+              <tr>
+                <td><span class="tbl__name">k8s-staging</span><span class="tbl__sub">预发 · 自建</span></td>
+                <td class="tbl__sub">—</td>
+                <td>直连 kubeconfig</td>
+                <td>4</td>
+                <td><span class="chip chip--ok">在线</span></td>
+                <td>1 分钟前</td>
+                <td><div class="tbl__acts"><button>查看</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="tbl-foot">
+            <span>共 <b>5</b> 条</span>
+            <span>·</span>
+            <span>Rancher 来源的集群由连接自动同步，无法单独移除；如需下线请移除其所属的 Rancher 连接。</span>
+          </div>
+        </div>
+      </div>
+
+      <div data-pane="conns" hidden>
+        <div class="toolbar">
+          <div class="toolbar__right" style="margin-left:0">
+            <button class="btn btn--primary" data-goto="conn">纳管 Rancher</button>
+          </div>
+        </div>
+
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>连接名称</th><th>服务地址</th><th>版本</th><th>连接凭证</th><th>Token 到期</th><th>纳管集群</th><th>状态</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tbl__name">生产环境 Rancher</span></td>
+                <td class="tbl__sub">https://rancher.gitee.internal</td>
+                <td>v2.9.3</td>
+                <td class="tbl__sub">rancher-prod-token</td>
+                <td>2026-11-30<span class="tbl__sub">30 天后</span></td>
+                <td>3</td>
+                <td><span class="chip chip--ok">正常</span></td>
+                <td><div class="tbl__acts"><button>编辑</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+              <tr>
+                <td><span class="tbl__name">测试环境 Rancher</span></td>
+                <td class="tbl__sub">https://rancher-test.internal/rancher</td>
+                <td>v2.8.5</td>
+                <td class="tbl__sub">rancher-test-token</td>
+                <td>2026-12-15<span class="tbl__sub">45 天后</span></td>
+                <td>1</td>
+                <td><span class="chip chip--ok">正常</span></td>
+                <td><div class="tbl__acts"><button>编辑</button><button>同步</button><button>移除</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="tbl-foot">
+            <span>移除连接会同时移除其下由 Rancher 同步来的全部集群，流水线中引用这些集群的部署步骤将无法执行。</span>
+          </div>
+        </div>
+
+        <div class="banner banner--info" style="margin-top:14px">
+          <span class="banner__ico">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.3v3.9" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="4.8" r=".85" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <span>
+            <span class="banner__title">集群状态每 5 分钟自动同步一次</span>
+            <span class="banner__desc" style="display:block">连接凭证即将到期时会在列表中标红，并在到期前 7 天站内提醒；Token 失效后该连接下的集群统一显示为离线。</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 视图 2：纳管 Rancher ---------- -->
+    <section class="view" id="view-conn">
+      <div class="crumb">设置 / <b>集群管理</b> / Rancher 连接 / 纳管 Rancher</div>
+      <h1 class="page__title">纳管 Rancher</h1>
+      <p class="page__desc">纳管一个 Rancher 实例后，其下全部集群自动同步到集群管理列表，无需逐个添加；集群在流水线中被直接选用，连接凭证不在部署步骤里重复配置。</p>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>连接名称</label>
+        <input class="input" value="生产环境 Rancher" readonly>
+        <div class="hint">仅用于在集群管理列表中标识这个 Rancher 来源，不会修改 Rancher 侧的任何配置。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">
+          <span class="req">*</span>Rancher 服务地址
+          <span class="icon" title="Rancher 控制台的访问地址">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.3v3.9" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="4.8" r=".85" fill="currentColor" stroke="none"/></svg>
+          </span>
+        </label>
+        <input class="input" value="https://rancher.gitee.internal" readonly>
+        <div class="hint">填写 Rancher 控制台的访问地址，须带协议头。例如 <code>https://rancher.example.com</code></div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">API 路径前缀 <span class="opt">可选</span></label>
+        <input class="input" placeholder="例如 /rancher，Rancher 挂在反向代理子路径下时填写" readonly>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>证书校验</label>
+        <div class="seg" id="certSeg">
+          <button class="is-on" data-cert="verify">校验（默认）</button>
+          <button data-cert="skip">跳过校验</button>
+        </div>
+      </div>
+
+      <div class="field" id="caField">
+        <label class="field__label">CA 证书 <span class="opt">可选</span></label>
+        <textarea class="textarea" readonly>-----BEGIN CERTIFICATE-----
+MIIDdzCCAl+gAwIBAgIEbG9jYWwwDQYJKoZIhvcNAQELBQAwXzELMAkGA1UE
+BhMCQ04xEDAOBgNVBAgMB0JlaWppbmc=
+-----END CERTIFICATE-----</textarea>
+        <div class="hint">私有化环境使用自签证书时上传 CA，用于校验 Rancher 服务端身份；切换为「跳过校验」后该项隐藏。</div>
+      </div>
+
+      <div class="field">
+        <div class="field__label">
+          <span class="req">*</span>连接凭证
+          <button class="inline-act" data-goto="cred">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 2.2v7.6M2.2 6h7.6"/></svg>
+            新建凭证
+          </button>
+        </div>
+        <div class="vsel" data-select>
+          <button class="vsel__box" data-trigger aria-expanded="false">
+            <span class="vsel__value" data-value>rancher-prod-token</span>
+            <span class="vsel__affix">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.3L6 7.8l3.5-3.5"/></svg>
+            </span>
+          </button>
+          <div class="vsel__panel" data-panel hidden>
+            <div class="vopt is-selected" data-opt="rancher-prod-token" data-display="rancher-prod-token">
+              <div class="vopt__main">rancher-prod-token</div>
+              <div class="vopt__sub">项目级 Token · 2026-11-30 过期</div>
+            </div>
+            <div class="vopt" data-opt="rancher-test-token" data-display="rancher-test-token">
+              <div class="vopt__main">rancher-test-token</div>
+              <div class="vopt__sub">项目级 Token · 2026-12-15 过期</div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">仅可选择类型为「Rancher API Token」的凭证。建议使用项目级 Token，权限范围最小。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">描述 <span class="opt">可选</span></label>
+        <input class="input" placeholder="例如：生产环境全部 K8s 集群，由基础架构组维护" readonly>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn--primary" id="testBtn">测试连接</button>
+        <button class="btn">保存</button>
+        <button class="btn">取消</button>
+      </div>
+
+      <div class="banner banner--ok" id="testBanner">
+        <span class="banner__ico">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>
+        </span>
+        <span>
+          <span class="banner__title">连接成功</span>
+          <span class="banner__desc" style="display:block">已连接 Rancher v2.9.3，当前凭证可访问 6 个集群，其中 3 个已出现在集群管理列表。</span>
+        </span>
+        <button class="banner__act" data-goto="cluster">查看集群列表</button>
+      </div>
+    </section>
+
+    <!-- ---------- 视图 2：新建凭证 ---------- -->
+    <section class="view" id="view-cred">
+      <div class="crumb">流水线设置 / <b>凭证管理</b> / 新建凭证</div>
+      <h1 class="page__title">新建凭证</h1>
+      <p class="page__desc">用于连接 Rancher。Rancher API Token 与主机绑定，流水线部署步骤中无需重复选择。</p>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>凭证名称</label>
+        <input class="input" value="rancher-prod-token" readonly>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>凭证类型</label>
+        <div class="vsel" data-select>
+          <button class="vsel__box" data-trigger aria-expanded="false">
+            <span class="vsel__value" data-value>Rancher API Token</span>
+            <span class="vsel__affix">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.3L6 7.8l3.5-3.5"/></svg>
+            </span>
+          </button>
+          <div class="vsel__panel" data-panel hidden>
+            <div class="vopt" data-opt="userpass"><div class="vopt__main">用户名密码</div><div class="vopt__sub">用于镜像仓库、代码库等基础认证</div></div>
+            <div class="vopt" data-opt="sshkey"><div class="vopt__main">SSH 私钥</div><div class="vopt__sub">用于部署到物理主机</div></div>
+            <div class="vopt is-selected" data-opt="rancher-token"><div class="vopt__main">Rancher API Token</div><div class="vopt__sub">用于连接 Rancher 托管集群</div></div>
+          </div>
+        </div>
+        <div class="hint">在 Rancher 中通过「用户头像 → API &amp; Keys → 添加密钥」创建，作用域建议选择目标项目，而非全局。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>API Token</label>
+        <div class="iaffix">
+          <input class="input" type="password" value="token-9f2kd83mx1pz7qw4" readonly>
+          <button class="iaffix__btn" id="eyeBtn" title="显示 / 隐藏">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg>
+          </button>
+        </div>
+        <div class="hint">粘贴 Rancher 生成的 Token。凭证内容加密存储，保存后仅支持重新输入，不支持查看原文。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">过期时间 <span class="opt">可选</span></label>
+        <input class="input" value="2026-11-30" readonly>
+        <div class="hint">Rancher 2.8 及以上版本 API Token 默认 90 天后过期，填写后将在到期前 7 天提醒重新配置。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">描述 <span class="opt">可选</span></label>
+        <input class="input" placeholder="例如：生产环境项目级 Token，仅授权 payment / order 命名空间" readonly>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn--primary">保存</button>
+        <button class="btn">取消</button>
+      </div>
+
+      <div class="banner banner--info">
+        <span class="banner__ico">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.3v3.9" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="4.8" r=".85" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <span>
+          <span class="banner__title">此凭证已被 1 个 Rancher 连接引用</span>
+          <span class="banner__desc" style="display:block">生产环境 Rancher（3 个集群）。更新 Token 后，该连接下的集群会自动重新同步。</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- ---------- 视图 4：流水线中引用 ---------- -->
+    <section class="view" id="view-step">
+      <div class="crumb">流水线 / <b>java-maven-pipe</b> / 任务配置</div>
+      <h1 class="page__title">部署到 K8s</h1>
+      <p class="page__desc">集群已在「集群管理」里统一纳管，这里直接选目标集群与命名空间——不再有「主机」这一层，凭证跟随集群所属的 Rancher 连接。</p>
+
+      <div class="field">
+        <label class="field__label">步骤名称</label>
+        <input class="input" value="部署到 K8s" readonly>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>集群</label>
+        <div class="vsel" data-select data-cluster>
+          <button class="vsel__box" data-trigger aria-expanded="false">
+            <span class="vsel__value" id="clusterValue">prod-shanghai-01</span>
+            <span class="vsel__affix">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.3L6 7.8l3.5-3.5"/></svg>
+            </span>
+          </button>
+          <div class="vsel__panel" data-panel id="clusterPanel" hidden></div>
+        </div>
+        <div class="hint">集群来自「集群管理」，按 Rancher 连接分组展示；状态为「离线」的集群无法下发部署。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>命名空间</label>
+        <div class="vsel" data-select data-ns>
+          <button class="vsel__box" data-trigger aria-expanded="false">
+            <span class="vsel__value" id="nsValue">payment</span>
+            <span class="vsel__affix">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.3L6 7.8l3.5-3.5"/></svg>
+            </span>
+          </button>
+          <div class="vsel__panel" data-panel id="nsPanel" hidden></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field__label">凭证</label>
+        <input class="input input--readonly" value="继承连接凭证 · rancher-prod-token" readonly>
+        <div class="hint">凭证跟随集群所属的 Rancher 连接，无需在步骤中重复选择；更换集群即切换凭证。直连集群使用自身的 kubeconfig 凭证。</div>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>部署方式</label>
+        <div class="seg">
+          <button class="is-on">kubectl apply</button>
+          <button>Helm</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field__label"><span class="req">*</span>清单路径</label>
+        <input class="input" value="deploy/prod.yaml" readonly>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn--primary">保存</button>
+        <button class="btn">取消</button>
+      </div>
+    </section>
+
+    <!-- ---------- 视图 5：运行详情 ---------- -->
+    <section class="view" id="view-run">
+      <div class="crumb">流水线 / <b>java-maven-pipe</b> / 运行 #1284</div>
+      <h1 class="page__title">运行 #1284</h1>
+
+      <div class="runbar">
+        <span>触发方式 <b>手动</b></span>
+        <span>分支 <b>master</b></span>
+        <span>提交 <b>a1b2c3d</b></span>
+        <span>总耗时 <b>3m12s</b></span>
+        <span>状态 <b class="is-run" id="runStatus">进行中</b></span>
+      </div>
+
+      <div class="demobar">
+        <span>原型演示 · 卡片状态</span>
+        <button class="is-on" data-state="run">进行中</button>
+        <button data-state="ok">部署成功</button>
+        <button data-state="warn">就绪超时</button>
+        <button data-state="err">下发失败</button>
+      </div>
+
+      <div class="tlist">
+        <div class="tcard">
+          <div class="tcard__hd">
+            <span class="tcard__ico is-ok">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>
+            </span>
+            <span class="tcard__name">代码检出</span>
+            <span class="tcard__meta">8s</span>
+          </div>
+        </div>
+
+        <div class="tcard">
+          <div class="tcard__hd">
+            <span class="tcard__ico is-ok">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>
+            </span>
+            <span class="tcard__name">Maven 构建</span>
+            <span class="tcard__meta">46s</span>
+            <button class="tcard__act">查看日志</button>
+          </div>
+        </div>
+
+        <div class="tcard">
+          <div class="tcard__hd">
+            <span class="tcard__ico is-ok">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>
+            </span>
+            <span class="tcard__name">镜像构建与推送</span>
+            <span class="tcard__meta">1m36s</span>
+            <button class="tcard__act">查看日志</button>
+          </div>
+        </div>
+
+        <div class="tcard tcard--main" id="deployCard"></div>
+
+        <div class="tcard">
+          <div class="tcard__hd">
+            <span class="tcard__ico">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.4" stroke-dasharray="2.4 2.4"/></svg>
+            </span>
+            <span class="tcard__name" style="color:#86909c">通知</span>
+            <span class="chip chip--muted">未执行</span>
+            <span class="tcard__meta">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- ============ ② 对照区 ============ -->
+<section class="compare">
+  <h2 class="compare__title">菜单结构：集群管理独立于主机管理</h2>
+  <p class="compare__desc">集群（K8s / Rancher）不再作为「主机」的一种类型，改为设置下的一级菜单，与「主机管理」平级。主机管理只保留服务器资产的语义；集群的纳管来源、状态、命名空间集中在集群管理里。</p>
+
+  <div class="states">
+    <div class="state">
+      <div class="state__cap">调整前<span>集群藏在主机管理里</span></div>
+      <div class="menu-tree">
+        <div>设置</div>
+        <div class="l1"><s>主机管理　→　类型：Rancher / K8s / SSH</s></div>
+        <div class="l2">凭证管理</div>
+        <div class="l2">变量管理</div>
+      </div>
+    </div>
+    <div class="state">
+      <div class="state__cap">调整后<span>集群管理是独立一级菜单</span></div>
+      <div class="menu-tree">
+        <div>设置</div>
+        <div class="l1"><em>集群管理　→　集群 / Rancher 连接</em></div>
+        <div class="l1">主机管理　→　物理主机、SSH 资产</div>
+        <div class="l2">凭证管理</div>
+        <div class="l2">变量管理</div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="compare__title">「测试连接」的结果状态</h2>
+  <p class="compare__desc">同一个状态横幅组件，承载 5 种结果。左侧为状态口径，右侧为实际呈现。失败态均给出可执行的下一步动作，而不是只报错误码。</p>
+
+  <div class="states">
+    <div class="state">
+      <div class="state__cap">连接成功<span>凭证可用、目标集群可达</span></div>
+      <div class="banner banner--ok">
+        <span class="banner__ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg></span>
+        <span>
+          <span class="banner__title">连接成功</span>
+          <span class="banner__desc" style="display:block">已连接 Rancher v2.9.3，当前凭证可访问 6 个集群，其中 3 个已出现在集群管理列表。</span>
+        </span>
+        <span class="banner__act">查看集群列表</span>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">证书不受信<span>私有化自签证书未上传 CA</span></div>
+      <div class="banner banner--err">
+        <span class="banner__ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.4"/><path d="M6 6l4 4M10 6l-4 4" stroke-linecap="round" stroke-width="1.4"/></svg></span>
+        <span>
+          <span class="banner__title">Rancher 服务端证书不受信任</span>
+          <span class="banner__desc" style="display:block">无法校验服务端身份。请上传 CA 证书，或在确认网络可信后切换为「跳过校验」。</span>
+        </span>
+        <span class="banner__act">上传 CA 证书</span>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">Token 已失效<span>Rancher 默认 90 天有效期</span></div>
+      <div class="banner banner--err">
+        <span class="banner__ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.4"/><path d="M6 6l4 4M10 6l-4 4" stroke-linecap="round" stroke-width="1.4"/></svg></span>
+        <span>
+          <span class="banner__title">API Token 已失效</span>
+          <span class="banner__desc" style="display:block">该 Token 已于 2026-09-30 过期。请在 Rancher 重新生成 Token 后更新此凭证。</span>
+        </span>
+        <span class="banner__act">更新凭证</span>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">权限不足<span>Token 作用域与目标命名空间不匹配</span></div>
+      <div class="banner banner--warn">
+        <span class="banner__ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M8 2.6l5.6 9.8H2.4L8 2.6z"/><path d="M8 6.6v2.6" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="11" r=".8" fill="currentColor" stroke="none"/></svg></span>
+        <span>
+          <span class="banner__title">凭证权限不足</span>
+          <span class="banner__desc" style="display:block">当前 Token 为只读作用域，无法在命名空间 payment 中创建资源。请改用项目级 Token。</span>
+        </span>
+        <span class="banner__act">更换凭证</span>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">集群不可达<span>Rancher 到下游集群的 agent 中断</span></div>
+      <div class="banner banner--warn">
+        <span class="banner__ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M8 2.6l5.6 9.8H2.4L8 2.6z"/><path d="M8 6.6v2.6" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="11" r=".8" fill="currentColor" stroke="none"/></svg></span>
+        <span>
+          <span class="banner__title">目标集群暂时不可达</span>
+          <span class="banner__desc" style="display:block">Rancher 中 prod-dr-03 的连接已中断，部署无法下发。请先在 Rancher 确认集群状态，或改选其他集群。</span>
+        </span>
+        <span class="banner__act">改选集群</span>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="compare__title">部署任务卡片 · 结论的四种状态</h2>
+  <p class="compare__desc">部署结论拆成两行：<code>下发结果</code> 与 <code>就绪状态</code>。前者是 kubectl / helm 有没有把资源提交成功，后者是工作负载有没有真的起来。<strong>就绪未完成时给中间态，不倒推成失败</strong>；只有下发本身失败，卡片才算部署失败。四种状态可在上方主场景里点着切。</p>
+
+  <div class="states">
+    <div class="state">
+      <div class="state__cap">进行中 · 就绪未完成<span>卡片整体标「部署中」，不显示失败</span></div>
+      <div class="conc conc--bare">
+        <div class="conc__row"><span class="conc__k">下发结果</span><span class="conc__v conc__v--ok">已下发 · 12 个资源已提交（3 created / 9 unchanged）</span></div>
+        <div class="conc__row"><span class="conc__k">就绪状态</span><span class="conc__v conc__v--run">等待就绪 · payment-api 2/3 副本可用，1 个正在启动</span></div>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">部署成功<span>两行都绿才是终态成功</span></div>
+      <div class="conc conc--bare">
+        <div class="conc__row"><span class="conc__k">下发结果</span><span class="conc__v conc__v--ok">应用成功 · 12 个资源已更新（3 created / 9 unchanged）</span></div>
+        <div class="conc__row"><span class="conc__k">就绪状态</span><span class="conc__v conc__v--ok">已就绪 · payment-api 3/3 副本可用</span></div>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">就绪超时<span>下发成功但副本没起齐，标「已下发 · 未就绪」</span></div>
+      <div>
+        <div class="conc conc--bare">
+          <div class="conc__row"><span class="conc__k">下发结果</span><span class="conc__v conc__v--ok">应用成功 · 12 个资源已更新</span></div>
+          <div class="conc__row"><span class="conc__k">就绪状态</span><span class="conc__v conc__v--warn">就绪超时 · payment-api 2/3 副本可用，1 个未就绪（超过 300s）</span></div>
+        </div>
+        <div class="reason reason--warn"><b>超时原因</b>deployment "payment-api" 未在 300s 内达到期望副本数（2/3）。常见原因：镜像拉取失败、探针不通过、资源配额不足。</div>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state__cap">下发失败<span>唯一算「部署失败」的情况，卡片挂重试</span></div>
+      <div>
+        <div class="conc conc--bare">
+          <div class="conc__row"><span class="conc__k">下发结果</span><span class="conc__v conc__v--err">应用失败 · 1 个资源被拒绝，其余 11 个未执行</span></div>
+          <div class="conc__row"><span class="conc__k">就绪状态</span><span class="conc__v conc__v--muted">未执行 · 下发失败后不进入就绪检查</span></div>
+        </div>
+        <div class="reason"><b>失败原因</b>admission webhook "policy.internal" denied the request: 镜像标签 :latest 不允许用于生产命名空间。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 规格速查 -->
+  <div class="spec">
+    <table>
+      <tbody>
+        <tr><th>表单布局</th><td>单列一行一字段，容器最大宽度 <code>760px</code>，无卡片外框</td></tr>
+        <tr><th>输入框</th><td>高 <code>32px</code>，圆角 <code>2px</code>，边框 <span class="swatch"><i style="background:#dadee2"></i>#dadee2</span>；聚焦 / 展开时边框 <span class="swatch"><i style="background:#1677ff"></i>#1677ff</span> + <code>0 0 0 2px rgba(5,145,255,.10)</code></td></tr>
+        <tr><th>文本域（CA 证书）</th><td>等宽字体 <code>13px / 行高 20px</code>，最小高度 <code>88px</code>，可纵向拉伸</td></tr>
+        <tr><th>字段标签</th><td><code>14px / 行高 22px</code>，色 <span class="swatch"><i style="background:#1f2e53"></i>#1f2e53</span>；必填星号 <span class="swatch"><i style="background:#ff4d4f"></i>#ff4d4f</span>；可选标记 <code>12px</code> 灰字</td></tr>
+        <tr><th>辅助说明</th><td><code>12px / 行高 20px</code>，色 <span class="swatch"><i style="background:#4e5969"></i>#4e5969</span>，距输入框 <code>4px</code></td></tr>
+        <tr><th>字段间距</th><td>字段之间 <code>14px</code></td></tr>
+        <tr><th>下拉面板</th><td>与输入框等宽、下偏移 <code>4px</code>，内边距 <code>4px 0</code>，圆角 <code>2px</code>，无边框、无行分隔线，超过 <code>340px</code> 内部滚动</td></tr>
+        <tr><th>下拉选项行</th><td>两行式 <code>54px</code>（主信息 <code>14px/24px</code> + 辅助信息 <code>10px/18px</code>）；单行式 <code>40px</code></td></tr>
+        <tr><th>状态横幅</th><td>内边距 <code>9px 12px</code>，圆角 <code>2px</code>，标题 <code>13px/500</code>，描述 <code>12px/20px</code>，右侧动作链接 <code>12px</code> 主色</td></tr>
+        <tr><th>语义色</th><td>成功 <span class="swatch"><i style="background:#00b42a"></i>#00b42a</span>、警告 <span class="swatch"><i style="background:#ff7d00"></i>#ff7d00</span>、危险 <span class="swatch"><i style="background:#ff4d4f"></i>#ff4d4f</span>、主色 <span class="swatch"><i style="background:#1677ff"></i>#1677ff</span></td></tr>
+        <tr><th>菜单结构</th><td>设置 → <code>集群管理</code>，与「主机管理」平级；集群管理内含「集群」「Rancher 连接」两个页签</td></tr>
+        <tr><th>列表页布局</th><td>列表页容器宽度 <code>1080px</code>，表单页仍为 <code>760px</code>；表格 1px 边框 <span class="swatch"><i style="background:#ececec"></i>#ececec</span>、圆角 <code>2px</code>，表头 <code>12px</code> 灰字、底色 <span class="swatch"><i style="background:#fafafa"></i>#fafafa</span>，单元格内边距 <code>10px 12px</code></td></tr>
+        <tr><th>页签 tabs</th><td>高 <code>36px</code>、间距 <code>24px</code>；选中项主色文字 + 底部 <code>2px</code> 主色指示条；页签内数量标记 <code>12px</code> 灰字</td></tr>
+        <tr><th>级联规则</th><td>集群 → 命名空间（两级）；集群下拉按 Rancher 连接分组，切换集群时重置命名空间</td></tr>
+        <tr><th>任务卡片</th><td>1px 边框 <span class="swatch"><i style="background:#ececec"></i>#ececec</span>、圆角 <code>2px</code>、无阴影；卡片头最小高 <code>44px</code>、内边距 <code>6px 12px</code>，卡片间距 <code>8px</code></td></tr>
+        <tr><th>状态标签 chip</th><td>高 <code>20px</code>、内边距 <code>0 6px</code>、圆角 <code>2px</code>、字号 <code>12px</code>；四态底色 <span class="swatch"><i style="background:#e8ffea"></i>#e8ffea</span> / <span class="swatch"><i style="background:#e8f3ff"></i>#e8f3ff</span> / <span class="swatch"><i style="background:#fff7e8"></i>#fff7e8</span> / <span class="swatch"><i style="background:#ffece8"></i>#ffece8</span></td></tr>
+        <tr><th>卡片内字段区</th><td>标签列固定 <code>76px</code>，标签 <code>13px</code> 灰字、值 <code>13px</code> 主文字；行距 <code>3px</code>，补充说明 <code>12px</code> 灰字、左距 <code>6px</code></td></tr>
+        <tr><th>结论区</th><td>与字段区之间用 <code>1px</code> 虚线分隔，上内边距 <code>10px</code>，两行间距 <code>6px</code>；标签列固定 <code>68px</code>、字号 <code>12px</code></td></tr>
+        <tr><th>结论文案色</th><td>成功 <span class="swatch"><i style="background:#0f7a24"></i>#0f7a24</span>、进行中 <span class="swatch"><i style="background:#0e5bb5"></i>#0e5bb5</span>、警告 <span class="swatch"><i style="background:#a35a00"></i>#a35a00</span>、失败 <span class="swatch"><i style="background:#b32b1b"></i>#b32b1b</span>，未执行用辅助灰</td></tr>
+        <tr><th>失败 / 超时原因</th><td>等宽字体 <code>12px / 行高 20px</code>，内边距 <code>8px 10px</code>、圆角 <code>2px</code>；失败底色 <span class="swatch"><i style="background:#ffece8"></i>#ffece8</span>，超时用警告底色</td></tr>
+        <tr><th>卡片内动作</th><td>「查看日志」「重试」按钮高 <code>24px</code>、内边距 <code>0 8px</code>、字号 <code>12px</code>、主色文字；无日志可看时只留「重试」</td></tr>
+        <tr><th>结论口径</th><td>下发成功 + 就绪完成 = 部署成功；下发成功 + 就绪等待中 = 部署中（中间态）；下发成功 + 就绪超时 = 已下发 · 未就绪；下发失败 = 部署失败</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  var URLS = {
+    cluster: 'https://pipe.gitee.internal/pipeline/settings/clusters',
+    conn:    'https://pipe.gitee.internal/pipeline/settings/clusters/rancher/new',
+    cred:    'https://pipe.gitee.internal/pipeline/settings/credentials/new?type=rancher-token',
+    step:    'https://pipe.gitee.internal/pipeline/java-maven-pipe/edit#step-deploy-k8s',
+    run:     'https://pipe.gitee.internal/pipeline/java-maven-pipe/runs/1284'
+  };
+
+  var CONNS = [
+    { key: 'prod', name: '生产环境 Rancher', clusters: [
+      { id: 'c-m-8k2np', name: 'prod-shanghai-01', state: '在线', ns: ['payment', 'order', 'gateway'] },
+      { id: 'c-m-3j9xq', name: 'prod-beijing-02', state: '在线', ns: ['payment', 'settle'] },
+      { id: 'c-m-7p1wz', name: 'prod-dr-03',     state: '离线', ns: ['payment'] }
+    ] },
+    { key: 'test', name: '测试环境 Rancher', clusters: [
+      { id: 'c-m-2b6yt', name: 'test-dev-01', state: '在线', ns: ['sandbox', 'default'] }
+    ] },
+    { key: 'direct', name: '直连集群 · kubeconfig', clusters: [
+      { id: 'k8s-staging', name: 'k8s-staging', state: '在线', ns: ['staging', 'default'] }
+    ] }
+  ];
+
+  function closeAll() {
+    document.querySelectorAll('.vsel__panel').forEach(function (p) { p.hidden = true; });
+    document.querySelectorAll('.vsel__box').forEach(function (b) {
+      b.classList.remove('is-open');
+      b.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var trig = e.target.closest('.vsel__box');
+    if (trig) {
+      var root = trig.closest('[data-select]');
+      var panel = root.querySelector('[data-panel]');
+      var willOpen = panel.hidden;
+      closeAll();
+      if (willOpen) {
+        panel.hidden = false;
+        trig.classList.add('is-open');
+        trig.setAttribute('aria-expanded', 'true');
+      }
+      return;
+    }
+
+    if (e.target.closest('.vgrp')) { return; }
+
+    var opt = e.target.closest('[data-opt]');
+    if (opt) {
+      var sel = opt.closest('[data-select]');
+      var valEl = sel.querySelector('[data-value]');
+      sel.querySelectorAll('.vopt').forEach(function (o) { o.classList.remove('is-selected'); });
+      opt.classList.add('is-selected');
+      valEl.textContent = opt.getAttribute('data-display') || opt.querySelector('.vopt__main').textContent;
+      valEl.classList.remove('is-ph');
+      closeAll();
+      if (sel.hasAttribute('data-cluster')) { onClusterChange(opt.getAttribute('data-opt')); }
+      return;
+    }
+
+    closeAll();
+  });
+
+  // ---- 集群列表：按 Rancher 连接分组渲染 ----
+  function renderClusterPanel() {
+    var html = '';
+    CONNS.forEach(function (c) {
+      html += '<div class="vgrp">' + c.name + '</div>';
+      c.clusters.forEach(function (cl) {
+        html += '<div class="vopt" data-opt="' + cl.id + '">' +
+                '<div class="vopt__main">' + cl.name + '</div>' +
+                '<div class="vopt__sub">' + cl.id + ' · 集群状态：' + cl.state + '</div>' +
+                '</div>';
+      });
+    });
+    document.getElementById('clusterPanel').innerHTML = html;
+  }
+
+  function findCluster(id) {
+    for (var i = 0; i < CONNS.length; i++) {
+      var list = CONNS[i].clusters;
+      for (var j = 0; j < list.length; j++) { if (list[j].id === id) { return list[j]; } }
+    }
+    return null;
+  }
+
+  // ---- 集群 → 命名空间 ----
+  function onClusterChange(id) {
+    var c = findCluster(id);
+    fillNs(c ? c.ns : []);
+    var nv = document.getElementById('nsValue');
+    nv.textContent = c && c.ns.length ? c.ns[0] : '该集群暂无命名空间';
+    nv.classList.toggle('is-ph', !(c && c.ns.length));
+    if (c) { markSelected('nsPanel', c.ns[0]); }
+  }
+
+  function resetNs() {
+    var np = document.getElementById('nsPanel');
+    np.innerHTML = '';
+    var nv = document.getElementById('nsValue');
+    nv.textContent = '请先选择集群';
+    nv.classList.add('is-ph');
+  }
+
+  function fillNs(list) {
+    document.getElementById('nsPanel').innerHTML = list.map(function (n) {
+      return '<div class="vopt vopt--one" data-opt="' + n + '">' +
+             '<div class="vopt__main">' + n + '</div></div>';
+    }).join('');
+  }
+
+  function markSelected(panelId, val) {
+    document.getElementById(panelId).querySelectorAll('.vopt').forEach(function (o) {
+      o.classList.toggle('is-selected', o.getAttribute('data-opt') === val);
+    });
+  }
+
+  // ---- 运行详情：部署任务卡片（结论随状态变化） ----
+  var ICON = {
+    ok:   '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>',
+    run:  '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 4.8v3.5l2.4 1.5"/></svg>',
+    warn: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M8 2.6l5.6 9.8H2.4L8 2.6z"/><path d="M8 6.6v2.6" stroke-linecap="round" stroke-width="1.4"/><circle cx="8" cy="11" r=".8" fill="currentColor" stroke="none"/></svg>',
+    err:  '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.4"/><path d="M6 6l4 4M10 6l-4 4" stroke-linecap="round" stroke-width="1.4"/></svg>'
+  };
+
+  var DEPLOY = {
+    run: {
+      tone: 'run', label: '部署中', meta: '42s',
+      time: '17:31:08 → 进行中 · 已耗时 42s',
+      apply: ['已下发 · 12 个资源已提交（3 created / 9 unchanged）', 'ok'],
+      ready: ['等待就绪 · payment-api 2/3 副本可用，1 个正在启动', 'run'],
+      acts: ['查看日志'],
+      runStatus: ['进行中', 'is-run']
+    },
+    ok: {
+      tone: 'ok', label: '部署成功', meta: '42s',
+      time: '17:31:08 → 17:31:50 · 耗时 42s',
+      apply: ['应用成功 · 12 个资源已更新（3 created / 9 unchanged）', 'ok'],
+      ready: ['已就绪 · payment-api 3/3 副本可用', 'ok'],
+      acts: ['查看日志'],
+      runStatus: ['成功', 'is-ok']
+    },
+    warn: {
+      tone: 'warn', label: '已下发 · 未就绪', meta: '5m42s',
+      time: '17:31:08 → 17:36:50 · 耗时 5m42s',
+      apply: ['应用成功 · 12 个资源已更新', 'ok'],
+      ready: ['就绪超时 · payment-api 2/3 副本可用，1 个未就绪（超过 300s）', 'warn'],
+      reason: ['超时原因', 'deployment "payment-api" 未在 300s 内达到期望副本数（2/3）。常见原因：镜像拉取失败、探针不通过、资源配额不足。'],
+      acts: ['查看 Pod 事件', '重试'],
+      runStatus: ['成功 · 有告警', 'is-warn']
+    },
+    err: {
+      tone: 'err', label: '部署失败', meta: '6s',
+      time: '17:31:08 → 17:31:14 · 耗时 6s',
+      apply: ['应用失败 · 1 个资源被拒绝，其余 11 个未执行', 'err'],
+      ready: ['未执行 · 下发失败后不进入就绪检查', 'muted'],
+      reason: ['失败原因', 'admission webhook "policy.internal" denied the request: 镜像标签 :latest 不允许用于生产命名空间。'],
+      acts: ['查看日志', '重试'],
+      runStatus: ['失败', 'is-err']
+    }
+  };
+
+  var KV = [
+    ['目标集群', 'prod-shanghai-01', '· Rancher 连接：生产环境 Rancher · c-m-8k2np'],
+    ['命名空间', 'payment', ''],
+    ['部署版本', 'registry.internal/payment-api:v2.14.0', '· 提交 a1b2c3d'],
+    ['部署方式', 'kubectl apply', '· deploy/prod.yaml']
+  ];
+
+  function renderDeployCard(key) {
+    var d = DEPLOY[key];
+    var h = '<div class="tcard__hd">' +
+      '<span class="tcard__ico is-' + d.tone + '">' + ICON[d.tone] + '</span>' +
+      '<span class="tcard__name">部署到 K8s</span>' +
+      '<span class="chip chip--' + d.tone + '">' + d.label + '</span>' +
+      '<span class="tcard__meta">' + d.meta + '</span>';
+    d.acts.forEach(function (a) { h += '<button class="tcard__act">' + a + '</button>'; });
+    h += '</div><div class="tcard__bd">';
+    KV.forEach(function (r) {
+      h += '<div class="kv__row"><span class="kv__k">' + r[0] + '</span><span class="kv__v">' + r[1] +
+           (r[2] ? '<span class="kv__sub">' + r[2] + '</span>' : '') + '</span></div>';
+    });
+    h += '<div class="kv__row"><span class="kv__k">执行时间</span><span class="kv__v">' + d.time + '</span></div>';
+    h += '<div class="conc">' +
+         '<div class="conc__row"><span class="conc__k">下发结果</span><span class="conc__v conc__v--' + d.apply[1] + '">' + d.apply[0] + '</span></div>' +
+         '<div class="conc__row"><span class="conc__k">就绪状态</span><span class="conc__v conc__v--' + d.ready[1] + '">' + d.ready[0] + '</span></div>' +
+         '</div>';
+    if (d.reason) {
+      h += '<div class="reason' + (key === 'warn' ? ' reason--warn' : '') + '"><b>' + d.reason[0] + '</b>' + d.reason[1] + '</div>';
+    }
+    h += '</div>';
+    document.getElementById('deployCard').innerHTML = h;
+
+    var rs = document.getElementById('runStatus');
+    rs.textContent = d.runStatus[0];
+    rs.className = d.runStatus[1];
+  }
+
+  document.querySelectorAll('.demobar button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.demobar button').forEach(function (x) { x.classList.remove('is-on'); });
+      b.classList.add('is-on');
+      renderDeployCard(b.getAttribute('data-state'));
+    });
+  });
+
+  // ---- 集群管理：页签切换 ----
+  function switchTab(key) {
+    document.querySelectorAll('#clusterTabs button').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tab') === key);
+    });
+    document.querySelectorAll('#view-cluster [data-pane]').forEach(function (p) {
+      p.hidden = (p.getAttribute('data-pane') !== key);
+    });
+  }
+  document.querySelectorAll('#clusterTabs button').forEach(function (b) {
+    b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+  });
+
+  // ---- 视图切换 ----
+  function goto(key) {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('is-on'); });
+    document.getElementById('view-' + key).classList.add('is-on');
+    document.querySelectorAll('.stagenav button').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-goto') === key);
+    });
+    document.getElementById('browserUrl').textContent = URLS[key];
+  }
+
+  document.querySelectorAll('[data-goto]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      goto(btn.getAttribute('data-goto'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  // ---- 证书校验切换 ----
+  document.querySelectorAll('#certSeg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#certSeg button').forEach(function (x) { x.classList.remove('is-on'); });
+      b.classList.add('is-on');
+      document.getElementById('caField').hidden = (b.getAttribute('data-cert') === 'skip');
+    });
+  });
+
+  // ---- Token 显示 / 隐藏 ----
+  document.getElementById('eyeBtn').addEventListener('click', function () {
+    var inp = this.parentNode.querySelector('.input');
+    inp.type = (inp.type === 'password') ? 'text' : 'password';
+  });
+
+  // ---- 测试连接 ----
+  document.getElementById('testBtn').addEventListener('click', function () {
+    var b = document.getElementById('testBanner');
+    b.hidden = false;
+    b.style.transition = 'none';
+    b.style.opacity = '0';
+    setTimeout(function () { b.style.transition = 'opacity .18s'; b.style.opacity = '1'; }, 20);
+  });
+
+  // ---- 初始化：集群 = prod-shanghai-01，命名空间 = payment ----
+  (function init() {
+    renderClusterPanel();
+    var cv = document.getElementById('clusterValue');
+    cv.textContent = 'prod-shanghai-01';
+    cv.classList.remove('is-ph');
+    markSelected('clusterPanel', 'c-m-8k2np');
+    fillNs(findCluster('c-m-8k2np').ns);
+    var nv = document.getElementById('nsValue');
+    nv.textContent = 'payment';
+    nv.classList.remove('is-ph');
+    markSelected('nsPanel', 'payment');
+    renderDeployCard('run');
+    // 支持 #cluster / #conn / #cred / #step / #run 深链；#run:ok 直达卡片某一状态；#cluster:conns 直达连接页签
+    var parts = (location.hash || '').replace('#', '').split(':');
+    if (URLS[parts[0]]) { goto(parts[0]); }
+    if (parts[1] && DEPLOY[parts[1]]) {
+      renderDeployCard(parts[1]);
+      document.querySelectorAll('.demobar button').forEach(function (b) {
+        b.classList.toggle('is-on', b.getAttribute('data-state') === parts[1]);
+      });
+    }
+    if (parts[1] === 'clusters' || parts[1] === 'conns') { switchTab(parts[1]); }
+  })();
+</script>
+</body>
+</html>

@@ -4,15 +4,12 @@ import type { MenuProps } from 'antd';
 import {
   CaretDownOutlined,
   CaretRightOutlined,
-  FolderOutlined,
+  EditOutlined,
   MoreOutlined,
   PlusOutlined,
-  PushpinFilled,
-  PushpinOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import {
-  PIPELINE_GROUPS,
   PIPELINE_GROUP_TREE,
   type PipelineGroupTreeNode,
 } from '../../data/mockPipelineGroups';
@@ -29,11 +26,14 @@ import '../../styles/pipeline.css';
 interface PipelineGroupSidebarProps {
   selectedGroupId: string;
   searchText: string;
-  groupCounts: Record<string, number>;
   pinnedGroupIds: string[];
   onTogglePinGroup: (groupId: string) => void;
   onSelectGroup: (groupId: string) => void;
   onSearchChange: (text: string) => void;
+  /** 0904迭代：已置顶分区下的流水分组总数（视图条数） */
+  pinnedCount?: number;
+  /** 0904迭代：全部流水线分区下的流水分组总数（视图条数） */
+  allCount?: number;
 }
 
 /** 演示用企业密级上限 */
@@ -42,11 +42,12 @@ const ENTERPRISE_CEILING: SecurityLevel = 'jimi';
 export function PipelineGroupSidebar({
   selectedGroupId,
   searchText,
-  groupCounts,
   pinnedGroupIds,
   onTogglePinGroup,
   onSelectGroup,
   onSearchChange,
+  pinnedCount,
+  allCount,
 }: PipelineGroupSidebarProps) {
   /* ── 展开状态 ── */
   const [expandedIds, setExpandedIds] = useState<string[]>(() =>
@@ -54,10 +55,15 @@ export function PipelineGroupSidebar({
       (n) => n.childIds && n.childIds.length > 0,
     ).map((n) => n.id),
   );
+  /* 0904迭代：两个分区（已置顶 / 全部流水线）各自的折叠态 */
+  const [pinnedExpanded, setPinnedExpanded] = useState(true);
+  const [allExpanded, setAllExpanded] = useState(true);
 
   /* ── 编辑抽屉 ── */
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [creatingParentId, setCreatingParentId] = useState<string | null>(null);
+  /** 0904迭代：新建顶层分组（无父节点） */
+  const [creatingRoot, setCreatingRoot] = useState(false);
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) =>
@@ -77,13 +83,37 @@ export function PipelineGroupSidebar({
     [],
   );
 
-  /* ── 置顶集合与排序 ── */
+  /* ── 每个分组汇总（含子分组）的流水线数量 ── */
+  const aggregatedCounts = useMemo(() => {
+    const childMap = new Map<string, string[]>();
+    for (const n of PIPELINE_GROUP_TREE) {
+      if (n.parentId) {
+        const arr = childMap.get(n.parentId) ?? [];
+        arr.push(n.id);
+        childMap.set(n.parentId, arr);
+      }
+    }
+    const sumOf = (id: string): number => {
+      const node = nodesById.get(id);
+      const self = node?.count ?? 0;
+      const kids = childMap.get(id) ?? [];
+      return self + kids.reduce((acc, k) => acc + sumOf(k), 0);
+    };
+    const result: Record<string, number> = {};
+    for (const n of PIPELINE_GROUP_TREE) result[n.id] = sumOf(n.id);
+    return result;
+  }, [nodesById]);
+
+  /* ── 置顶集合与两块分区 ── */
   const pinnedSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds]);
-  const sortByPinned = (nodes: PipelineGroupTreeNode[]) =>
-    [...nodes].sort(
-      (a, b) => (pinnedSet.has(b.id) ? 1 : 0) - (pinnedSet.has(a.id) ? 1 : 0),
-    );
-  const sortedRootNodes = useMemo(() => sortByPinned(rootNodes), [rootNodes, pinnedSet]);
+  const pinnedRootNodes = useMemo(
+    () => rootNodes.filter((n) => pinnedSet.has(n.id)),
+    [rootNodes, pinnedSet],
+  );
+  const unpinnedRootNodes = useMemo(
+    () => rootNodes.filter((n) => !pinnedSet.has(n.id)),
+    [rootNodes, pinnedSet],
+  );
 
   /* ── 搜索过滤 ── */
   const matchedIds = useMemo(() => {
@@ -107,52 +137,51 @@ export function PipelineGroupSidebar({
   /* ── 操作回调 ── */
   const handleAddChild = (parentId: string) => {
     setCreatingParentId(parentId);
+    setCreatingRoot(false);
+    setEditingGroupId(null);
+  };
+  const handleAddRoot = () => {
+    setCreatingRoot(true);
+    setCreatingParentId(null);
     setEditingGroupId(null);
   };
   const handleEdit = (groupId: string) => {
     setEditingGroupId(groupId);
     setCreatingParentId(null);
+    setCreatingRoot(false);
   };
   const handleDelete = (groupId: string) => {
     message.info(`删除 ${nodesById.get(groupId)?.name ?? groupId}（仅原型）`);
   };
-  const handleAddSibling = (nodeId: string) => {
-    const node = nodesById.get(nodeId);
-    if (node?.parentId) {
-      setCreatingParentId(node.parentId);
-      setEditingGroupId(null);
-    }
-  };
 
-  /* ── 节点菜单 ── */
-  const getNodeMenu = (node: PipelineGroupTreeNode): MenuProps['items'] => [
-    {
-      key: 'edit',
-      label: '编辑分组',
-      onClick: () => handleEdit(node.id),
-    },
-    { type: 'divider' },
-    {
-      key: 'addChild',
-      label: '新建子分组',
-      icon: <PlusOutlined />,
-      onClick: () => handleAddChild(node.id),
-    },
-    {
-      key: 'addSibling',
-      label: '新建同级分组',
-      icon: <PlusOutlined />,
-      disabled: !node.parentId,
-      onClick: () => handleAddSibling(node.id),
-    },
-    { type: 'divider' },
-    {
+  /* ── 节点菜单（更多按钮）── */
+  const getNodeMenu = (node: PipelineGroupTreeNode): MenuProps['items'] => {
+    const isRoot = !node.parentId;
+    const isPinned = pinnedSet.has(node.id);
+    const items: MenuProps['items'] = [
+      {
+        key: 'addChild',
+        label: '新建子分组',
+        onClick: () => handleAddChild(node.id),
+      },
+    ];
+    /* 仅顶层分组支持置顶 / 取消置顶 */
+    if (isRoot) {
+      items.push({
+        key: 'togglePin',
+        label: isPinned ? '取消置顶' : '置顶',
+        onClick: () => onTogglePinGroup(node.id),
+      });
+    }
+    items.push({ type: 'divider' });
+    items.push({
       key: 'delete',
-      label: '删除',
+      label: '删除分组',
       danger: true,
       onClick: () => handleDelete(node.id),
-    },
-  ];
+    });
+    return items;
+  };
 
   /* ── 递归渲染节点 ── */
   const renderNode = (node: PipelineGroupTreeNode, depth: number) => {
@@ -189,43 +218,24 @@ export function PipelineGroupSidebar({
           ) : (
             <span className="pipeline__group-item-caret pipeline__group-item-caret--placeholder" />
           )}
-          <FolderOutlined className="pipeline__group-item-icon" />
           <Tooltip title={node.name} placement="topLeft">
             <span className="pipeline__group-item-name">{node.name}</span>
           </Tooltip>
-          {groupCounts[node.id] != null && (
-            <span className="pipeline__group-item-count">
-              {groupCounts[node.id] ?? node.count}
-            </span>
-          )}
+          <span className="pipeline__group-item-count">
+            {aggregatedCounts[node.id] ?? 0}
+          </span>
           <span className="pipeline__group-item-actions">
-            {isRoot && (
-              <span
-                role="button"
-                aria-label={isPinned ? '取消置顶' : '置顶分组'}
-                title={isPinned ? '取消置顶' : '置顶分组'}
-                className={`pipeline__group-item-action-btn pipeline__group-item-pin-btn${
-                  isPinned ? ' pipeline__group-item-pin-btn--pinned' : ''
-                }`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePinGroup(node.id);
-                }}
-              >
-                {isPinned ? <PushpinFilled /> : <PushpinOutlined />}
-              </span>
-            )}
             <span
               role="button"
-              aria-label="新建子分组"
-              title="新建子分组"
+              aria-label="编辑当前分组"
+              title="编辑当前分组"
               className="pipeline__group-item-action-btn"
               onClick={(e) => {
                 e.stopPropagation();
-                handleAddChild(node.id);
+                handleEdit(node.id);
               }}
             >
-              <PlusOutlined />
+              <EditOutlined />
             </span>
             <Dropdown trigger={['click']} menu={{ items: getNodeMenu(node) }}>
               <span
@@ -254,8 +264,14 @@ export function PipelineGroupSidebar({
     editingGroupId != null ? nodesById.get(editingGroupId) : undefined;
   const parentNode =
     creatingParentId != null ? nodesById.get(creatingParentId) : undefined;
-  const isCreating = creatingParentId != null;
+  const isCreating = creatingParentId != null || creatingRoot;
   const drawerOpen = editingGroupId != null || isCreating;
+
+  const closeDrawer = () => {
+    setEditingGroupId(null);
+    setCreatingParentId(null);
+    setCreatingRoot(false);
+  };
 
   return (
     <>
@@ -274,20 +290,75 @@ export function PipelineGroupSidebar({
           />
         </div>
         <div className="pipeline__group-sidebar-list">
-          {/* 顶层"所有分组"行 */}
+          {/* ── 分区一：已置顶 ── */}
           <div
-            className={`pipeline__group-item pipeline__group-item--root${
-              selectedGroupId === 'all' ? ' pipeline__group-item--active' : ''
+            className={`pipeline__group-section${
+              selectedGroupId === 'pinned' ? ' pipeline__group-section--active' : ''
+            }`}
+            onClick={() => onSelectGroup('pinned')}
+          >
+            <span
+              className="pipeline__group-section-caret"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPinnedExpanded((v) => !v);
+              }}
+            >
+              {pinnedExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+            </span>
+            <span className="pipeline__group-section-title">已置顶</span>
+            <span className="pipeline__group-section-count">
+              {pinnedCount ?? pinnedRootNodes.length}
+            </span>
+          </div>
+          {pinnedExpanded && (
+            <div className="pipeline__group-section-body">
+              {pinnedRootNodes.length === 0 ? (
+                <div className="pipeline__group-empty">暂无置顶分组</div>
+              ) : (
+                pinnedRootNodes.map((node) => renderNode(node, 0))
+              )}
+            </div>
+          )}
+
+          {/* ── 分区二：全部流水线 ── */}
+          <div
+            className={`pipeline__group-section pipeline__group-section--all${
+              selectedGroupId === 'all' ? ' pipeline__group-section--active' : ''
             }`}
             onClick={() => onSelectGroup('all')}
           >
-            <FolderOutlined className="pipeline__group-item-icon" />
-            <span className="pipeline__group-item-name">所有流水线</span>
-            <span className="pipeline__group-item-count">
-              {PIPELINE_GROUPS.length}
+            <span
+              className="pipeline__group-section-caret"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAllExpanded((v) => !v);
+              }}
+            >
+              {allExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+            </span>
+            <span className="pipeline__group-section-title">全部流水线</span>
+            <span className="pipeline__group-section-count">
+              {allCount ?? unpinnedRootNodes.length}
+            </span>
+            <span
+              className="pipeline__group-section-action"
+              role="button"
+              aria-label="新建分组"
+              title="新建分组"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddRoot();
+              }}
+            >
+              <PlusOutlined />
             </span>
           </div>
-          {sortedRootNodes.map((node) => renderNode(node, 0))}
+          {allExpanded && (
+            <div className="pipeline__group-section-body">
+              {unpinnedRootNodes.map((node) => renderNode(node, 0))}
+            </div>
+          )}
         </div>
       </aside>
 
@@ -298,10 +369,7 @@ export function PipelineGroupSidebar({
             : `编辑分组${drawerNode ? `：${drawerNode.name}` : ''}`
         }
         open={drawerOpen}
-        onClose={() => {
-          setEditingGroupId(null);
-          setCreatingParentId(null);
-        }}
+        onClose={closeDrawer}
         width={480}
         destroyOnClose
       >
@@ -315,13 +383,9 @@ export function PipelineGroupSidebar({
                 ? `已新建分组：${name}（仅原型）`
                 : `已保存分组：${name}（仅原型）`,
             );
-            setEditingGroupId(null);
-            setCreatingParentId(null);
+            closeDrawer();
           }}
-          onCancel={() => {
-            setEditingGroupId(null);
-            setCreatingParentId(null);
-          }}
+          onCancel={closeDrawer}
         />
       </Drawer>
     </>

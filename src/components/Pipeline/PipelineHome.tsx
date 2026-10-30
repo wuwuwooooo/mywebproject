@@ -45,7 +45,7 @@ interface PipelineHomeProps {
 export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInEditor }: PipelineHomeProps) {
   const [view, setView] = useState<PipelineView>({ type: 'list' });
   const [pipelines, setPipelines] = useState<PipelineItem[]>(PIPELINES);
-  const [selectedGroupId, setSelectedGroupId] = useState('grp-walkthrough');
+  const [selectedGroupId, setSelectedGroupId] = useState('all');
   /** 0904迭代：置顶（pin）分组，置顶项排到最前 */
   const [pinnedGroupIds, setPinnedGroupIds] = useState<string[]>([]);
 
@@ -106,6 +106,10 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   const [pageSize, setPageSize] = useState(10);
 
   const selectedGroup = PIPELINE_GROUPS.find((g) => g.id === selectedGroupId);
+  const groupTitle =
+    selectedGroupId === 'all' ? '全部流水线'
+    : selectedGroupId === 'pinned' ? '已置顶'
+    : selectedGroup?.name ?? '流水线';
 
   /* ── 置顶（pin）分组开关 ── */
   const togglePinGroup = (id: string) =>
@@ -139,25 +143,31 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     return tags.map((t) => ({ label: t, value: t }));
   }, [pipelines]);
 
-  const groupCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const p of pipelines) {
-      counts[p.groupId] = (counts[p.groupId] ?? 0) + 1;
-    }
-    return counts;
-  }, [pipelines]);
+  const tabCounts = useMemo(() => {
+    let base: PipelineItem[];
+    if (selectedGroupId === 'all') base = pipelines;
+    else if (selectedGroupId === 'pinned')
+      base = pipelines.filter((p) => pinnedGroupIds.includes(p.groupId));
+    else base = pipelines.filter((p) => p.groupId === selectedGroupId);
+    return {
+      all: base.length,
+      created: base.filter((p) => p.isCreatedByMe).length,
+      favorite: base.filter((p) => p.isFavorite).length,
+    };
+  }, [pipelines, selectedGroupId, pinnedGroupIds]);
 
-  const tabCounts = useMemo(
-    () => ({
-      all: pipelines.filter((p) => p.groupId === selectedGroupId).length,
-      created: pipelines.filter((p) => p.groupId === selectedGroupId && p.isCreatedByMe).length,
-      favorite: pipelines.filter((p) => p.groupId === selectedGroupId && p.isFavorite).length,
-    }),
-    [pipelines, selectedGroupId],
+  const pinnedCount = useMemo(
+    () => pipelines.filter((p) => pinnedGroupIds.includes(p.groupId)).length,
+    [pipelines, pinnedGroupIds],
   );
+  const allCount = pipelines.length;
 
   const filteredPipelines = useMemo(() => {
-    let result = pipelines.filter((p) => p.groupId === selectedGroupId);
+    let result: PipelineItem[];
+    if (selectedGroupId === 'all') result = [...pipelines];
+    else if (selectedGroupId === 'pinned')
+      result = pipelines.filter((p) => pinnedGroupIds.includes(p.groupId));
+    else result = pipelines.filter((p) => p.groupId === selectedGroupId);
 
     if (activeTab === 'created') result = result.filter((p) => p.isCreatedByMe);
     if (activeTab === 'favorite') result = result.filter((p) => p.isFavorite);
@@ -178,7 +188,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     }
 
     return result;
-  }, [pipelines, selectedGroupId, activeTab, keyword, tagFilter, creatorFilter, triggerFilter, sourceRepoFilter]);
+  }, [pipelines, selectedGroupId, pinnedGroupIds, activeTab, keyword, tagFilter, creatorFilter, triggerFilter, sourceRepoFilter]);
 
   const paginatedPipelines = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -302,6 +312,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       <PipelineVisualRunPage
         pipeline={runningPipeline}
         onBack={() => setView({ type: 'list' })}
+        onEdit={() => setView({ type: 'config', pipelineId: runningPipeline.id, configMode: runningPipeline.configMode })}
         onStartFixInEditor={onStartFixInEditor}
       />
     );
@@ -329,20 +340,21 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     <div className="pipeline-app__body">
         <PipelineGroupSidebar
           selectedGroupId={selectedGroupId}
-          searchText={groupSearch}
-          groupCounts={groupCounts}
-          pinnedGroupIds={pinnedGroupIds}
+              searchText={groupSearch}
+              pinnedGroupIds={pinnedGroupIds}
           onTogglePinGroup={togglePinGroup}
           onSelectGroup={(id) => {
             setSelectedGroupId(id);
             setCurrentPage(1);
           }}
           onSearchChange={setGroupSearch}
+          pinnedCount={pinnedCount}
+          allCount={allCount}
         />
         <div className="pipeline">
           <div className="pipeline__main">
             <div className="pipeline__content-header">
-              <h2 className="pipeline__group-title">{selectedGroup?.name ?? '流水线'}</h2>
+              <h2 className="pipeline__group-title">{groupTitle}</h2>
               <div className="pipeline__header-actions">
                 <Button
                   className="pipeline__ai-create-btn"

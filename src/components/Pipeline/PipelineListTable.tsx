@@ -1,4 +1,4 @@
-import { Button, Dropdown, Pagination, Space, Table, Tag, Tooltip } from 'antd';
+import { Avatar, Button, Dropdown, message, Pagination, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { MenuProps } from 'antd';
 import {
@@ -12,13 +12,11 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import {
-  PIPELINE_CONFIG_MODE_LABELS,
   PIPELINE_RUN_STATUS_LABELS,
   type PipelineItem,
   type PipelineRunStatus,
 } from '../../data/mockPipelines';
 import { PipelineRunStageIcons } from './PipelineRunStageIcons';
-import { SecurityTag } from '../Shared/SecurityTag';
 
 const STATUS_RENDER: Record<
   PipelineRunStatus,
@@ -56,10 +54,80 @@ export function PipelineListTable({
   onRun,
   onOpenRun,
 }: PipelineListTableProps) {
+  const handleMoreMenuClick = (record: PipelineItem, key: string) => {
+    switch (key) {
+      case 'viewLatestRun':
+        if (record.configMode === 'visual' && record.lastRunStatus !== 'idle') {
+          onOpenRun(record);
+        } else {
+          message.info('暂无可查看的运行记录');
+        }
+        break;
+      case 'viewVersion':
+        message.info(`查看「${record.name}」的版本记录（仅原型）`);
+        break;
+      case 'favorite':
+        message.success(record.isFavorite ? '已取消收藏' : '已收藏');
+        break;
+      case 'copy':
+        message.info(`复制流水线「${record.name}」（仅原型）`);
+        break;
+      case 'export':
+        message.info(`导出流水线「${record.name}」（仅原型）`);
+        break;
+      case 'move':
+        message.info(`移动流水线「${record.name}」（仅原型）`);
+        break;
+      case 'delete':
+        message.info(`删除流水线「${record.name}」（仅原型）`);
+        break;
+      default:
+        break;
+    }
+  };
+
   const moreMenu = (record: PipelineItem): MenuProps['items'] => [
-    { key: 'copy', label: '复制流水线' },
-    { key: 'favorite', label: record.isFavorite ? '取消收藏' : '收藏' },
-    { key: 'delete', label: '删除', danger: true },
+    /* ── 查看类型 ── */
+    {
+      key: 'viewLatestRun',
+      label: '查看最新运行',
+      onClick: () => handleMoreMenuClick(record, 'viewLatestRun'),
+    },
+    {
+      key: 'viewVersion',
+      label: '查看版本',
+      onClick: () => handleMoreMenuClick(record, 'viewVersion'),
+    },
+    { type: 'divider' },
+    /* ── 操作类型 ── */
+    {
+      key: 'favorite',
+      label: record.isFavorite ? '取消收藏' : '收藏',
+      onClick: () => handleMoreMenuClick(record, 'favorite'),
+    },
+    {
+      key: 'copy',
+      label: '复制',
+      onClick: () => handleMoreMenuClick(record, 'copy'),
+    },
+    {
+      key: 'export',
+      label: '导出',
+      onClick: () => handleMoreMenuClick(record, 'export'),
+    },
+    {
+      key: 'move',
+      label: '移动',
+      onClick: () => handleMoreMenuClick(record, 'move'),
+    },
+    { type: 'divider' },
+    /* ── 删除 ── */
+    {
+      key: 'delete',
+      label: '删除流水线',
+      danger: true,
+      onClick: () => handleMoreMenuClick(record, 'delete'),
+    },
   ];
 
   const columns: ColumnsType<PipelineItem> = [
@@ -73,16 +141,8 @@ export function PipelineListTable({
         <div className="pipeline__name-cell">
           <button
             type="button"
-            className={`pipeline__table-name${
-              record.configMode === 'visual' && record.lastRunStatus !== 'idle'
-                ? ' pipeline__table-name--link'
-                : ''
-            }`}
-            onClick={() => {
-              if (record.configMode === 'visual' && record.lastRunStatus !== 'idle') {
-                onOpenRun(record);
-              }
-            }}
+            className="pipeline__table-name"
+            onClick={() => onOpenRun(record)}
           >
             {name}
           </button>
@@ -91,27 +151,11 @@ export function PipelineListTable({
       ),
     },
     {
-      title: '密级',
-      dataIndex: 'securityClassification',
-      key: 'securityClassification',
-      width: 90,
-      render: (level: PipelineItem['securityClassification']) => (
-        <SecurityTag level={level ?? 'feimi'} />
-      ),
-    },
-    {
       title: '分组',
       dataIndex: 'groupName',
       key: 'groupName',
       width: 160,
       ellipsis: true,
-    },
-    {
-      title: '配置方式',
-      dataIndex: 'configMode',
-      key: 'configMode',
-      width: 110,
-      render: (mode: PipelineItem['configMode']) => PIPELINE_CONFIG_MODE_LABELS[mode],
     },
     {
       title: '状态',
@@ -157,10 +201,38 @@ export function PipelineListTable({
           </div>
           <div className="pipeline__source-branch">
             <BranchesOutlined />
-            {record.sourceBranch}
+            {record.sourceRepo && record.sourceRepo !== '-' ? (
+              <button
+                type="button"
+                className="pipeline__source-branch-link"
+                title="查看代码库分支"
+                onClick={() => {
+                  const url = `https://gitee.com/demo/${record.sourceRepo}/tree/${record.sourceBranch}`;
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }}
+              >
+                {record.sourceBranch}
+              </button>
+            ) : (
+              <span>{record.sourceBranch}</span>
+            )}
           </div>
         </div>
       ),
+    },
+    {
+      title: '触发来源',
+      dataIndex: 'triggerInfo',
+      key: 'triggerInfo',
+      width: 130,
+      render: (info: string) => {
+        const isManual = info.includes('手动');
+        return (
+          <Tag color={isManual ? 'blue' : 'green'} className="pipeline__trigger-source">
+            {info}
+          </Tag>
+        );
+      },
     },
     {
       title: '运行阶段',
@@ -174,12 +246,20 @@ export function PipelineListTable({
       ),
     },
     {
-      title: '结束信息',
-      dataIndex: 'endInfo',
-      key: 'endInfo',
-      width: 280,
-      ellipsis: true,
-      render: (text: string) => <span className="pipeline__end-info">{text}</span>,
+      title: '触发信息',
+      key: 'triggerInfoDetail',
+      width: 200,
+      render: (_, record) => (
+        <div className="pipeline__trigger-info">
+          <Avatar size={22} className="pipeline__trigger-avatar">
+            {record.triggerUser.slice(0, 1).toUpperCase()}
+          </Avatar>
+          <div className="pipeline__trigger-info-text">
+            <span className="pipeline__trigger-user">{record.triggerUser}</span>
+            <span className="pipeline__trigger-time">{record.lastRunTime}</span>
+          </div>
+        </div>
+      ),
     },
     {
       title: '操作',
@@ -211,7 +291,7 @@ export function PipelineListTable({
         dataSource={data}
         size="middle"
         pagination={false}
-        scroll={{ x: 1300 }}
+        scroll={{ x: 1350 }}
         rowSelection={{
           selectedRowKeys,
           onChange: onSelectionChange,
