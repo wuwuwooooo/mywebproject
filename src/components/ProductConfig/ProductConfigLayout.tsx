@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CredentialManagement } from '../CredentialManagement/CredentialManagement';
 import { HostManagement } from '../HostManagement/HostManagement';
 import { PluginCenterHome } from '../PluginCenter/PluginCenterHome';
 import {
@@ -10,6 +11,7 @@ import { AiKnowledgeAuditPage } from '../Troubleshoot/AiKnowledgeAuditPage';
 import { AiModelConfigPage } from './AiModelConfigPage';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
+import { TagManagement } from './TagManagement';
 import '../../styles/productConfig.css';
 
 interface ProductConfigLayoutProps {
@@ -58,6 +60,10 @@ export function ProductConfigLayout({
       <div className="product-config__content">
         {activeKey === 'host' ? (
           <HostManagement />
+        ) : activeKey === 'tag' ? (
+          <TagManagement />
+        ) : activeKey === 'credential' ? (
+          <CredentialManagement />
         ) : activeKey === 'plugin-platform' ? (
           <PluginCenterHome
             editRequest={pluginEditRequest}

@@ -9,6 +9,7 @@ import {
   KeyOutlined,
   RobotOutlined,
   SettingOutlined,
+  TagsOutlined,
   TeamOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
@@ -19,6 +20,7 @@ export type ProductConfigMenuKey =
   | 'plugin-platform'
   | 'role'
   | 'host'
+  | 'tag'
   | 'onboard'
   | 'plugin-audit'
   | 'operation-log'
@@ -46,6 +48,7 @@ export const PRODUCT_CONFIG_MENU_GROUPS: ProductConfigMenuGroup[] = [
       { key: 'credential', label: '凭证管理', icon: KeyOutlined },
       { key: 'template', label: '模板管理', icon: BuildOutlined },
       { key: 'host', label: '主机管理', icon: DesktopOutlined },
+      { key: 'tag', label: '标签管理', icon: TagsOutlined },
       { key: 'onboard', label: '板载管理', icon: CodeOutlined },
     ],
   },

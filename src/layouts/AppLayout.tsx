@@ -21,9 +21,9 @@ import '../styles/pluginCenter.css';
 import '../styles/productConfig.css';
 import '../styles/hostManagement.css';
 import '../styles/troubleshoot.css';
-import '../styles/aiFix.css';
 import '../styles/aiModelConfig.css';
 import '../styles/configManagement.css';
+import '../styles/credentialManagement.css';
 import '../styles/pipelineSourceEdit.css';
 
 const { Sider, Content } = Layout;

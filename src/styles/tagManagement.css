@@ -1,0 +1,261 @@
+/* ==========================================================================
+   标签管理（产品配置 → 资源管理 → 标签管理）
+   布局与凭证管理一致：白底面板 + 级别切换 + 工具栏 + 表格，不做卡片容器
+   ========================================================================== */
+
+.tag-management {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tag-management__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  background: #fff;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ------------------------------- 头部 ------------------------------- */
+
+.tag-management__header {
+  margin-bottom: 16px;
+}
+
+.tag-management__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.tag-management__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.tag-management__title-tip {
+  font-size: 13px;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+.tag-management__intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+.tag-management__intro b {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+/* ----------------------------- 级别切换 ----------------------------- */
+
+.tag-management__scope-bar {
+  margin-bottom: 12px;
+}
+
+.tag-management__scope-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-blue-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+
+.tag-management__scope-hint-owner {
+  margin-left: auto;
+  color: var(--pipe-text-quaternary);
+  white-space: nowrap;
+}
+
+/* ------------------------------ 工具栏 ------------------------------ */
+
+.tag-management__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.tag-management__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tag-management__search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.tag-management__search-icon {
+  color: var(--pipe-text-quaternary);
+}
+
+.tag-management__count {
+  font-size: 13px;
+  color: var(--pipe-text-quaternary);
+}
+
+.tag-management__count strong {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+/* ------------------------------- 表格 ------------------------------- */
+
+.tag-management__table .ant-table-thead > tr > th {
+  background: #fafafa;
+}
+
+.tag-management__name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tag-management__desc {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 级别标签：与凭证管理同一套三色口径（灰 / 紫 / 金） */
+.tag-management__scope-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.tag-management__scope-tag--enterprise {
+  background: #fff4e6;
+  color: #b65c00;
+}
+
+.tag-management__scope-tag--space {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-blue-7);
+}
+
+.tag-management__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+.tag-management__usage {
+  color: var(--pipe-text-secondary);
+  font-feature-settings: 'tnum';
+}
+
+.tag-management__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ------------------------------- 弹窗 ------------------------------- */
+
+.tag-management__form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.tag-management__color-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-management__color-dot {
+  width: 14px;
+  height: 14px;
+  border: 1px solid;
+  border-radius: 4px;
+}
+
+.tag-management__delete-confirm {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+
+.tag-management__delete-confirm p {
+  margin: 0 0 6px;
+}
+
+.tag-management__delete-confirm ul {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  color: var(--pipe-text-tertiary);
+}
+
+.tag-management__delete-confirm-note {
+  color: var(--pipe-text-quaternary);
+}
+
+/* ==========================================================================
+   标签胶囊（列表 / 筛选 / 详情共用）
+   ========================================================================== */
+
+.pipeline-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.pipeline-tag-chip--compact {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.pipeline-tag-chip.is-clickable {
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.pipeline-tag-chip.is-clickable:hover {
+  filter: brightness(0.96);
+}
+
+.pipeline-tag-chip.is-active {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
