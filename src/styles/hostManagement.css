@@ -3,7 +3,6 @@
   display: flex;
   background: var(--pipe-bg-page);
 }
-
 .host-management__sidebar {
   width: 240px;
   background: var(--pipe-bg-sidebar);
@@ -13,17 +12,14 @@
   flex-shrink: 0;
   overflow: hidden;
 }
-
 .host-management__sidebar-section {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-
 .host-management__sidebar-section--groups {
   flex: 1;
 }
-
 .host-management__sidebar-header {
   display: flex;
   align-items: center;
@@ -33,28 +29,23 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-
 .host-management__sidebar-collapse {
   color: var(--pipe-text-tertiary);
   cursor: pointer;
   font-size: 12px;
 }
-
 .host-management__sidebar-search {
   padding: 0 12px 12px;
 }
-
 .host-management__sidebar-search .ant-input-affix-wrapper {
   border-radius: 2px;
   font-size: 13px;
 }
-
 .host-management__sidebar-list {
   flex: 1;
   overflow-y: auto;
   padding: 0 8px 12px;
 }
-
 .host-management__sidebar-item {
   display: flex;
   align-items: center;
@@ -66,50 +57,35 @@
   color: var(--pipe-text-primary);
   transition: background 0.15s;
 }
-
 .host-management__sidebar-item:hover {
   background: rgba(0, 0, 0, 0.04);
 }
-
 .host-management__sidebar-item--active {
   background: var(--pipe-bg-active);
   color: var(--pipe-primary);
 }
-
 .host-management__sidebar-item-icon {
   font-size: 14px;
   color: var(--pipe-text-tertiary);
   flex-shrink: 0;
 }
-
 .host-management__sidebar-item--active .host-management__sidebar-item-icon {
   color: var(--pipe-primary);
 }
-
 .host-management__sidebar-item-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .host-management__sidebar-item-count {
   font-size: 12px;
   color: var(--pipe-text-secondary);
   flex-shrink: 0;
 }
-
 .host-management__sidebar-item--active .host-management__sidebar-item-count {
   color: var(--pipe-primary);
 }
-
-.host-management__tag-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .host-management__main {
   flex: 1;
   display: flex;
@@ -117,46 +93,11 @@
   overflow: hidden;
   background: #fff;
 }
-
 .host-management__page-header {
   padding: 16px 24px 0;
   flex-shrink: 0;
   border-bottom: 1px solid var(--pipe-border);
 }
-
-.host-management__tab-toolbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 0;
-}
-
-.host-management__tab-toolbar-tabs {
-  flex: 1;
-  min-width: 0;
-}
-
-.host-management__tab-toolbar-tabs .host-management__tabs-wrap {
-  border-bottom: none;
-}
-
-.host-management__tabs {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  min-width: max-content;
-}
-
-.host-management__tabs-wrap {
-  overflow-x: auto;
-  border-bottom: 1px solid var(--pipe-border);
-}
-
-.host-management__tabs-wrap::-webkit-scrollbar {
-  height: 0;
-}
-
 .host-management__filter-toolbar {
   display: flex;
   align-items: center;
@@ -166,33 +107,23 @@
   padding: 4px 0 8px;
   flex-wrap: wrap;
 }
-
 .host-management__filter-input {
   width: 180px;
 }
-
-.host-management__filter-select {
-  width: 160px;
-}
-
 .host-management__filter-icon {
   color: var(--pipe-text-tertiary);
 }
-
 .host-management__advanced-filter {
   width: 240px;
 }
-
 .host-management__advanced-filter-field {
   margin-bottom: 12px;
 }
-
 .host-management__advanced-filter-label {
   margin-bottom: 8px;
   font-size: 13px;
   color: var(--pipe-text-primary);
 }
-
 .host-management__advanced-filter-actions {
   display: flex;
   justify-content: flex-end;
@@ -200,7 +131,6 @@
   padding-top: 4px;
   border-top: 1px solid var(--pipe-border);
 }
-
 .host-management__title {
   font-size: 16px;
   font-weight: 600;
@@ -208,7 +138,6 @@
   margin: 0;
   line-height: 24px;
 }
-
 .host-management__title-row {
   display: flex;
   align-items: center;
@@ -216,188 +145,12 @@
   gap: 16px;
   margin-bottom: 12px;
 }
-
 .host-management__title-left {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-
-.host-management__view-switcher.ant-segmented {
-  flex-shrink: 0;
-  background: #f5f5f5;
-  padding: 2px;
-  border-radius: 2px;
-}
-
-.host-management__view-switcher .ant-segmented-item-selected {
-  color: var(--pipe-primary);
-  font-weight: 500;
-}
-
-.host-management__title-badge {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--pipe-primary);
-  background: var(--pipe-bg-active);
-  padding: 2px 8px;
-  border-radius: 2px;
-}
-
-.host-management__pool-panel {
-  margin: 12px 24px 0;
-  padding: 16px;
-  background: #fafafa;
-  border: 1px solid var(--pipe-border);
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.host-management__pool-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.host-management__pool-panel-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-  margin-bottom: 4px;
-}
-
-.host-management__pool-panel-desc {
-  font-size: 13px;
-  color: var(--pipe-text-secondary);
-  line-height: 1.5;
-  max-width: 520px;
-}
-
-.host-management__pool-panel-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.host-management__pool-stats {
-  display: flex;
-  gap: 24px;
-  padding: 12px 0;
-  border-top: 1px solid var(--pipe-border);
-  border-bottom: 1px solid var(--pipe-border);
-}
-
-.host-management__pool-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.host-management__pool-stat-value {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-  line-height: 1.2;
-}
-
-.host-management__pool-stat-label {
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
-}
-
-.host-management__pool-stat-divider {
-  width: 1px;
-  height: 32px;
-  background: var(--pipe-border);
-  align-self: center;
-}
-
-.host-management__pool-stat--queued .host-management__pool-stat-value {
-  color: #faad14;
-}
-
-.host-management__pool-stat--running .host-management__pool-stat-value {
-  color: var(--pipe-primary);
-}
-
-.host-management__pool-stat--completed .host-management__pool-stat-value {
-  color: var(--pipe-success);
-}
-
-.host-management__pool-panel--compact {
-  margin: 12px 24px 0;
-  padding: 12px 16px;
-}
-
-.host-management__task-panel {
-  margin: 12px 24px 0;
-  border: 1px solid var(--pipe-border);
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.host-management__task-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--pipe-border);
-}
-
-.host-management__task-panel-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-}
-
-.host-management__task-stats {
-  display: flex;
-  gap: 24px;
-}
-
-.host-management__task-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.host-management__task-stat-value {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-}
-
-.host-management__task-stat-label {
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
-}
-
-.host-management__task-stat--queued .host-management__task-stat-value {
-  color: #faad14;
-}
-
-.host-management__task-stat--running .host-management__task-stat-value {
-  color: var(--pipe-primary);
-}
-
-.host-management__task-stat--completed .host-management__task-stat-value {
-  color: var(--pipe-success);
-}
-
-.host-management__task-table-wrap {
-  padding: 0 16px 12px;
-}
-
-.host-management__tag-pill--active {
-  background: var(--pipe-bg-active);
-  border-color: #91caff;
-  color: var(--pipe-primary);
-}
-
 .host-management__tab {
   display: inline-flex;
   align-items: center;
@@ -412,62 +165,14 @@
   position: relative;
   transition: color 0.15s;
 }
-
 .host-management__tab:hover {
   color: var(--pipe-primary);
 }
-
-.host-management__tab--active {
-  color: var(--pipe-primary);
-  font-weight: 500;
-}
-
-.host-management__tab--active::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--pipe-primary);
-}
-
-.host-management__tab-count {
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
-}
-
-.host-management__tab--active .host-management__tab-count {
-  color: var(--pipe-primary);
-}
-
-.host-management__task-page {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0 24px 16px;
-}
-
-.host-management__task-page-stats {
-  display: flex;
-  gap: 32px;
-  padding: 16px 0 12px;
-  flex-shrink: 0;
-}
-
-.host-management__task-table-wrap--page {
-  padding: 0;
-  flex: 1;
-  overflow: auto;
-}
-
 .host-management__table-wrap {
   flex: 1;
   overflow: auto;
   padding: 0 24px 16px;
 }
-
 .host-management__host-name {
   display: flex;
   align-items: center;
@@ -475,56 +180,33 @@
   font-weight: 500;
   color: var(--pipe-text-primary);
 }
-
 .host-management__status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-
 .host-management__status-dot--online {
   background: var(--pipe-success);
 }
-
 .host-management__status-dot--offline {
   background: #bfbfbf;
 }
-
-.host-management__tag-pill {
-  display: inline-block;
-  padding: 0 7px;
-  height: 22px;
-  line-height: 20px;
-  border-radius: 2px;
-  font-size: 12px;
-  margin-right: 4px;
-  margin-bottom: 2px;
-  white-space: nowrap;
-  background: #f5f5f5;
-  border: 1px solid var(--pipe-border);
-  color: var(--pipe-text-primary);
-}
-
 .host-management__action-link {
   color: var(--pipe-primary);
   cursor: pointer;
   margin-right: 12px;
 }
-
 .host-management__action-link:hover {
   color: var(--pipe-primary-hover);
 }
-
 .host-management__action-delete {
   color: var(--pipe-danger);
   cursor: pointer;
 }
-
 .host-management__action-delete:hover {
   opacity: 0.8;
 }
-
 .host-management__help-btn {
   position: fixed;
   right: 24px;
@@ -542,7 +224,7 @@
   box-shadow: 0 2px 8px rgba(22, 119, 255, 0.35);
   z-index: 100;
 }
-
 .host-management__help-btn:hover {
   background: var(--pipe-primary-hover);
 }
+

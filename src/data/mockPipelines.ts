@@ -20,17 +20,97 @@ export interface PipelineStageSummary {
   jobs: { id: string; name: string; plugin?: string; dependsOn?: string[] }[];
 }
 
+/** 后置调用的触发时机：流水线跑完后按最终结果决定调不调 */
+export type PostCallCondition = 'success' | 'failed' | 'cancelled';
+
+/** 后置调用的请求方法 */
+export type PostCallMethod = 'POST' | 'GET' | 'PUT';
+
+/** 后置调用中的一个请求参数 */
+export interface PostCallParam {
+  key: string;
+  value: string;
+}
+
+/**
+ * 后置调用：流水线整条跑完后，向外部接口发起一次回调。
+ *
+ * 与「通知配置」的区别：通知是发给人的消息，后置调用是把结果交给外部系统
+ * （如测试平台的用例回写、发布系统的发布单归档），因此配置的是接口与参数。
+ */
+export interface PipelinePostCall {
+  id: string;
+  /** 是否启用 */
+  enabled: boolean;
+  /** 展示名，如「回写测试平台」 */
+  name: string;
+  /** 接口地址 */
+  url: string;
+  method: PostCallMethod;
+  /** 请求参数（键值对，值支持 ${} 运行变量） */
+  params: PostCallParam[];
+  /** 在哪些运行结果后调用；可多选 */
+  conditions: PostCallCondition[];
+}
+
+/** 通知对象类型：操作人 / 指定用户与用户组 */
+export type NotifyTargetType = 'triggerUser' | 'specified';
+
+/**
+ * 一条通知配置。
+ * 一条流水线可有多条，彼此独立：各自一套开关、场景、对象与内容，命中即各自发送。
+ */
+export interface PipelineNotifyRule {
+  id: string;
+  /** 通知名称，仅用于本页区分多条通知 */
+  name: string;
+  /** 启用开关：关闭后该条通知不再发送，配置保留 */
+  enabled: boolean;
+  /** 通知场景：可多选（编辑 / 成功 / 失败 / 取消） */
+  scenes: string[];
+  /** 通知对象类型 */
+  targetType: NotifyTargetType;
+  /** 指定用户 / 用户组标识，如 member:zhangsan、group:qa；targetType 为操作人时为空 */
+  targetIds: string[];
+  /** 自定义通知内容，支持 ${} 变量 */
+  content: string;
+}
+
+/** 流水线高级配置（「触发与运行」「通知及高级配置」页签维护，与 YAML 无关的平台侧设置） */
+export interface PipelineAdvancedConfig {
+  /** 模板变更时自动同步 */
+  templateAutoSync: boolean;
+  /** 引用的模板 ID，为空表示未引用任何模板（模板同步配置里展示模板名称） */
+  templateId?: string;
+  /** 定时触发 Cron 表达式，空表示不定时触发 */
+  cron: string;
+  /** Webhook 触发地址（只读，由平台生成） */
+  webhookUrl: string;
+  /** 通知配置：可多条 */
+  notifyRules: PipelineNotifyRule[];
+  /** 并发数：同时运行的实例上限 */
+  concurrency: number;
+  /** 超时时间（分钟） */
+  timeoutMinutes: number;
+}
+
 export interface PipelineItem {
   id: string;
   name: string;
   groupId: string;
   groupName: string;
+  /**
+   * 标签 ID 列表（对应 `mockPipelineTags` 里的标签库）。
+   * 存 ID 不存名称：标签重命名后引用不会断，展示时再查名称。
+   */
   tags: string[];
   configMode: PipelineConfigMode;
   creator: string;
   triggerUser: string;
   sourceRepo: string;
   sourceBranch: string;
+  /** 代码源类型；gerrit 时运行弹窗提供「按补丁集执行」（本期新增） */
+  sourceKind?: 'gerrit';
   sourceInfo: string;
   stages: PipelineStageSummary[];
   stageRunStatuses: StageRunStatus[];
@@ -51,6 +131,12 @@ export interface PipelineItem {
   version?: string;
   /** 0904迭代：流水线密级 */
   securityClassification?: SecurityLevel;
+  /** 保密期限（年），为空表示长期 */
+  confidentialityPeriod?: number;
+  /** 高级配置：模板同步 / 触发 / 通知 / 运行控制 */
+  advancedConfig?: PipelineAdvancedConfig;
+  /** 后置调用：流水线跑完后回调外部接口 */
+  postCalls?: PipelinePostCall[];
 }
 
 export const PIPELINE_CONFIG_MODE_LABELS: Record<PipelineConfigMode, string> = {
@@ -243,13 +329,53 @@ stages:
           echo "deploy start"
           ./deploy.sh`;
 
+/**
+ * Gerrit 源示例：sources 段里带 endpoint 与 vote，
+ * 与画布源卡、源配置抽屉的「投票回写」面板同源（三处任一改动都会写回这段）。
+ */
+const YAML_GERRIT_PIPELINE = `pipelineName: 安全扫描流水线
+
+sources:
+  core-service:
+    type: gerrit
+    aliasName: core-service
+    repo: platform/core-service
+    endpoint: https://review.example.com
+    branch: release
+    trigger:
+      enabled: true
+      events:
+        - patchsetUpload
+        - changeMerged
+      rules:
+        branchMatchRules:
+          - mode: include
+            pattern: release
+    vote:
+      account: pipe-ci-bot
+      label: Verified
+      withComment: true
+      voteNegativeOnFail: true
+
+stages:
+  scan:
+    name: 扫描
+    executionMode: parallel
+    jobs:
+      vuln:
+        plugin: BUILTIN_SCRIPT
+        name: 漏洞扫描
+      sonar:
+        plugin: BUILTIN_SCRIPT
+        name: 代码质量扫描`;
+
 export const PIPELINES: PipelineItem[] = [
   {
     id: 'pl-pipe-001',
     name: 'Pipe_Java_编译构建-日常',
     groupId: 'grp-pipe',
     groupName: 'Pipe项目',
-    tags: ['Java', '编译构建'],
+    tags: ['tag-ent-java', 'tag-sp-build'],
     configMode: 'yaml',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -271,13 +397,44 @@ export const PIPELINES: PipelineItem[] = [
     isFavorite: true,
     updatedAt: '2026-07-01 09:12:08',
     securityClassification: 'jimi',
+    // 演示：引用了 Java Maven 标准构建模板，模板变更时自动同步（通知与模板同步都在同一页签）
+    advancedConfig: {
+      templateAutoSync: true,
+      templateId: 'tpl-java-maven',
+      cron: '',
+      webhookUrl: '',
+      concurrency: 2,
+      timeoutMinutes: 60,
+      notifyRules: [
+        {
+          id: 'notify-demo-failed',
+          name: '流水线失败通知',
+          enabled: true,
+          scenes: ['failed'],
+          targetType: 'specified',
+          targetIds: ['group:pipe-dev'],
+          content:
+            '【Gitee Pipe】${pipelineName} #${runNumber} ${status}，操作人 ${operator}，耗时 ${duration}。',
+        },
+        {
+          id: 'notify-demo-success',
+          name: 'Release 成功通知',
+          enabled: false,
+          scenes: ['success', 'cancelled'],
+          targetType: 'triggerUser',
+          targetIds: [],
+          content:
+            '【Gitee Pipe】${pipelineName} #${runNumber} ${status}，操作人 ${operator}，耗时 ${duration}。',
+        },
+      ],
+    },
   },
   {
     id: 'pl-pipe-002',
     name: 'Pipe_Maven_编译构建-Release',
     groupId: 'grp-pipe',
     groupName: 'Pipe项目',
-    tags: ['Java', '编译构建'],
+    tags: ['tag-ent-java', 'tag-sp-build'],
     configMode: 'visual',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -298,13 +455,59 @@ export const PIPELINES: PipelineItem[] = [
     isCreatedByMe: true,
     updatedAt: '2026-06-28 16:40:22',
     securityClassification: 'jimi',
+    // 演示：Release 构建结束后回写发布单，成功与失败都要通知发布系统
+    postCalls: [
+      {
+        id: 'post-call-demo-1',
+        enabled: true,
+        name: '回写发布单',
+        url: 'https://release.example.com/api/build/result',
+        method: 'POST',
+        params: [
+          { key: 'pipeline', value: '${pipelineName}' },
+          { key: 'runNo', value: '${runNumber}' },
+          { key: 'result', value: '${status}' },
+        ],
+        conditions: ['success', 'failed'],
+      },
+    ],
+    // 演示：版本记录要能查到「某版本的通知配置」，所以这条主演示流水线必须有通知
+    advancedConfig: {
+      templateAutoSync: false,
+      cron: '',
+      webhookUrl: '',
+      concurrency: 2,
+      timeoutMinutes: 60,
+      notifyRules: [
+        {
+          id: 'notify-release-failed',
+          name: '流水线失败通知',
+          enabled: true,
+          scenes: ['failed'],
+          targetType: 'specified',
+          targetIds: ['group:pipe-dev'],
+          content:
+            '【Gitee Pipe】${pipelineName} #${runNumber} ${status}，操作人 ${operator}，耗时 ${duration}。',
+        },
+        {
+          id: 'notify-release-success',
+          name: 'Release 成功通知',
+          enabled: false,
+          scenes: ['success', 'cancelled'],
+          targetType: 'triggerUser',
+          targetIds: [],
+          content:
+            '【Gitee Pipe】${pipelineName} #${runNumber} ${status}，操作人 ${operator}，耗时 ${duration}。',
+        },
+      ],
+    },
   },
   {
     id: 'pl-pipe-003',
     name: 'Pipe_前端_编译构建',
     groupId: 'grp-pipe',
     groupName: 'Pipe项目',
-    tags: ['前端', '编译构建'],
+    tags: ['tag-ent-frontend', 'tag-sp-build'],
     configMode: 'yaml',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -331,7 +534,7 @@ export const PIPELINES: PipelineItem[] = [
     name: 'pipe_java_maven',
     groupId: 'grp-walkthrough',
     groupName: 'pipe产品走查_备用空间',
-    tags: ['Java'],
+    tags: ['tag-ent-java'],
     configMode: 'visual',
     creator: 'osc-admin',
     triggerUser: '系统（流水线）',
@@ -360,7 +563,7 @@ export const PIPELINES: PipelineItem[] = [
     name: '拷贝_from_xx_maven',
     groupId: 'grp-walkthrough',
     groupName: 'pipe产品走查_备用空间',
-    tags: ['Java'],
+    tags: ['tag-ent-java'],
     configMode: 'visual',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -389,7 +592,7 @@ export const PIPELINES: PipelineItem[] = [
     name: 'yaml_line_pipeline',
     groupId: 'grp-walkthrough',
     groupName: 'pipe产品走查_备用空间',
-    tags: ['YAML'],
+    tags: ['tag-sp-yaml'],
     configMode: 'yaml',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -471,7 +674,7 @@ export const PIPELINES: PipelineItem[] = [
     name: '前端构建部署流水线',
     groupId: 'grp-dev',
     groupName: '研发一组',
-    tags: ['前端', 'CI/CD'],
+    tags: ['tag-ent-frontend', 'tag-ent-cicd'],
     configMode: 'yaml',
     creator: 'osc-admin',
     triggerUser: 'osc-admin',
@@ -500,7 +703,7 @@ export const PIPELINES: PipelineItem[] = [
     name: '主机脚本自动化',
     groupId: 'grp-ops',
     groupName: '运维组',
-    tags: ['运维'],
+    tags: ['tag-ent-ops'],
     configMode: 'yaml',
     creator: 'ops-user',
     triggerUser: 'ops-user',
@@ -525,12 +728,13 @@ export const PIPELINES: PipelineItem[] = [
     name: '安全扫描流水线',
     groupId: 'grp-osc',
     groupName: 'osc全局_共享',
-    tags: ['安全'],
+    tags: ['tag-ent-security'],
     configMode: 'visual',
     creator: 'osc-admin',
     triggerUser: '系统（流水线）',
     sourceRepo: 'core-service',
     sourceBranch: 'release',
+    sourceKind: 'gerrit',
     sourceInfo: 'core-service · release',
     stages: [{ id: 'scan', name: '扫描', jobs: [{ id: 'vuln', name: '漏洞扫描' }, { id: 'sonar', name: '代码质量扫描' }] }],
     stageRunStatuses: ['success', 'failed'],
@@ -542,6 +746,7 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: '系统（流水线）在 2026-06-21 18:45:33 运行失败',
     isCreatedByMe: true,
     updatedAt: '2026-06-10 09:00:00',
+    yamlContent: YAML_GERRIT_PIPELINE,
     securityClassification: 'jimi',
   },
 ];

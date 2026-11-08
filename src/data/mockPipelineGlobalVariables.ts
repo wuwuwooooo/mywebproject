@@ -28,6 +28,11 @@ export interface PipelineGlobalVariable {
   type: PipelineGlobalVariableType;
   required: boolean;
   /**
+   * 是否可设置为运行参数。
+   * 开启后，执行流水线时可在此处覆盖参数值（覆盖优先级高于全局默认值）。
+   */
+  runtimeParam?: boolean;
+  /**
    * 默认值。
    * - text / textarea / select：字符串
    * - multiSelect：多个值用英文逗号分隔
@@ -43,6 +48,67 @@ export interface PipelineGlobalVariable {
   /** 接口获取选项配置 */
   apiOptions?: PipelineVariableApiOptionsConfig;
 }
+
+/* ── 内置系统参数（只读，由平台注入） ── */
+export interface PipelineBuiltinVariable {
+  name: string;
+  description: string;
+  /** 取值示例，原型只做展示 */
+  example: string;
+}
+
+export const PIPELINE_BUILTIN_VARIABLES: PipelineBuiltinVariable[] = [
+  {
+    name: 'CI_COMMIT_SHA',
+    description: '触发构建的提交完整 SHA',
+    example: '4f1c9a2e7b3d…c8a05',
+  },
+  {
+    name: 'CI_COMMIT_SHORT_SHA',
+    description: '提交短 SHA（8 位），常用于镜像标签',
+    example: '4f1c9a2e',
+  },
+  {
+    name: 'CI_COMMIT_BRANCH',
+    description: '触发构建的分支名，标签构建时为空',
+    example: 'main',
+  },
+  {
+    name: 'CI_COMMIT_TAG',
+    description: '触发构建的标签名，分支构建时为空',
+    example: 'v1.4.0',
+  },
+  {
+    name: 'CI_COMMIT_MESSAGE',
+    description: '触发构建的提交说明',
+    example: 'fix: 修复参数覆盖逻辑',
+  },
+  {
+    name: 'CI_COMMIT_AUTHOR',
+    description: '触发构建的提交人',
+    example: 'wumaojia',
+  },
+  {
+    name: 'CI_PIPELINE_NAME',
+    description: '当前流水线名称',
+    example: '前端构建部署流水线',
+  },
+  {
+    name: 'CI_BUILD_NUMBER',
+    description: '当前构建序号，同一流水线内自增',
+    example: '128',
+  },
+  {
+    name: 'CI_REPO_URL',
+    description: '代码库 SSH 地址',
+    example: 'git@gitee.com:group/repo.git',
+  },
+  {
+    name: 'CI_WORKSPACE',
+    description: '构建容器内的工作目录绝对路径',
+    example: '/home/ci/workspace',
+  },
+];
 
 export const PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS: Record<PipelineGlobalVariableType, string> = {
   text: '文本',
@@ -87,6 +153,7 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
     name: 'DEPLOY_TOKEN',
     type: 'text',
     required: true,
+    runtimeParam: true,
     defaultValue: 'sk-live-demo-token',
     description: '部署访问令牌',
     encrypted: true,
@@ -96,6 +163,7 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
     name: 'BUILD_SCRIPT',
     type: 'textarea',
     required: false,
+    runtimeParam: false,
     defaultValue: '#!/bin/bash\necho "build"',
     description: '自定义构建脚本',
     encrypted: false,
@@ -105,6 +173,7 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
     name: 'DEPLOY_ENV',
     type: 'select',
     required: true,
+    runtimeParam: true,
     defaultValue: 'test',
     description: '部署环境',
     optionSource: 'manual',
@@ -119,6 +188,7 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
     name: 'NOTIFY_CHANNELS',
     type: 'multiSelect',
     required: false,
+    runtimeParam: false,
     defaultValue: 'feishu,email',
     description: '通知渠道',
     optionSource: 'api',
@@ -144,6 +214,7 @@ export function createPipelineGlobalVariable(
     name: '',
     type: 'text',
     required: false,
+    runtimeParam: false,
     defaultValue: '',
     description: '',
     encrypted: false,

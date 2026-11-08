@@ -1,9 +1,8 @@
+import type { CSSProperties } from 'react';
 import { useMemo, useState } from 'react';
 import { Drawer, Dropdown, Input, Tooltip, message } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  CaretDownOutlined,
-  CaretRightOutlined,
   EditOutlined,
   MoreOutlined,
   PlusOutlined,
@@ -17,7 +16,6 @@ import {
   ALL_SECURITY_LEVELS,
   isStrictlyHigherThan,
   SECURITY_LEVEL_LABELS,
-  SECURITY_LEVEL_OPTIONS,
   type SecurityLevel,
 } from '../../utils/securityClassification';
 import { SecurityTag } from '../Shared/SecurityTag';
@@ -34,10 +32,39 @@ interface PipelineGroupSidebarProps {
   pinnedCount?: number;
   /** 0904迭代：全部流水线分区下的流水分组总数（视图条数） */
   allCount?: number;
+  /** 「更多」菜单里的权限管理入口 */
+  onOpenGroupPermission: (groupId: string) => void;
 }
 
 /** 演示用企业密级上限 */
 const ENTERPRISE_CEILING: SecurityLevel = 'jimi';
+
+/**
+ * 分组收展小三角（家族定稿：6px 实心 SVG，紧跟分组文字）。
+ * antd Menu 的 expandIcon 只能钉在行尾，且收起态有残字顽疾，故这里自绘。
+ * 展开 = rotate(180°) 朝下 / 收起 = rotate(90°) 朝右。
+ */
+function GroupArrow({ expanded, style }: { expanded: boolean; style?: CSSProperties }) {
+  return (
+    <svg
+      viewBox="326 360 372 280"
+      width="6"
+      height="6"
+      aria-hidden="true"
+      style={{
+        flexShrink: 0,
+        transform: expanded ? 'rotate(180deg)' : 'rotate(90deg)',
+        transition: 'transform .2s cubic-bezier(.42,0,.58,1)',
+        ...style,
+      }}
+    >
+      <path
+        d="M669.824 640.064h-315.648a34.112 34.112 0 0 1-28.416-52.992l150.72-226.656a42.688 42.688 0 0 1 71.104 0l150.656 226.688a34.08 34.08 0 0 1-28.416 52.96z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
 
 export function PipelineGroupSidebar({
   selectedGroupId,
@@ -48,6 +75,7 @@ export function PipelineGroupSidebar({
   onSearchChange,
   pinnedCount,
   allCount,
+  onOpenGroupPermission,
 }: PipelineGroupSidebarProps) {
   /* ── 展开状态 ── */
   const [expandedIds, setExpandedIds] = useState<string[]>(() =>
@@ -164,6 +192,11 @@ export function PipelineGroupSidebar({
         label: '新建子分组',
         onClick: () => handleAddChild(node.id),
       },
+      {
+        key: 'permission',
+        label: '权限管理',
+        onClick: () => onOpenGroupPermission(node.id),
+      },
     ];
     /* 仅顶层分组支持置顶 / 取消置顶 */
     if (isRoot) {
@@ -199,10 +232,10 @@ export function PipelineGroupSidebar({
     return (
       <div key={node.id}>
         <div
-          className={`pipeline__group-item${
+          className={`pipeline__group-item${depth > 0 ? ' pipeline__group-item--child' : ''}${
             isActive ? ' pipeline__group-item--active' : ''
-          }${isPinned ? ' pipeline__group-item--pinned' : ''}`}
-          style={{ paddingLeft: 8 + depth * 16 }}
+          }`}
+          style={{ paddingLeft: 10 + depth * 14 }}
           onClick={() => onSelectGroup(node.id)}
         >
           {hasChildren ? (
@@ -213,14 +246,19 @@ export function PipelineGroupSidebar({
                 toggleExpand(node.id);
               }}
             >
-              {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+              <GroupArrow expanded={expanded} />
             </span>
           ) : (
             <span className="pipeline__group-item-caret pipeline__group-item-caret--placeholder" />
           )}
-          <Tooltip title={node.name} placement="topLeft">
+          <Tooltip title={node.name} placement="topLeft" mouseEnterDelay={0.4}>
             <span className="pipeline__group-item-name">{node.name}</span>
           </Tooltip>
+          {isPinned && (
+            <Tooltip title="已置顶" mouseEnterDelay={0.2}>
+              <span className="pipeline__group-item-pin">置顶</span>
+            </Tooltip>
+          )}
           <span className="pipeline__group-item-count">
             {aggregatedCounts[node.id] ?? 0}
           </span>
@@ -276,14 +314,11 @@ export function PipelineGroupSidebar({
   return (
     <>
       <aside className="pipeline__group-sidebar">
-        <div className="pipeline__group-sidebar-header">
-          <span>流水线分组</span>
-          <span className="pipeline__group-sidebar-collapse">{'<'}</span>
-        </div>
+        <div className="pipeline__group-sidebar-header">流水线分组</div>
         <div className="pipeline__group-sidebar-search">
           <Input
-            placeholder="请输入关键词"
-            prefix={<SearchOutlined style={{ color: 'var(--pipe-text-tertiary)' }} />}
+            placeholder="搜索分组"
+            prefix={<SearchOutlined style={{ color: 'var(--pipe-text-quaternary)' }} />}
             value={searchText}
             onChange={(e) => onSearchChange(e.target.value)}
             allowClear
@@ -304,7 +339,7 @@ export function PipelineGroupSidebar({
                 setPinnedExpanded((v) => !v);
               }}
             >
-              {pinnedExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+              <GroupArrow expanded={pinnedExpanded} />
             </span>
             <span className="pipeline__group-section-title">已置顶</span>
             <span className="pipeline__group-section-count">
@@ -335,7 +370,7 @@ export function PipelineGroupSidebar({
                 setAllExpanded((v) => !v);
               }}
             >
-              {allExpanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+              <GroupArrow expanded={allExpanded} />
             </span>
             <span className="pipeline__group-section-title">全部流水线</span>
             <span className="pipeline__group-section-count">
@@ -431,15 +466,6 @@ function GroupEditForm({
     return undefined;
   };
 
-  const opts = SECURITY_LEVEL_OPTIONS.map((o) => ({
-    value: o.value,
-    label: disabledReason(o.value)
-      ? `${o.label}（${disabledReason(o.value)}）`
-      : o.label,
-    disabled: !!disabledReason(o.value),
-  }));
-  void opts;
-
   const constraintHint = parentCeiling
     ? `父分组「${parentNode?.name ?? ''}」密级为「${SECURITY_LEVEL_LABELS[parentCeiling]}」，企业密级为「${SECURITY_LEVEL_LABELS[ENTERPRISE_CEILING]}」。子分组密级不可高于父组或企业密级。`
     : `企业密级为「${SECURITY_LEVEL_LABELS[ENTERPRISE_CEILING]}」，本分组为根分组，密级不可高于企业密级。`;
@@ -480,7 +506,7 @@ function GroupEditForm({
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 13, color: 'var(--pipe-text-secondary)' }}>
             <span style={{ color: '#ff4d4f' }}>*</span> 密级
             <Tooltip title={constraintHint}>
-              <SearchOutlined style={{ color: 'var(--pipe-text-tertiary)', cursor: 'help', fontSize: 12 }} />
+              <SearchOutlined style={{ color: 'var(--pipe-text-quaternary)', cursor: 'help', fontSize: 12 }} />
             </Tooltip>
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -491,7 +517,14 @@ function GroupEditForm({
                   const reason = disabledReason(lvl);
                   return {
                     key: lvl,
-                    label: `${SECURITY_LEVEL_LABELS[lvl]}${reason ? `（${reason}）` : ''}`,
+                    label: reason ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <SecurityTag level={lvl} />
+                        <span style={{ color: '#bfbfbf', fontSize: 12 }}>{reason}</span>
+                      </span>
+                    ) : (
+                      <SecurityTag level={lvl} />
+                    ),
                     disabled: !!reason,
                     onClick: () => setClassification(lvl),
                   };
@@ -502,24 +535,24 @@ function GroupEditForm({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 6,
+                  gap: 8,
                   height: 32,
                   padding: '0 11px',
                   border: '1px solid var(--pipe-border)',
-                  borderRadius: 2,
+                  borderRadius: 8,
                   cursor: 'pointer',
-                  fontSize: 14,
                   minWidth: 160,
                   justifyContent: 'space-between',
                 }}
               >
-                <span>{SECURITY_LEVEL_LABELS[classification]}</span>
-                <CaretDownOutlined style={{ fontSize: 10, color: 'var(--pipe-text-tertiary)' }} />
+                <SecurityTag level={classification} />
+                <svg viewBox="326 360 372 280" width="6" height="6" aria-hidden="true" style={{ transform: 'rotate(180deg)', color: 'var(--pipe-text-quaternary)' }}>
+                  <path d="M669.824 640.064h-315.648a34.112 34.112 0 0 1-28.416-52.992l150.72-226.656a42.688 42.688 0 0 1 71.104 0l150.656 226.688a34.08 34.08 0 0 1-28.416 52.96z" fill="currentColor" />
+                </svg>
               </div>
             </Dropdown>
-            <SecurityTag level={classification} />
           </div>
-          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--pipe-text-tertiary)' }}>
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--pipe-text-quaternary)' }}>
             档位关系：绝密 &gt; 机密 &gt; 秘密 &gt; 内部 &gt; 非密
           </div>
         </div>
@@ -560,7 +593,7 @@ function GroupEditForm({
         <button
           onClick={onCancel}
           style={{
-            height: 32, padding: '0 15px', borderRadius: 2, cursor: 'pointer',
+            height: 32, padding: '0 15px', borderRadius: 8, cursor: 'pointer',
             border: '1px solid var(--pipe-border)', background: '#fff',
             fontSize: 14, color: 'var(--pipe-text-primary)',
           }}
@@ -570,7 +603,7 @@ function GroupEditForm({
         <button
           onClick={handleSave}
           style={{
-            height: 32, padding: '0 15px', borderRadius: 2, cursor: 'pointer',
+            height: 32, padding: '0 15px', borderRadius: 8, cursor: 'pointer',
             border: 'none', background: 'var(--pipe-primary)',
             fontSize: 14, color: '#fff',
           }}

@@ -3,7 +3,6 @@
   display: flex;
   background: var(--pipe-bg-page);
 }
-
 .product-config__sidebar {
   width: 240px;
   background: var(--pipe-bg-sidebar);
@@ -13,7 +12,6 @@
   flex-shrink: 0;
   overflow: hidden;
 }
-
 .product-config__sidebar-header {
   display: flex;
   align-items: center;
@@ -23,7 +21,6 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-
 .product-config__sidebar-collapse {
   display: inline-flex;
   align-items: center;
@@ -39,12 +36,10 @@
   line-height: 1;
   border-radius: 2px;
 }
-
 .product-config__sidebar-collapse:hover {
   color: var(--pipe-text-primary);
   background: rgba(0, 0, 0, 0.04);
 }
-
 .product-config__sidebar-expand {
   display: flex;
   align-items: center;
@@ -61,31 +56,25 @@
   font-size: 12px;
   line-height: 1;
 }
-
 .product-config__sidebar-expand:hover {
   color: var(--pipe-text-primary);
   background: rgba(0, 0, 0, 0.04);
 }
-
 .product-config__sidebar-search {
   padding: 0 12px 12px;
 }
-
 .product-config__sidebar-search .ant-input-affix-wrapper {
   border-radius: 2px;
   font-size: 13px;
 }
-
 .product-config__sidebar-body {
   flex: 1;
   overflow-y: auto;
   padding: 8px 12px 16px;
 }
-
 .product-config__group {
   margin-bottom: 2px;
 }
-
 .product-config__group-title {
   display: flex;
   align-items: center;
@@ -102,30 +91,24 @@
   text-align: left;
   transition: color 0.15s;
 }
-
 .product-config__group-title-label {
   flex: 1;
   min-width: 0;
 }
-
 .product-config__group-title--expanded {
   color: var(--pipe-primary);
 }
-
 .product-config__group-arrow {
   font-size: 10px;
   color: var(--pipe-text-tertiary);
   flex-shrink: 0;
 }
-
 .product-config__group-title--expanded .product-config__group-arrow {
   color: var(--pipe-primary);
 }
-
 .product-config__group-items {
   padding: 0 0 4px;
 }
-
 .product-config__menu-item {
   display: flex;
   align-items: center;
@@ -138,34 +121,28 @@
   color: var(--pipe-text-primary);
   transition: background 0.15s, color 0.15s;
 }
-
 .product-config__menu-item:hover:not(.product-config__menu-item--active) {
   background: rgba(0, 0, 0, 0.04);
 }
-
 .product-config__menu-item--active {
   background: var(--pipe-bg-active);
   color: var(--pipe-primary);
   font-weight: 500;
 }
-
 .product-config__menu-item-icon {
   font-size: 15px;
   color: var(--pipe-text-secondary);
   flex-shrink: 0;
 }
-
 .product-config__menu-item--active .product-config__menu-item-icon {
   color: var(--pipe-primary);
 }
-
 .product-config__menu-item-label {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .product-config__content {
   flex: 1;
   min-width: 0;
@@ -173,7 +150,6 @@
   flex-direction: column;
   overflow: hidden;
 }
-
 .product-config__placeholder {
   flex: 1;
   display: flex;
@@ -181,7 +157,6 @@
   justify-content: center;
   background: #fff;
 }
-
 /* 嵌套主机管理时去掉外层重复背景 */
 .product-config__content .host-management,
 .product-config__content .plugin-center,
@@ -195,147 +170,3 @@
   flex: 1;
 }
 
-/* ===== 0904迭代：分组密级设置 ===== */
-.group-security {
-  padding: 24px;
-}
-
-.group-security__scene-bar {
-  margin-bottom: 24px;
-}
-
-.group-security__card {
-  background: #fff;
-  border: 1px solid var(--pipe-border, #e8e8e8);
-  border-radius: 2px;
-  padding: 20px 24px;
-  margin-bottom: 24px;
-}
-
-.group-security__card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--pipe-border, #e8e8e8);
-}
-
-.group-security__card-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.group-security__parent-info {
-  font-size: 13px;
-  color: #8c8c8c;
-}
-
-.group-security__card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.group-security__field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.group-security__label {
-  width: 80px;
-  font-size: 13px;
-  color: #595959;
-  flex-shrink: 0;
-}
-
-.group-security__value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.group-security__subgroups {
-  background: #fff;
-  border: 1px solid var(--pipe-border, #e8e8e8);
-  border-radius: 2px;
-  padding: 20px 24px;
-}
-
-.group-security__subgroups-title {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.group-security__subgroup-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.group-security__subgroup-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: #fafafa;
-  border-radius: 2px;
-}
-
-.group-security__subgroup-name {
-  font-size: 13px;
-}
-
-/* 密级选项列表（弹窗内） */
-.group-security__option-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.group-security__option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 2px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.group-security__option:hover:not(.group-security__option--disabled) {
-  background: #f5f5f5;
-}
-
-.group-security__option--selected {
-  background: #e6f4ff !important;
-  border: 1px solid #91caff;
-}
-
-.group-security__option--disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.group-security__option-label {
-  font-size: 13px;
-  flex: 1;
-}
-
-.group-security__option-reason {
-  font-size: 12px;
-  color: #8c8c8c;
-}
-
-.group-security__modal-footer {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}

@@ -31,6 +31,7 @@ export type PipelineSourceKind =
   | 'code'
   | 'gitlab'
   | 'svn'
+  | 'gerrit'
   | 'repo'
   | 'jfrog'
   | 'pipeline'
@@ -46,53 +47,458 @@ export interface PipelineSourceKindMeta {
   shortName: string;
   /** 标签背景色 */
   color: string;
+  /** 该类型源的「具体对象」叫法，如「代码库」「GitLab 项目」 */
+  refLabel: string;
+  /** 是否全家桶（Gitee 自有产品）：是则自动触发开箱可用，无需在外部系统配 Webhook */
+  native: boolean;
+  /** 是否有分支概念（决定「默认分支」「工作目录」是否出现） */
+  hasBranch: boolean;
 }
 
 export const PIPELINE_SOURCE_KIND_META: Record<PipelineSourceKind, PipelineSourceKindMeta> = {
-  code: { kind: 'code', category: 'code', label: '代码库', shortName: 'Co', color: '#1677ff' },
-  gitlab: { kind: 'gitlab', category: 'code', label: 'GitLab', shortName: 'Gl', color: '#fa8c16' },
-  svn: { kind: 'svn', category: 'code', label: 'SVN', shortName: 'Sn', color: '#13c2c2' },
-  repo: { kind: 'repo', category: 'artifact', label: 'Repo 制品库', shortName: 'Rp', color: '#722ed1' },
-  jfrog: { kind: 'jfrog', category: 'artifact', label: 'JFrog', shortName: 'Jf', color: '#52c41a' },
-  pipeline: { kind: 'pipeline', category: 'pipeline', label: '流水线源', shortName: 'Pl', color: '#2f54eb' },
-  delivery: { kind: 'delivery', category: 'delivery', label: '集成交付', shortName: 'Dl', color: '#eb2f96' },
+  code: {
+    kind: 'code',
+    category: 'code',
+    label: '代码库',
+    shortName: 'Co',
+    color: '#1677ff',
+    refLabel: '代码库',
+    native: true,
+    hasBranch: true,
+  },
+  gitlab: {
+    kind: 'gitlab',
+    category: 'code',
+    label: 'GitLab',
+    shortName: 'Gl',
+    color: '#fa8c16',
+    refLabel: 'GitLab 项目',
+    native: false,
+    hasBranch: true,
+  },
+  svn: {
+    kind: 'svn',
+    category: 'code',
+    label: 'SVN',
+    shortName: 'Sn',
+    color: '#13c2c2',
+    refLabel: 'SVN 仓库',
+    native: false,
+    hasBranch: true,
+  },
+  gerrit: {
+    kind: 'gerrit',
+    category: 'code',
+    label: 'Gerrit',
+    shortName: 'Ge',
+    color: '#0f9d87',
+    refLabel: 'Gerrit 项目',
+    native: false,
+    hasBranch: true,
+  },
+  repo: {
+    kind: 'repo',
+    category: 'artifact',
+    label: 'Repo 制品库',
+    shortName: 'Rp',
+    color: '#722ed1',
+    refLabel: '制品库',
+    native: true,
+    hasBranch: false,
+  },
+  jfrog: {
+    kind: 'jfrog',
+    category: 'artifact',
+    label: 'JFrog',
+    shortName: 'Jf',
+    color: '#52c41a',
+    refLabel: 'JFrog 仓库',
+    native: false,
+    hasBranch: false,
+  },
+  pipeline: {
+    kind: 'pipeline',
+    category: 'pipeline',
+    label: '流水线源',
+    shortName: 'Pl',
+    color: '#2f54eb',
+    refLabel: '子流水线',
+    native: true,
+    hasBranch: false,
+  },
+  delivery: {
+    kind: 'delivery',
+    category: 'delivery',
+    label: '集成交付',
+    shortName: 'Dl',
+    color: '#eb2f96',
+    refLabel: '产品 / 服务',
+    native: true,
+    hasBranch: false,
+  },
 };
 
-/** 自动触发配置（代码源） */
+/** 是否代码类源（决定是否需要默认分支 / 工作目录） */
+export function isCodeKind(kind: PipelineSourceKind): boolean {
+  return PIPELINE_SOURCE_KIND_META[kind].hasBranch;
+}
+
+/** 是否第三方系统源（自动触发需在对方系统配 Webhook 才能生效） */
+export function isNativeKind(kind: PipelineSourceKind): boolean {
+  return PIPELINE_SOURCE_KIND_META[kind].native;
+}
+
+/** 可选的具体对象（原型用静态清单，真实实现走各源类型的仓库查询接口） */
+export const SOURCE_REF_OPTIONS: Record<PipelineSourceKind, string[]> = {
+  code: ['harmony-linter-demo', 'java-maven-pipe-repo', 'spring-boot-demo'],
+  gitlab: ['pay-gateway', 'order-service', 'risk-engine'],
+  svn: ['legacy-erp', 'legacy-report'],
+  gerrit: ['platform/core-service', 'platform/gateway'],
+  repo: ['release-build', 'snapshot-local'],
+  jfrog: ['libs-release-local'],
+  pipeline: ['Pipe_Maven_编译构建-Release'],
+  delivery: ['支付中台 3.2'],
+};
+
+/** 分支候选（真实实现读代码库分支列表） */
+export const SOURCE_BRANCH_OPTIONS = ['master', 'main', 'develop', 'release/1.0'];
+
+/** Gerrit 服务地址候选（真实实现读已接入的评审站点） */
+export const GERRIT_ENDPOINT_OPTIONS = [
+  'https://review.example.com',
+  'https://gerrit.example.com:8443',
+];
+
+/** 匹配规则的一条记录：带 mode 的规则（正则匹配/排除、精确/正则）多一个下拉 */
+export interface TriggerRuleValue {
+  /** 匹配方式；无 modeOptions 的规则留空 */
+  mode?: string;
+  pattern: string;
+}
+
+/** 一条可配置的匹配规则 */
+export interface TriggerRuleDef {
+  /** 存储 key（同一事件内唯一） */
+  key: string;
+  label: string;
+  tip?: string;
+  placeholder?: string;
+  /** 匹配方式选项；不传表示该规则只有一个输入框 */
+  modeOptions?: { value: string; label: string }[];
+}
+
+export type TriggerEventKey =
+  | 'codeCommit'
+  | 'createUpdatePR'
+  | 'createTag'
+  | 'patchsetUpload'
+  | 'changeMerged'
+  | 'branchPush'
+  | 'artifactPush'
+  | 'pipelineSucceeded'
+  | 'deliveryChanged';
+
+/** 一个触发事件及其匹配规则 */
+export interface TriggerEventDef {
+  key: TriggerEventKey;
+  label: string;
+  tip?: string;
+  rules: TriggerRuleDef[];
+}
+
+const REGEX_EXCLUDE_OPTIONS = [
+  { value: 'include', label: '正则匹配' },
+  { value: 'exclude', label: '正则排除' },
+];
+
+const EXACT_REGEX_OPTIONS = [
+  { value: 'exact', label: '精确匹配' },
+  { value: 'regex', label: '正则匹配' },
+];
+
+/**
+ * 触发事件按「源类型」区分。
+ * 代码源才有分支 / 合并请求 / 标签；制品源、流水线源、集成交付源各有自己的变更事件，
+ * 不能给所有源都摆一套代码事件——那会让制品源出现「分支匹配规则」这种无意义配置。
+ *
+ * Gerrit 单独一套：它的评审单位是「变更 + 补丁集」，没有合并请求；
+ * 复用 PR 事件会让用户以为能按「合并请求」触发，而 Gerrit 里根本没有这个对象。
+ */
+const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
+  code: [
+    {
+      key: 'codeCommit',
+      label: '代码提交',
+      rules: [
+        {
+          key: 'branchMatchRules',
+          label: '分支匹配规则',
+          tip: '触发自动构建的分支匹配规则，例如 master、release/*',
+          placeholder: '请输入分支名或通配规则',
+        },
+        {
+          key: 'fileDirMatchRules',
+          label: '提交文件/目录匹配规则',
+          tip: '按本次提交变更的文件或目录路径过滤，留空表示任意变更都触发',
+          placeholder: '请输入文件或目录路径',
+        },
+        {
+          key: 'commitMsgMatchRules',
+          label: '提交信息匹配规则',
+          tip: '按提交信息（commit message）正则匹配或排除',
+          placeholder: '请输入正则表达式',
+          modeOptions: REGEX_EXCLUDE_OPTIONS,
+        },
+      ],
+    },
+    {
+      key: 'createUpdatePR',
+      label: '创建/更新合并请求',
+      rules: [
+        {
+          key: 'prTargetBranchRules',
+          label: '目标分支匹配规则',
+          tip: '合并请求的目标分支命中规则时才触发，例如 master、release/*',
+          placeholder: '请输入目标分支',
+        },
+        {
+          key: 'prFileDirMatchRules',
+          label: '提交文件/目录匹配规则',
+          tip: '仅当合并请求中包含匹配的文件或目录时才触发；支持精确匹配与正则匹配',
+          placeholder: '请输入文件或目录路径',
+          modeOptions: EXACT_REGEX_OPTIONS,
+        },
+      ],
+    },
+    {
+      key: 'createTag',
+      label: '创建标签',
+      rules: [
+        {
+          key: 'tagMatchRules',
+          label: '标签匹配规则',
+          tip: '按标签名匹配触发，例如 v*、release-*',
+          placeholder: '请输入标签匹配规则',
+        },
+      ],
+    },
+  ],
+  artifact: [
+    {
+      key: 'artifactPush',
+      label: '制品更新',
+      tip: '制品库中有新版本上传时触发',
+      rules: [
+        {
+          key: 'artifactPathMatchRules',
+          label: '制品路径匹配规则',
+          tip: '命中路径的制品更新才触发，例如 release/、snapshot-local/',
+          placeholder: '请输入制品路径',
+          modeOptions: EXACT_REGEX_OPTIONS,
+        },
+      ],
+    },
+  ],
+  pipeline: [
+    {
+      key: 'pipelineSucceeded',
+      label: '子流水线完成',
+      tip: '被引用的流水线跑完后触发当前流水线',
+      rules: [
+        {
+          key: 'childBranchMatchRules',
+          label: '分支匹配规则',
+          tip: '子流水线在命中分支上运行完成才触发，留空表示任意分支',
+          placeholder: '请输入分支名或通配规则',
+        },
+      ],
+    },
+  ],
+  delivery: [
+    {
+      key: 'deliveryChanged',
+      label: '交付单变更',
+      tip: '集成交付单状态变化时触发',
+      rules: [
+        {
+          key: 'deliveryEnvMatchRules',
+          label: '环境匹配规则',
+          tip: '仅当交付单涉及的环境命中规则时触发，例如 prod、gray',
+          placeholder: '请输入环境标识',
+        },
+      ],
+    },
+  ],
+};
+
+/** Gerrit 事件：以「变更 + 补丁集」为评审单位，没有合并请求对象 */
+const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
+  {
+    key: 'patchsetUpload',
+    label: '补丁集上传',
+    tip: '上传新的变更或给已有变更追加补丁集时触发，用于合入前门禁验证',
+    rules: [
+      {
+        key: 'gTargetBranchRules',
+        label: '目标分支匹配规则',
+        tip: '变更的目标分支命中规则时才触发，例如 master、release/*',
+        placeholder: '请输入目标分支',
+      },
+      {
+        key: 'gProjectRules',
+        label: '项目匹配规则',
+        tip: '仅当变更所属项目命中规则时触发，例如 platform/core-service',
+        placeholder: '请输入项目名',
+      },
+      {
+        key: 'gTopicRules',
+        label: '变更主题匹配规则',
+        tip: '按变更的 topic 过滤，同一主题的多个变更可一起验证；留空表示不限',
+        placeholder: '请输入 topic',
+      },
+      {
+        key: 'gFileDirMatchRules',
+        label: '变更文件/目录匹配规则',
+        tip: '仅当补丁集改动了匹配的文件或目录时才触发；支持精确匹配与正则匹配',
+        placeholder: '请输入文件或目录路径',
+        modeOptions: EXACT_REGEX_OPTIONS,
+      },
+    ],
+  },
+  {
+    key: 'changeMerged',
+    label: '变更合入',
+    tip: '变更合入目标分支后触发，用于合入后的正式构建与制品产出',
+    rules: [
+      {
+        key: 'gMergedBranchRules',
+        label: '目标分支匹配规则',
+        tip: '仅当变更合入到命中分支时触发，例如 master',
+        placeholder: '请输入目标分支',
+      },
+    ],
+  },
+  {
+    key: 'branchPush',
+    label: '分支直推',
+    tip: '未经评审直接推送分支时触发；与「变更合入」分开配置，避免绕过评审的推送被当作合规合入',
+    rules: [
+      {
+        key: 'gPushBranchRules',
+        label: '分支匹配规则',
+        tip: '仅当直接推送的分支命中规则时触发',
+        placeholder: '请输入分支名或通配规则',
+      },
+    ],
+  },
+  {
+    key: 'createTag',
+    label: '创建标签',
+    rules: [
+      {
+        key: 'tagMatchRules',
+        label: '标签匹配规则',
+        tip: '按标签名匹配触发，例如 v*、release-*',
+        placeholder: '请输入标签匹配规则',
+      },
+    ],
+  },
+];
+
+/** 按源类型取事件表：Gerrit 用自己那套，其余沿用所属源大类的定义 */
+export const TRIGGER_EVENTS_BY_KIND: Record<PipelineSourceKind, TriggerEventDef[]> = {
+  code: TRIGGER_EVENTS_BY_CATEGORY.code,
+  gitlab: TRIGGER_EVENTS_BY_CATEGORY.code,
+  svn: TRIGGER_EVENTS_BY_CATEGORY.code,
+  gerrit: GERRIT_TRIGGER_EVENTS,
+  repo: TRIGGER_EVENTS_BY_CATEGORY.artifact,
+  jfrog: TRIGGER_EVENTS_BY_CATEGORY.artifact,
+  pipeline: TRIGGER_EVENTS_BY_CATEGORY.pipeline,
+  delivery: TRIGGER_EVENTS_BY_CATEGORY.delivery,
+};
+
+/** 取某类型源可用的触发事件 */
+export function getTriggerEvents(kind: PipelineSourceKind): TriggerEventDef[] {
+  return TRIGGER_EVENTS_BY_KIND[kind] ?? [];
+}
+
+/** 是否 Gerrit 源（决定是否展示投票回写配置） */
+export function isGerritKind(kind: PipelineSourceKind): boolean {
+  return kind === 'gerrit';
+}
+
+/** 自动触发配置 */
 export interface SourceTriggerConfig {
   /** 是否启用自动触发 */
   enabled: boolean;
-  /** 触发事件勾选 */
-  events: {
-    codeCommit: boolean;
-    createUpdatePR: boolean;
-    createTag: boolean;
-  };
-  /** 分支匹配规则（代码提交） */
-  branchMatchRules: string[];
-  /** 提交文件/目录匹配规则（代码提交） */
-  fileDirMatchRules: string[];
-  /** 提交信息匹配规则（代码提交）：每条规则可选正则匹配/正则排除 */
-  commitMsgMatchRules: Array<{ mode: 'include' | 'exclude'; pattern: string }>;
-  /** 提交文件/目录匹配规则（创建/更新 PR）：支持精确匹配 / 正则匹配 */
-  prFileDirMatchRules: Array<{ mode: 'exact' | 'regex'; pattern: string }>;
-  /** 目标分支匹配规则（创建/更新 PR） */
-  prTargetBranchRules: string[];
-  /** 匹配规则（创建标签） */
-  tagMatchRules: string[];
+  /** 勾选的触发事件 */
+  events: Partial<Record<TriggerEventKey, boolean>>;
+  /** 匹配规则：key 为 TriggerRuleDef.key */
+  rules: Record<string, TriggerRuleValue[]>;
 }
 
 export function createDefaultTriggerConfig(enabled = false): SourceTriggerConfig {
+  return { enabled, events: {}, rules: {} };
+}
+
+/**
+ * Gerrit 投票回写配置（场景二）。
+ *
+ * 流水线跑完要把结论投回评审单，这个「票」与人工 Code-Review 共同决定能否合入，
+ * 所以投票账号、标签名、失败是否投负分都必须可配：
+ * - 标签名默认 Verified，但站点可能改成 CI-Verified 或自建标签，写死会导致投不上；
+ * - 失败是否投负分要可关：有些团队只想让流水线「不通过就不投票」，由人判断。
+ */
+export interface GerritVoteConfig {
+  /** 是否启用结论回写 */
+  enabled: boolean;
+  /** 投票账号（服务账号） */
+  account: string;
+  /** 评审标签名，默认 Verified */
+  label: string;
+  /** 投票时是否附带评论（含运行链接） */
+  withComment: boolean;
+  /** 失败时是否投负分 */
+  voteNegativeOnFail: boolean;
+}
+
+export function createDefaultVoteConfig(enabled = false): GerritVoteConfig {
   return {
     enabled,
-    events: { codeCommit: enabled, createUpdatePR: enabled, createTag: enabled },
-    branchMatchRules: [],
-    fileDirMatchRules: [],
-    commitMsgMatchRules: [],
-    prFileDirMatchRules: [],
-    prTargetBranchRules: [],
-    tagMatchRules: [],
+    account: '',
+    label: 'Verified',
+    withComment: true,
+    voteNegativeOnFail: true,
   };
+}
+
+/** 可选的投票标签（站点自定义标签需在此登记，真实实现从评审系统读取） */
+export const GERRIT_LABEL_OPTIONS = ['Verified', 'CI-Verified', 'Build-Verified'];
+
+/** 可选的投票账号（真实实现从凭证中心读取服务账号） */
+export const GERRIT_ACCOUNT_OPTIONS = [
+  'pipe-ci-bot',
+  'pipe-gatekeeper',
+  'review-service',
+];
+
+/** 某事件当前已配置的规则列表（缺失时给空数组，保证渲染不出错） */
+export function getRules(
+  trigger: SourceTriggerConfig,
+  rule: TriggerRuleDef,
+): TriggerRuleValue[] {
+  return trigger.rules[rule.key] ?? [];
+}
+
+/** 画布源卡上的自动触发摘要：事件名列表 */
+export function triggerEventLabels(
+  trigger: SourceTriggerConfig,
+  kind: PipelineSourceKind,
+): string[] {
+  if (!trigger.enabled) return [];
+  return getTriggerEvents(kind)
+    .filter((e) => trigger.events[e.key])
+    .map((e) => e.label);
 }
 
 /** 流水线源（编辑页右侧「源配置」面板使用） */
@@ -115,6 +521,10 @@ export interface PipelineSource {
   workspaceId: string;
   /** 工作目录：代码克隆的相对路径，默认等于代码库名称（refKey） */
   workspaceDir?: string;
+  /** Gerrit 服务地址（仅 Gerrit 源） */
+  gerritEndpoint?: string;
+  /** Gerrit 投票回写配置（仅 Gerrit 源） */
+  vote?: GerritVoteConfig;
 }
 
 /** 生成 4 位随机字符（用于多源重名兜底） */
@@ -176,28 +586,26 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
     defaultBranch: 'master',
     trigger: {
       enabled: true,
-      events: { codeCommit: true, createUpdatePR: true, createTag: true },
-      branchMatchRules: [],
-      fileDirMatchRules: [],
-    commitMsgMatchRules: [],
-    prFileDirMatchRules: [],
-    prTargetBranchRules: [],
-      tagMatchRules: [],
+      events: { codeCommit: true, createUpdatePR: true },
+      rules: {
+        branchMatchRules: [{ pattern: 'master' }, { pattern: 'release/*' }],
+        commitMsgMatchRules: [{ mode: 'exclude', pattern: '^docs:' }],
+      },
     },
     workspaceId: 'harmony-linter-demo',
-    workspaceDir: 'harmony-linter-demo',
+    workspaceDir: './',
   },
   {
     id: 'src-2',
     order: 2,
-    kind: 'code',
-    displayName: 'harmony-linter-shared',
-    space: 'osc/osc-admin',
-    refKey: 'harmony-linter-demo', // 模拟重名：与 src-1 默认值相同
+    kind: 'gitlab',
+    displayName: 'pay-gateway',
+    space: '支付中台',
+    refKey: 'pay-gateway',
     defaultBranch: 'main',
     trigger: createDefaultTriggerConfig(false),
-    workspaceId: 'harmony-linter-demo_a3f2', // 重名后兜底
-    workspaceDir: 'harmony-linter-demo',
+    workspaceId: 'pay-gateway',
+    workspaceDir: 'services/pay',
   },
   {
     id: 'src-3',
@@ -207,9 +615,11 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
     refKey: 'release-build',
     trigger: createDefaultTriggerConfig(false),
     workspaceId: 'release-build',
-    workspaceDir: 'release-build',
   },
 ];
+
+/** 外部系统 Webhook 配置文档入口（第三方源开启自动触发时提示用户去配置） */
+export const SOURCE_WEBHOOK_DOC_URL = 'https://help.gitee.com/pipe/source-webhook';
 
 /** 工作区标识校验：英文 / 数字 / 下划线 / 中划线 */
 export const WORKSPACE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;

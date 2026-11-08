@@ -6,7 +6,9 @@ import {
   ColumnWidthOutlined,
   DownloadOutlined,
   FullscreenOutlined,
+  InfoCircleOutlined,
   ReloadOutlined,
+  RightOutlined,
   RobotOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
@@ -14,6 +16,7 @@ import type { PipelineItem, StageRunStatus } from '../../data/mockPipelines';
 import type { PipelineJobRun, PipelineRunDetail } from '../../data/mockPipelineRunDetail';
 import { AiTroubleshootDevtoolPanel } from '../Troubleshoot/AiTroubleshootDevtoolPanel';
 import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
+import { buildTaskConfigView, taskRunStatusText, type TaskConfigField } from '../../utils/pipelineTaskConfig';
 
 interface LogLine {
   text: string;
@@ -32,6 +35,8 @@ interface PipelineRunDevtoolPanelProps {
   onRetry?: (label: string) => void;
   /** 点击「帮我修复」时，进入流水线编辑态 AI 助手发起修复轮 */
   onStartFixInEditor?: (request: PipeAiPipelineFixRequest) => void;
+  /** 查看本次运行固化的配置版本 */
+  onOpenVersion?: (versionLabel?: string) => void;
 }
 
 function stageTreeIcon(status?: StageRunStatus) {
@@ -39,6 +44,39 @@ function stageTreeIcon(status?: StageRunStatus) {
     return <CloseCircleFilled className="pipeline-devtool-tree__icon pipeline-devtool-tree__icon--failed" />;
   }
   return null;
+}
+
+/** 一行配置：左标签右值，值过长时换行而不是截断（镜像 / 命令常常很长） */
+function ConfigRow({ field }: { field: TaskConfigField }) {
+  return (
+    <div className="pipeline-devtool-config__row">
+      <span className="pipeline-devtool-config__label">{field.label}</span>
+      <span
+        className={`pipeline-devtool-config__value${field.mono ? ' pipeline-devtool-config__value--mono' : ''}${
+          field.value === '—' ? ' pipeline-devtool-config__value--empty' : ''
+        }`}
+      >
+        {field.value}
+      </span>
+    </div>
+  );
+}
+
+/** 一组配置：小标题 + 若干行；hint 用来解释空值的含义 */
+function ConfigGroup({ title, fields, hint }: { title: string; fields: TaskConfigField[]; hint?: string }) {
+  return (
+    <section className="pipeline-devtool-config__group">
+      <h4 className="pipeline-devtool-config__group-title">
+        {title}
+        {hint && <span className="pipeline-devtool-config__group-hint">{hint}</span>}
+      </h4>
+      <div className="pipeline-devtool-config__group-body">
+        {fields.map((field) => (
+          <ConfigRow key={field.label} field={field} />
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export function PipelineRunDevtoolPanel({
@@ -51,12 +89,19 @@ export function PipelineRunDevtoolPanel({
   onToggleAi,
   onRetry,
   onStartFixInEditor,
+  onOpenVersion,
 }: PipelineRunDevtoolPanelProps) {
   const [activeTab, setActiveTab] = useState('logs');
   const [logSearch, setLogSearch] = useState('');
   /** 0904迭代：当前选中的执行尝试 */
   const [selectedAttempt, setSelectedAttempt] = useState<number>(
     runDetail.attempts ? runDetail.attempts.length - 1 : 0,
+  );
+
+  /** 该任务在本次运行下用到的配置（取自本次运行固化的版本快照） */
+  const taskConfig = useMemo(
+    () => buildTaskConfigView(pipeline, job, runDetail.jobs),
+    [pipeline, job, runDetail.jobs],
   );
 
   // 0904迭代：根据选中尝试获取有效日志内容
@@ -94,6 +139,10 @@ export function PipelineRunDevtoolPanel({
             { key: 'logs', label: '日志' },
           ]}
         />
+        {/*
+          「重试」只对失败任务有意义，因此只在回调存在时出现。
+          配置在抽屉里只做只读展示，不提供跳去配置页的入口。
+        */}
         {onRetry && (
           <Button
             type="default"
@@ -236,11 +285,52 @@ export function PipelineRunDevtoolPanel({
           )}
 
           {activeTab === 'detail' && (
-            <div className="pipeline-devtool__placeholder">
-              <p>任务名称：{job.name}</p>
-              <p>所属阶段：{job.stageName}</p>
-              <p>插件：{job.pluginId ?? '-'}</p>
-              {job.agentId && <p>Agent ID：{job.agentId}</p>}
+            <div className="pipeline-devtool-config">
+              <div className="pipeline-devtool-config__head">
+                <div className="pipeline-devtool-config__title-row">
+                  <h3 className="pipeline-devtool-config__title">{taskConfig.taskName}</h3>
+                  <Tag
+                    className={`pipeline-devtool-config__status pipeline-devtool-config__status--${taskConfig.runStatus}`}
+                  >
+                    {taskRunStatusText(taskConfig.runStatus)}
+                  </Tag>
+                </div>
+                <p className="pipeline-devtool-config__subtitle">
+                  以下为本次运行使用的任务配置
+                  {taskConfig.versionLabel ? `（取自配置 ${taskConfig.versionLabel}）` : ''}，只读。
+                </p>
+              </div>
+
+              {taskConfig.note && (
+                <div className="pipeline-devtool-config__notice">
+                  <InfoCircleOutlined />
+                  <span>{taskConfig.note}</span>
+                </div>
+              )}
+
+              <div className="pipeline-devtool-config__body">
+                <ConfigGroup title="基础信息" fields={taskConfig.basics} />
+                <ConfigGroup
+                  title="执行配置"
+                  fields={taskConfig.runtime}
+                  hint="未单独设置的字段显示为 —"
+                />
+                <ConfigGroup title="编排关系" fields={taskConfig.orchestration} />
+              </div>
+
+              {/* 只留一条版本入口：配置本身通过版本历史查看变更，不再提供跳去配置页的链接 */}
+              {onOpenVersion && taskConfig.versionLabel && (
+                <div className="pipeline-devtool-config__foot">
+                  <button
+                    type="button"
+                    className="pipeline-devtool-config__link"
+                    onClick={() => onOpenVersion(taskConfig.versionLabel)}
+                  >
+                    查看配置 {taskConfig.versionLabel} 的变更记录
+                    <RightOutlined className="pipeline-devtool-config__link-arrow" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,33 +1,90 @@
-import { Avatar, Button, Dropdown, message, Pagination, Space, Table, Tag, Tooltip } from 'antd';
+import { Button, Dropdown, Pagination, Space, Table, Tooltip, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { MenuProps } from 'antd';
 import {
   BranchesOutlined,
   CheckCircleFilled,
   CloseCircleFilled,
+  CloudUploadOutlined,
   EditOutlined,
   MinusCircleFilled,
   MoreOutlined,
   PlayCircleOutlined,
   SyncOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import {
   PIPELINE_RUN_STATUS_LABELS,
   type PipelineItem,
   type PipelineRunStatus,
 } from '../../data/mockPipelines';
+import { getPipelineTag } from '../../data/mockPipelineTags';
+import { PipelineTagChip } from '../Shared/PipelineTagChip';
 import { PipelineRunStageIcons } from './PipelineRunStageIcons';
 
-const STATUS_RENDER: Record<
+/**
+ * 运行结果渲染表：只有 icon 带语义色，文字走中性色（见下方「最新运行」列注释）。
+ * 不再需要背景色档位——整块淡底会让一屏十几行变成一片色块，反而是噪音。
+ */
+const STATUS_STYLE: Record<
   PipelineRunStatus,
-  { icon: React.ReactNode; className: string }
+  { icon: React.ReactNode; label: string; color: string }
 > = {
-  success: { icon: <CheckCircleFilled />, className: 'pipeline-status--success' },
-  failed: { icon: <CloseCircleFilled />, className: 'pipeline-status--failed' },
-  running: { icon: <SyncOutlined spin />, className: 'pipeline-status--running' },
-  idle: { icon: <MinusCircleFilled />, className: 'pipeline-status--idle' },
-  cancelled: { icon: <MinusCircleFilled />, className: 'pipeline-status--cancelled' },
+  success: {
+    icon: <CheckCircleFilled />,
+    label: '成功',
+    color: 'var(--pipe-success-text)',
+  },
+  failed: {
+    icon: <CloseCircleFilled />,
+    label: '失败',
+    color: 'var(--pipe-danger-text)',
+  },
+  running: {
+    icon: <SyncOutlined spin />,
+    label: '运行中',
+    color: 'var(--pipe-primary)',
+  },
+  cancelled: {
+    icon: <MinusCircleFilled />,
+    label: '已取消',
+    color: 'var(--pipe-text-tertiary)',
+  },
+  idle: {
+    icon: <MinusCircleFilled />,
+    label: '未运行',
+    color: 'var(--pipe-text-quaternary)',
+  },
 };
+
+/** 触发方式 → 图标与色（彩色只作语义信号：手动灰 / 代码推送绿 / Webhook 紫） */
+function triggerVisual(info: string) {
+  if (info.includes('Webhook') || info.includes('webhook')) {
+    return { icon: <ThunderboltOutlined />, label: 'Webhook', tone: 'primary' as const };
+  }
+  if (info.includes('代码') || info.includes('推送')) {
+    return { icon: <CloudUploadOutlined />, label: '代码推送', tone: 'success' as const };
+  }
+  return { icon: <PlayCircleOutlined />, label: '手动', tone: 'plain' as const };
+}
+
+/** 首字母头像色板（家族 AvatarIcon 同源，同一个人多行同色） */
+const AVATAR_PALETTE = [
+  '#6049e7',
+  '#7c5ce7',
+  '#0c62ff',
+  '#0ea5e9',
+  '#16a34a',
+  '#ca8a04',
+  '#f97316',
+  '#ef4444',
+];
+
+function avatarColor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
+}
 
 interface PipelineListTableProps {
   data: PipelineItem[];
@@ -40,6 +97,8 @@ interface PipelineListTableProps {
   onEdit: (pipeline: PipelineItem) => void;
   onRun: (pipeline: PipelineItem) => void;
   onOpenRun: (pipeline: PipelineItem) => void;
+  /** 点标签 → 以该标签筛选列表（标签在列表上是分类入口，不只是装饰） */
+  onTagClick?: (tagId: string) => void;
 }
 
 export function PipelineListTable({
@@ -53,6 +112,7 @@ export function PipelineListTable({
   onEdit,
   onRun,
   onOpenRun,
+  onTagClick,
 }: PipelineListTableProps) {
   const handleMoreMenuClick = (record: PipelineItem, key: string) => {
     switch (key) {
@@ -87,7 +147,6 @@ export function PipelineListTable({
   };
 
   const moreMenu = (record: PipelineItem): MenuProps['items'] => [
-    /* ── 查看类型 ── */
     {
       key: 'viewLatestRun',
       label: '查看最新运行',
@@ -99,7 +158,6 @@ export function PipelineListTable({
       onClick: () => handleMoreMenuClick(record, 'viewVersion'),
     },
     { type: 'divider' },
-    /* ── 操作类型 ── */
     {
       key: 'favorite',
       label: record.isFavorite ? '取消收藏' : '收藏',
@@ -121,7 +179,6 @@ export function PipelineListTable({
       onClick: () => handleMoreMenuClick(record, 'move'),
     },
     { type: 'divider' },
-    /* ── 删除 ── */
     {
       key: 'delete',
       label: '删除流水线',
@@ -132,74 +189,136 @@ export function PipelineListTable({
 
   const columns: ColumnsType<PipelineItem> = [
     {
+      /* 名称独占首行；标签降级为第二行 —— 标签是「这条流水线是什么」的定性，
+         与名称同属一个扫读单元，放一起比单开一列更省视线；所属分组改由独立列承载 */
       title: '流水线名称',
       dataIndex: 'name',
       key: 'name',
-      width: 200,
-      ellipsis: true,
-      render: (name: string, record) => (
-        <div className="pipeline__name-cell">
-          <button
-            type="button"
-            className="pipeline__table-name"
-            onClick={() => onOpenRun(record)}
-          >
-            {name}
-          </button>
-          {record.isCopy && <Tag className="pipeline__copy-tag">复制</Tag>}
-        </div>
-      ),
+      width: 192,
+      render: (name: string, record) => {
+        /* 有运行记录才真能点开最新运行；没有的渲染成纯文本，不做成点了落空的按钮 */
+        const hasRun = record.configMode === 'visual' && record.lastRunStatus !== 'idle';
+        const tags = record.tags.map((id) => getPipelineTag(id)).filter((tag) => tag != null);
+        return (
+          <div className="pipeline__name-cell">
+            <div className="pipeline__name-line">
+              {hasRun ? (
+                <button
+                  type="button"
+                  className="pipeline__table-name is-linkable"
+                  title={name}
+                  onClick={() => onOpenRun(record)}
+                >
+                  {name}
+                </button>
+              ) : (
+                <span className="pipeline__table-name is-static" title={name}>
+                  {name}
+                </span>
+              )}
+              {record.isCopy && <span className="pipeline__mini-tag">复制</span>}
+            </div>
+            {/* 副行恒占位（无标签时给「—」），否则单行与双行的行高会打架 */}
+            {tags.length === 0 ? (
+              <span className="pipeline__name-sub pipeline__tags-empty">—</span>
+            ) : (
+              <div className="pipeline__tags-cell">
+                {tags.slice(0, 2).map((tag) => (
+                  <PipelineTagChip
+                    key={tag.id}
+                    tag={tag}
+                    size="compact"
+                    onClick={onTagClick ? () => onTagClick(tag.id) : undefined}
+                  />
+                ))}
+                {tags.length > 2 && (
+                  <Tooltip
+                    title={tags.slice(2).map((tag) => tag.name).join('、')}
+                    mouseEnterDelay={0.2}
+                  >
+                    <span className="pipeline__tags-more">+{tags.length - 2}</span>
+                  </Tooltip>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
+      /* 分组升为独立列：标签挪到名称下后它需要一个明确归属位，
+         同时也是「按分组筛选」的未来落点（左导航已有树，这里给平铺视图一个可读锚点） */
       title: '分组',
       dataIndex: 'groupName',
       key: 'groupName',
-      width: 160,
+      width: 84,
       ellipsis: true,
+      render: (groupName: string) => (
+        <span className="pipeline__muted-cell" title={groupName}>
+          {groupName || '—'}
+        </span>
+      ),
     },
     {
-      title: '状态',
-      key: 'status',
-      width: 130,
+      /* 列头叫「最新运行」而不是「状态」：这一列承载的是「最近一次运行的结果 + 编号」，
+         叫状态会让人以为它是流水线自身的开关态（启用/停用），语义对不上。
+         形态是不带底色的 icon + 中性文字，构建号另起第二行 —— 一屏十几行扫下来
+         只有 icon 带色，比整块淡底徽标安静得多 */
+      title: '最新运行',
+      key: 'latestRun',
+      width: 80,
       render: (_, record) => {
-        const cfg = STATUS_RENDER[record.lastRunStatus];
+        const cfg = STATUS_STYLE[record.lastRunStatus];
+        const clickable = record.configMode === 'visual' && record.lastRunStatus !== 'idle';
+        const badge = (
+          <span className="pipeline-run-badge">
+            <span className="pipeline-run-badge__icon" style={{ color: cfg.color }}>
+              {cfg.icon}
+            </span>
+            <span className="pipeline-run-badge__body">
+              <span className="pipeline-run-badge__text">{cfg.label}</span>
+              {record.lastRunNumber != null && (
+                <span className="pipeline-run-badge__no">#{record.lastRunNumber}</span>
+              )}
+            </span>
+          </span>
+        );
+        /* 结束信息（耗时）不占列宽，收到 Tooltip 里 */
         return (
-          <button
-            type="button"
-            className={`pipeline-status ${cfg.className}${
-              record.configMode === 'visual' && record.lastRunStatus !== 'idle'
-                ? ' pipeline-status--clickable'
-                : ''
-            }`}
-            onClick={() => {
-              if (record.configMode === 'visual' && record.lastRunStatus !== 'idle') {
-                onOpenRun(record);
-              }
-            }}
+          <Tooltip
+            title={
+              record.lastRunDuration
+                ? `${PIPELINE_RUN_STATUS_LABELS[record.lastRunStatus]} · 耗时 ${record.lastRunDuration}`
+                : PIPELINE_RUN_STATUS_LABELS[record.lastRunStatus]
+            }
+            mouseEnterDelay={0.4}
           >
-            <span className="pipeline-status__icon">{cfg.icon}</span>
-            <span className="pipeline-status__text">{PIPELINE_RUN_STATUS_LABELS[record.lastRunStatus]}</span>
-            {record.lastRunNumber != null && (
-              <span className="pipeline-status__meta">#{record.lastRunNumber}</span>
+            {clickable ? (
+              <button
+                type="button"
+                className="pipeline-run-badge__btn"
+                onClick={() => onOpenRun(record)}
+              >
+                {badge}
+              </button>
+            ) : (
+              badge
             )}
-            {record.lastRunDuration && (
-              <span className="pipeline-status__meta">{record.lastRunDuration}</span>
-            )}
-          </button>
+          </Tooltip>
         );
       },
     },
     {
       title: '源',
       key: 'source',
-      width: 180,
+      width: 102,
+      ellipsis: true,
       render: (_, record) => (
         <div className="pipeline__source-cell">
-          <div className="pipeline__source-repo">
-            <span className="pipeline__source-icon">{'</>'}</span>
+          <span className="pipeline__source-repo" title={record.sourceRepo}>
             {record.sourceRepo}
-          </div>
-          <div className="pipeline__source-branch">
+          </span>
+          <span className="pipeline__source-branch">
             <BranchesOutlined />
             {record.sourceRepo && record.sourceRepo !== '-' ? (
               <button
@@ -216,28 +335,32 @@ export function PipelineListTable({
             ) : (
               <span>{record.sourceBranch}</span>
             )}
-          </div>
+          </span>
         </div>
       ),
     },
     {
       title: '触发来源',
-      dataIndex: 'triggerInfo',
-      key: 'triggerInfo',
-      width: 130,
-      render: (info: string) => {
-        const isManual = info.includes('手动');
+      key: 'triggerSource',
+      width: 80,
+      render: (_, record) => {
+        const v = triggerVisual(record.triggerInfo);
         return (
-          <Tag color={isManual ? 'blue' : 'green'} className="pipeline__trigger-source">
-            {info}
-          </Tag>
+          <span
+            className={`pipeline__trigger-tag${v.tone === 'plain' ? ' is-plain' : ''}${
+              v.tone === 'success' ? ' is-success' : ''
+            }`}
+          >
+            {v.icon}
+            {v.label}
+          </span>
         );
       },
     },
     {
       title: '运行阶段',
       key: 'runStages',
-      width: 140,
+      width: 96,
       render: (_, record) => (
         <PipelineRunStageIcons
           statuses={record.stageRunStatuses}
@@ -246,56 +369,85 @@ export function PipelineListTable({
       ),
     },
     {
+      /* 触发人 + 时间合成一列两行：两者永远同时被读（谁在何时触发），拆两列会让视线横跳 */
       title: '触发信息',
       key: 'triggerInfoDetail',
-      width: 200,
+      width: 108,
       render: (_, record) => (
         <div className="pipeline__trigger-info">
-          <Avatar size={22} className="pipeline__trigger-avatar">
+          <span
+            className="pipeline__trigger-avatar"
+            style={{ background: avatarColor(record.triggerUser) }}
+          >
             {record.triggerUser.slice(0, 1).toUpperCase()}
-          </Avatar>
-          <div className="pipeline__trigger-info-text">
+          </span>
+          <span className="pipeline__trigger-info-text">
             <span className="pipeline__trigger-user">{record.triggerUser}</span>
             <span className="pipeline__trigger-time">{record.lastRunTime}</span>
-          </div>
+          </span>
         </div>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 100,
+      /* 三个图标按钮实占 76，加上单元格左右内边距共需 92 */
+      width: 92,
       fixed: 'right',
       align: 'right',
       render: (_, record) => (
-        <Space size={0}>
+        <Space size={2}>
           <Tooltip title="执行">
-            <Button type="link" size="small" icon={<PlayCircleOutlined />} onClick={() => onRun(record)} />
+            <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={() => onRun(record)} />
           </Tooltip>
           <Tooltip title="编辑">
-            <Button type="link" size="small" icon={<EditOutlined />} onClick={() => onEdit(record)} />
+            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => onEdit(record)} />
           </Tooltip>
           <Dropdown menu={{ items: moreMenu(record) }} trigger={['click']}>
-            <Button type="link" size="small" icon={<MoreOutlined />} />
+            <Button type="text" size="small" icon={<MoreOutlined />} />
           </Dropdown>
         </Space>
       ),
     },
   ];
 
+  const selectedCount = selectedRowKeys.length;
+
   return (
     <div className="pipeline__table-wrap">
+      {/* 批量条：选中才浮现，与表格同宽，不挤压上方工具条 */}
+      {selectedCount > 0 && (
+        <div className="pipeline__bulk-bar">
+          已选 <strong>{selectedCount}</strong> 项
+          <span className="pipeline__bulk-bar-gap" />
+          <Button type="link" size="small" onClick={() => message.info('批量执行（仅原型）')}>
+            批量执行
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            className="is-danger"
+            onClick={() => message.info(`批量删除 ${selectedCount} 条流水线（仅原型）`)}
+          >
+            批量删除
+          </Button>
+          <Button type="text" size="small" onClick={() => onSelectionChange([])}>
+            取消选择
+          </Button>
+        </div>
+      )}
       <Table
         rowKey="id"
         columns={columns}
         dataSource={data}
         size="middle"
         pagination={false}
-        scroll={{ x: 1350 }}
+        scroll={{ x: 866 }}
         rowSelection={{
           selectedRowKeys,
           onChange: onSelectionChange,
         }}
+        locale={{ emptyText: <span className="pipeline__table-empty">没有符合条件的流水线</span> }}
       />
       <div className="pipeline__pagination">
         <Pagination
@@ -304,6 +456,7 @@ export function PipelineListTable({
           total={total}
           showSizeChanger
           pageSizeOptions={[10, 20, 50]}
+          showTotal={(t) => `共 ${t} 条`}
           onChange={onPageChange}
         />
       </div>

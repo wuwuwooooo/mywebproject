@@ -1,177 +1,135 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Collapse, Input, Select, Switch, Tooltip, message } from 'antd';
+import { Button, Checkbox, Collapse, Input, Select, Switch, Tooltip, Typography, message } from 'antd';
 import {
+  CheckCircleFilled,
   CloseOutlined,
   DeleteOutlined,
   DownOutlined,
+  InfoCircleOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
   RightOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import {
-  DEMO_PIPELINE_SOURCES,
+  GERRIT_ACCOUNT_OPTIONS,
+  GERRIT_ENDPOINT_OPTIONS,
+  GERRIT_LABEL_OPTIONS,
   PIPELINE_SOURCE_KIND_META,
+  SOURCE_BRANCH_OPTIONS,
+  SOURCE_REF_OPTIONS,
+  SOURCE_WEBHOOK_DOC_URL,
+  createDefaultTriggerConfig,
+  createDefaultVoteConfig,
+  getRules,
+  getTriggerEvents,
+  isCodeKind,
+  isGerritKind,
+  isNativeKind,
   isValidWorkspaceId,
-  resolveWorkspaceIds,
+  type GerritVoteConfig,
   type PipelineSource,
   type PipelineSourceKind,
-  type SourceTriggerConfig,
+  type TriggerEventDef,
+  type TriggerRuleDef,
+  type TriggerRuleValue,
 } from '../../data/mockPipelineSources';
+import { SOURCE_ICONS } from './pipelineSourceIcons';
 import '../../styles/pipelineSourceEdit.css';
 
-const KIND_OPTIONS: { value: PipelineSourceKind; label: string }[] = (
-  Object.values(PIPELINE_SOURCE_KIND_META)
-).map((meta) => ({ value: meta.kind, label: meta.label }));
+/** 抽屉内常驻的源类型，其余收进「更多源」；Gerrit 是本期新增能力，前置到常驻位 */
+const PRIMARY_KINDS: PipelineSourceKind[] = ['code', 'gitlab', 'gerrit', 'svn'];
+const EXTRA_KINDS = (Object.keys(PIPELINE_SOURCE_KIND_META) as PipelineSourceKind[]).filter(
+  (k) => !PRIMARY_KINDS.includes(k),
+);
 
-const PRIMARY_KINDS: PipelineSourceKind[] = ['code', 'gitlab', 'svn'];
-const EXTRA_KINDS: PipelineSourceKind[] = KIND_OPTIONS
-  .map((k) => k.value)
-  .filter((k) => !PRIMARY_KINDS.includes(k));
-
-type RuleArrayKey =
-  | 'branchMatchRules'
-  | 'fileDirMatchRules'
-  | 'commitMsgMatchRules'
-  | 'prFileDirMatchRules'
-  | 'prTargetBranchRules'
-  | 'tagMatchRules';
-
-interface ModeRule {
-  mode: string;
-  pattern: string;
-}
-
-interface RuleListProps {
-  label: string;
-  tooltip?: string;
-  rules: string[];
-  placeholder?: string;
-  onAdd: () => void;
-  onChange: (index: number, value: string) => void;
-  onDelete: (index: number) => void;
-}
-
-function RuleList({
-  label,
-  tooltip,
-  rules,
-  placeholder = '请输入匹配规则',
-  onAdd,
-  onChange,
-  onDelete,
-}: RuleListProps) {
+/** 字段标签 + 可选的必填星号 / 说明 */
+function FieldLabel({
+  text,
+  required,
+  tip,
+}: {
+  text: string;
+  required?: boolean;
+  tip?: string;
+}) {
   return (
-    <div className="pipeline-source-edit__trigger-rule">
-      <div className="pipeline-source-edit__trigger-rule-head">
-        <label className="pipeline-source-edit__label">
-          {label}
-          {tooltip && (
-            <Tooltip title={tooltip}>
-              <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-            </Tooltip>
-          )}
-        </label>
-        <Button
-          type="link"
-          size="small"
-          className="pipeline-source-edit__trigger-add"
-          onClick={onAdd}
-        >
-          <PlusOutlined /> 添加
-        </Button>
-      </div>
-      {rules.map((rule, idx) => (
-        <div key={idx} className="pipeline-source-edit__trigger-rule-item">
-          <Input
-            value={rule}
-            placeholder={placeholder}
-            onChange={(e) => onChange(idx, e.target.value)}
-          />
-          <Button
-            type="text"
-            size="small"
-            icon={<CloseOutlined />}
-            onClick={() => onDelete(idx)}
-            className="pipeline-source-edit__trigger-rule-delete"
-          />
-        </div>
-      ))}
-    </div>
+    <span className="pipeline-source-edit__label">
+      {required && <span className="pipeline-source-edit__required">*</span>}
+      {text}
+      {tip && (
+        <Tooltip title={tip}>
+          <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
+        </Tooltip>
+      )}
+    </span>
   );
 }
 
-interface ModeRuleListProps {
-  label: string;
-  tooltip?: string;
-  rules: ModeRule[];
-  /** 匹配方式选项，如 正则匹配/正则排除、精确匹配/正则匹配 */
-  modeOptions: { value: string; label: string }[];
-  placeholder?: string;
-  onAdd: () => void;
-  onChange: (index: number, patch: Partial<ModeRule>) => void;
-  onDelete: (index: number) => void;
-}
-
-const MATCH_MODE_OPTIONS = [
-  { value: 'include', label: '正则匹配' },
-  { value: 'exclude', label: '正则排除' },
-];
-
-const PR_FILE_MATCH_MODE_OPTIONS = [
-  { value: 'exact', label: '精确匹配' },
-  { value: 'regex', label: '正则匹配' },
-];
-
-function ModeRuleList({
-  label,
-  tooltip,
-  rules,
-  modeOptions,
-  placeholder = '请输入正则表达式',
-  onAdd,
+/**
+ * 一条匹配规则（可增删的多行输入）。
+ * 有 modeOptions 的规则左侧多一个匹配方式下拉（正则匹配/排除、精确/正则），
+ * 两者拼成一体：下拉右圆角归零、输入框左圆角归零。
+ */
+function RuleList({
+  rule,
+  values,
   onChange,
-  onDelete,
-}: ModeRuleListProps) {
+}: {
+  rule: TriggerRuleDef;
+  values: TriggerRuleValue[];
+  onChange: (next: TriggerRuleValue[]) => void;
+}) {
+  const patch = (index: number, next: Partial<TriggerRuleValue>) => {
+    onChange(values.map((item, i) => (i === index ? { ...item, ...next } : item)));
+  };
+
   return (
-    <div className="pipeline-source-edit__trigger-rule">
-      <div className="pipeline-source-edit__trigger-rule-head">
-        <label className="pipeline-source-edit__label">
-          {label}
-          {tooltip && (
-            <Tooltip title={tooltip}>
-              <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-            </Tooltip>
-          )}
-        </label>
+    <div className="pipeline-source-edit__rule">
+      <div className="pipeline-source-edit__rule-head">
+        <FieldLabel text={rule.label} tip={rule.tip} />
         <Button
           type="link"
           size="small"
-          className="pipeline-source-edit__trigger-add"
-          onClick={onAdd}
+          className="pipeline-source-edit__rule-add"
+          onClick={() =>
+            onChange([
+              ...values,
+              { mode: rule.modeOptions?.[0]?.value, pattern: '' },
+            ])
+          }
         >
           <PlusOutlined /> 添加
         </Button>
       </div>
-      {rules.map((rule, idx) => (
-        <div key={idx} className="pipeline-source-edit__trigger-rule-item">
-          <Select
-            value={rule.mode}
-            options={modeOptions}
-            onChange={(value) => onChange(idx, { mode: value })}
-            className="pipeline-source-edit__trigger-rule-mode"
-            popupMatchSelectWidth={false}
-          />
+
+      {values.length === 0 && (
+        <p className="pipeline-source-edit__rule-empty">未添加规则，命中任意值都会触发</p>
+      )}
+
+      {values.map((value, index) => (
+        <div key={index} className="pipeline-source-edit__rule-item">
+          {rule.modeOptions && (
+            <Select
+              value={value.mode ?? rule.modeOptions[0].value}
+              options={rule.modeOptions}
+              onChange={(mode) => patch(index, { mode })}
+              className="pipeline-source-edit__rule-mode"
+              popupMatchSelectWidth={false}
+            />
+          )}
           <Input
-            value={rule.pattern}
-            placeholder={placeholder}
-            onChange={(e) => onChange(idx, { pattern: e.target.value })}
+            value={value.pattern}
+            placeholder={rule.placeholder ?? '请输入匹配规则'}
+            onChange={(e) => patch(index, { pattern: e.target.value })}
           />
           <Button
             type="text"
             size="small"
             icon={<CloseOutlined />}
-            onClick={() => onDelete(idx)}
-            className="pipeline-source-edit__trigger-rule-delete"
+            className="pipeline-source-edit__rule-delete"
+            title="删除该规则"
+            onClick={() => onChange(values.filter((_, i) => i !== index))}
           />
         </div>
       ))}
@@ -180,497 +138,601 @@ function ModeRuleList({
 }
 
 interface PipelineSourcePanelProps {
-  /** Drawer 关闭回调（仅在嵌入 Drawer 时使用） */
+  /** 抽屉关闭回调 */
   onClose?: () => void;
+  /** 当前流水线的全部源（受控）：一个源阶段下可并行挂多个源 */
+  sources: PipelineSource[];
+  onSourcesChange: (next: PipelineSource[]) => void;
+  /** 打开时定位到哪个源；不传默认第一个 */
+  initialSourceId?: string;
 }
 
 /**
  * 流水线源配置面板（0904 迭代）
- * 严格按照生产页面"编辑源信息"侧拉样式实现：
- * - 顶部标题栏：编辑源信息 | 源计数 | 删除 | 关闭
- * - 折叠面板 1：源配置（默认展开）
- * - 折叠面板 2：自动触发配置（默认收起）
- * - 折叠面板 3：工作区配置（默认收起，展开后仅含一个输入框）
+ *
+ * 结构：源阶段下可并行挂多个源，抽屉内按「源」切换编辑，每个源三块配置——
+ *  1. 源配置：源类型 → 所属空间 → 具体对象 → 默认分支
+ *  2. 自动触发配置：启用开关 + 触发事件（事件勾选后展开各自的匹配规则）
+ *  3. 工作区配置：唯一标识（全局唯一），代码类源另有工作目录
+ *
+ * 全家桶产品（代码库 / 制品库 / 流水线 / 集成交付）开箱即可自动触发；
+ * 第三方系统（GitLab / SVN / JFrog）需先在对方系统配好 Webhook，否则事件到不了本平台，
+ * 因此这里给一条明确提示 + 配置文档入口，而不是让用户开了开关却等不到构建。
  */
-export function PipelineSourcePanel({ onClose }: PipelineSourcePanelProps = {}) {
-  const [sources, setSources] = useState<PipelineSource[]>(() => {
-    const resolved = resolveWorkspaceIds(
-      DEMO_PIPELINE_SOURCES.map((s) => ({ kind: s.kind, refKey: s.refKey })),
-    );
-    return DEMO_PIPELINE_SOURCES.map((s, i) => ({ ...s, workspaceId: resolved[i] }));
-  });
-  const [selectedSourceId, setSelectedSourceId] = useState<string>(sources[0]?.id ?? '');
-  const [workspaceId, setWorkspaceId] = useState<string>(sources[0]?.workspaceId ?? '');
-  const [workspaceDir, setWorkspaceDir] = useState<string>(sources[0]?.workspaceDir ?? sources[0]?.refKey ?? './');
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [workspaceDirError, setWorkspaceDirError] = useState<string | null>(null);
+export function PipelineSourcePanel({
+  onClose,
+  sources,
+  onSourcesChange,
+  initialSourceId,
+}: PipelineSourcePanelProps) {
+  const [selectedId, setSelectedId] = useState<string | undefined>(
+    () => initialSourceId ?? sources[0]?.id,
+  );
+  /** 校验提示只在用户动过对应字段后出现，避免一打开就是红的 */
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    if (initialSourceId) setSelectedId(initialSourceId);
+  }, [initialSourceId]);
+
+  // 源被删空或当前源不存在时，回落到第一个
   const selected = useMemo(
-    () => sources.find((s) => s.id === selectedSourceId) ?? sources[0],
-    [sources, selectedSourceId],
+    () => sources.find((s) => s.id === selectedId) ?? sources[0],
+    [sources, selectedId],
   );
 
-  // 切换源时同步工作区参数名 / 工作目录到受控输入框
   useEffect(() => {
-    setWorkspaceId(selected?.workspaceId ?? '');
-    setWorkspaceDir(selected?.workspaceDir ?? selected?.refKey ?? './');
-    setWorkspaceError(null);
-    setWorkspaceDirError(null);
+    if (selected && selected.id !== selectedId) setSelectedId(selected.id);
+  }, [selected, selectedId]);
+
+  useEffect(() => {
+    setTouched({});
   }, [selected?.id]);
 
-  const handleDeleteSource = () => {
-    if (!selected || sources.length <= 1) {
-      message.warning('至少保留一个源');
-      return;
-    }
-    const next = sources.filter((s) => s.id !== selected.id);
-    setSources(next);
-    if (next.length > 0) {
-      setSelectedSourceId(next[0].id);
-      setWorkspaceId(next[0].workspaceId);
-      setWorkspaceDir(next[0].workspaceDir ?? next[0].refKey ?? './');
-    }
-    message.success('已删除当前源');
+  if (!selected) return null;
+
+  const meta = PIPELINE_SOURCE_KIND_META[selected.kind];
+  const codeKind = isCodeKind(selected.kind);
+  const nativeKind = isNativeKind(selected.kind);
+  const gerritKind = isGerritKind(selected.kind);
+  const events = getTriggerEvents(selected.kind);
+  const vote: GerritVoteConfig = selected.vote ?? createDefaultVoteConfig(false);
+
+  const updateSelected = (patch: Partial<PipelineSource>) => {
+    onSourcesChange(sources.map((s) => (s.id === selected.id ? { ...s, ...patch } : s)));
   };
 
-  const handleWorkspaceChange = (value: string) => {
-    setWorkspaceId(value);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setWorkspaceError('工作区参数名不能为空');
-      return;
-    }
-    if (!isValidWorkspaceId(trimmed)) {
-      setWorkspaceError('仅支持英文、数字、下划线和中划线');
-      return;
-    }
-    // 唯一性校验：除当前源外不得与其他源的工作区参数名重名
-    if (sources.some((s) => s.id !== selected?.id && s.workspaceId === trimmed)) {
-      setWorkspaceError('工作区参数名已存在，请使用其他名称');
-      return;
-    }
-    setWorkspaceError(null);
-    if (selected) {
-      setSources((prev) =>
-        prev.map((s) => (s.id === selected.id ? { ...s, workspaceId: trimmed } : s)),
-      );
-    }
-  };
+  /* ── 源配置 ── */
 
-  const handleWorkspaceDirChange = (value: string) => {
-    setWorkspaceDir(value);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setWorkspaceDirError('工作目录不能为空');
-      return;
-    }
-    if (trimmed.startsWith('/')) {
-      setWorkspaceDirError('请填写相对路径，不要以 / 开头');
-      return;
-    }
-    setWorkspaceDirError(null);
-    if (selected) {
-      setSources((prev) =>
-        prev.map((s) => (s.id === selected.id ? { ...s, workspaceDir: trimmed } : s)),
-      );
-    }
-  };
-
-  // ===== 自动触发配置更新 =====
-  const updateTrigger = (
-    patch:
-      | Partial<SourceTriggerConfig>
-      | ((prev: SourceTriggerConfig) => SourceTriggerConfig),
-  ) => {
-    if (!selected) return;
-    setSources((prev) =>
-      prev.map((s) =>
-        s.id === selected.id
-          ? {
-              ...s,
-              trigger:
-                typeof patch === 'function'
-                  ? patch(s.trigger)
-                  : { ...s.trigger, ...patch },
-            }
-          : s,
-      ),
-    );
-  };
-
-  const handleToggleEvent = (eventKey: keyof SourceTriggerConfig['events']) => {
-    updateTrigger((prev) => ({
-      ...prev,
-      events: { ...prev.events, [eventKey]: !prev.events[eventKey] },
-    }));
-  };
-
-  const handleAddRule = (key: RuleArrayKey) => {
-    updateTrigger((prev) => ({ ...prev, [key]: [...prev[key], ''] }));
-  };
-
-  const handleUpdateRule = (key: RuleArrayKey, index: number, value: string) => {
-    updateTrigger((prev) => {
-      const next = [...prev[key]];
-      next[index] = value;
-      return { ...prev, [key]: next };
+  const changeKind = (kind: PipelineSourceKind) => {
+    if (kind === selected.kind) return;
+    // 换源类型等于换了一个源：对象、分支、触发规则都归属于旧类型，一并重置
+    updateSelected({
+      kind,
+      refKey: '',
+      displayName: '',
+      defaultBranch: isCodeKind(kind) ? 'master' : undefined,
+      trigger: createDefaultTriggerConfig(false),
+      workspaceId: '',
+      workspaceDir: isCodeKind(kind) ? './' : undefined,
+      vote: isGerritKind(kind) ? createDefaultVoteConfig(false) : undefined,
+      gerritEndpoint: undefined,
     });
   };
 
-  const handleDeleteRule = (key: RuleArrayKey, index: number) => {
-    updateTrigger((prev) => ({
-      ...prev,
-      [key]: prev[key].filter((_, i) => i !== index),
-    }));
+  const changeRefKey = (refKey: string) => {
+    // 首次选对象时把唯一标识 / 工作目录按默认规则补齐；用户改过就不再覆盖
+    const patch: Partial<PipelineSource> = { refKey, displayName: refKey };
+    if (!selected.workspaceId) patch.workspaceId = refKey;
+    if (codeKind && (!selected.workspaceDir || selected.workspaceDir === './')) {
+      patch.workspaceDir = './';
+    }
+    updateSelected(patch);
   };
 
-  const handleAddCommitMsgRule = () => {
-    updateTrigger((prev) => ({
-      ...prev,
-      commitMsgMatchRules: [...prev.commitMsgMatchRules, { mode: 'include', pattern: '' }],
-    }));
+  /* ── 自动触发 ── */
+
+  const updateTrigger = (updater: (prev: PipelineSource['trigger']) => PipelineSource['trigger']) => {
+    updateSelected({ trigger: updater(selected.trigger) });
   };
 
-  const handleUpdateCommitMsgRule = (index: number, patch: Partial<ModeRule>) => {
+  const toggleEvent = (event: TriggerEventDef) => {
     updateTrigger((prev) => {
-      const next = [...prev.commitMsgMatchRules];
-      next[index] = {
-        ...next[index],
-        ...patch,
-      } as { mode: 'include' | 'exclude'; pattern: string };
-      return { ...prev, commitMsgMatchRules: next };
+      const nextEnabled = !prev.events[event.key];
+      const nextRules = { ...prev.rules };
+      // 关闭事件时保留已填规则：再次勾选能接着用，不必重填
+      if (nextEnabled && !nextRules[event.rules[0]?.key]) {
+        for (const rule of event.rules) nextRules[rule.key] = nextRules[rule.key] ?? [];
+      }
+      return { ...prev, events: { ...prev.events, [event.key]: nextEnabled }, rules: nextRules };
     });
   };
 
-  const handleDeleteCommitMsgRule = (index: number) => {
-    updateTrigger((prev) => ({
-      ...prev,
-      commitMsgMatchRules: prev.commitMsgMatchRules.filter((_, i) => i !== index),
-    }));
+  const changeRules = (ruleKey: string, next: TriggerRuleValue[]) => {
+    updateTrigger((prev) => ({ ...prev, rules: { ...prev.rules, [ruleKey]: next } }));
   };
 
-  const handleAddPrFileDirRule = () => {
-    updateTrigger((prev) => ({
-      ...prev,
-      prFileDirMatchRules: [...prev.prFileDirMatchRules, { mode: 'exact', pattern: '' }],
-    }));
+  /* ── Gerrit 投票回写 ── */
+
+  const updateVote = (patch: Partial<GerritVoteConfig>) => {
+    updateSelected({ vote: { ...vote, ...patch } });
   };
 
-  const handleUpdatePrFileDirRule = (index: number, patch: Partial<ModeRule>) => {
-    updateTrigger((prev) => {
-      const next = [...prev.prFileDirMatchRules];
-      next[index] = {
-        ...next[index],
-        ...patch,
-      } as { mode: 'exact' | 'regex'; pattern: string };
-      return { ...prev, prFileDirMatchRules: next };
-    });
-  };
+  /* ── 工作区 ── */
 
-  const handleDeletePrFileDirRule = (index: number) => {
-    updateTrigger((prev) => ({
-      ...prev,
-      prFileDirMatchRules: prev.prFileDirMatchRules.filter((_, i) => i !== index),
-    }));
-  };
+  const idValue = selected.workspaceId.trim();
+  const idError = !idValue
+    ? '唯一标识不能为空'
+    : !isValidWorkspaceId(idValue)
+      ? '仅支持英文、数字、下划线和中划线'
+      : sources.some((s) => s.id !== selected.id && s.workspaceId.trim() === idValue)
+        ? '唯一标识已被其他源占用，请换一个'
+        : null;
+  const dirValue = selected.workspaceDir ?? '';
+  const dirError = !codeKind
+    ? null
+    : !dirValue.trim()
+      ? '工作目录不能为空'
+      : dirValue.trim().startsWith('/')
+        ? '请填写相对路径，不要以 / 开头'
+        : null;
 
-  const activeKind = selected?.kind ?? 'code';
-  const selectedMeta = PIPELINE_SOURCE_KIND_META[activeKind];
+  const webhookUrl = `https://pipe.example.com/webhook/${idValue || 'source'}`;
 
   return (
-    <div className="pipeline-source-edit__panel">
-      {/* 顶部标题栏 */}
-        <div className="pipeline-source-edit__panel-header">
-          <span className="pipeline-source-edit__panel-title">编辑源信息</span>
-          <span className="pipeline-source-edit__panel-count">{sources.length}</span>
-          <Tooltip title="删除当前源">
+    <div className="pipeline-source-edit">
+      {/* ── 抽屉头部：标题 + 源数量 + 加源 / 删源 / 关闭 ── */}
+      <div className="pipeline-source-edit__header">
+        <span className="pipeline-source-edit__title">编辑源信息</span>
+        <span className="pipeline-source-edit__count">{sources.length} 个源</span>
+        <span className="pipeline-source-edit__header-actions">
+          <Tooltip title="再添加一个源（多个源并行拉取）">
+            <Button
+              type="text"
+              size="small"
+              icon={<PlusOutlined />}
+              className="pipeline-source-edit__header-btn"
+              onClick={() => {
+                const id = `src-new-${Date.now()}`;
+                const next: PipelineSource = {
+                  id,
+                  order: sources.length + 1,
+                  kind: 'code',
+                  displayName: '',
+                  refKey: '',
+                  defaultBranch: 'master',
+                  trigger: createDefaultTriggerConfig(false),
+                  workspaceId: '',
+                  workspaceDir: './',
+                };
+                onSourcesChange([...sources, next]);
+                setSelectedId(id);
+              }}
+            />
+          </Tooltip>
+          <Tooltip title={sources.length <= 1 ? '至少保留一个源' : '删除当前源'}>
             <Button
               type="text"
               size="small"
               icon={<DeleteOutlined />}
-              onClick={handleDeleteSource}
               disabled={sources.length <= 1}
-              className="pipeline-source-edit__panel-action"
+              className="pipeline-source-edit__header-btn"
+              onClick={() => {
+                if (sources.length <= 1) return;
+                onSourcesChange(sources.filter((s) => s.id !== selected.id));
+                message.success('已删除当前源');
+              }}
             />
           </Tooltip>
+          <span className="pipeline-source-edit__header-divider" aria-hidden />
           <Tooltip title="关闭">
             <Button
               type="text"
               size="small"
-              icon={<PlusOutlined style={{ transform: 'rotate(45deg)' }} />}
-              onClick={() => (onClose ? onClose() : message.info('此为面板原型，未实现关闭'))}
-              className="pipeline-source-edit__panel-action pipeline-source-edit__panel-close"
+              icon={<CloseOutlined />}
+              className="pipeline-source-edit__header-btn"
+              onClick={() => onClose?.()}
             />
           </Tooltip>
-        </div>
+        </span>
+      </div>
 
+      {/* ── 源切换条：一个源阶段下并行挂的多个源，点一下切到那个源编辑 ── */}
+      <div className="pipeline-source-edit__tabs" role="tablist">
+        {sources.map((source) => {
+          const sourceMeta = PIPELINE_SOURCE_KIND_META[source.kind];
+          const active = source.id === selected.id;
+          return (
+            <button
+              key={source.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`pipeline-source-edit__tab${active ? ' is-active' : ''}`}
+              onClick={() => setSelectedId(source.id)}
+            >
+              <span className="pipeline-source-edit__tab-icon">{SOURCE_ICONS[source.kind]}</span>
+              <span className="pipeline-source-edit__tab-name" title={source.displayName || sourceMeta.label}>
+                {source.displayName || `未命名${sourceMeta.label}`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pipeline-source-edit__body">
         <Collapse
           bordered={false}
+          ghost
           defaultActiveKey={['source']}
-          expandIcon={({ isActive }) =>
-            isActive ? <DownOutlined /> : <RightOutlined />
-          }
+          expandIconPlacement="end"
+          expandIcon={({ isActive }) => (isActive ? <DownOutlined /> : <RightOutlined />)}
           className="pipeline-source-edit__collapse"
-        >
-          {/* === 折叠面板 1：源配置 === */}
-          <Collapse.Panel header="源配置" key="source" forceRender>
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                <span className="pipeline-source-edit__required">*</span>源选择
-              </label>
-              <div className="pipeline-source-edit__source-types">
-                {PRIMARY_KINDS.map((kind) => {
-                  const meta = PIPELINE_SOURCE_KIND_META[kind];
-                  const active = activeKind === kind;
-                  return (
-                    <button
-                      key={kind}
-                      type="button"
-                      className={`pipeline-source-edit__type-chip ${
-                        active ? 'pipeline-source-edit__type-chip--active' : ''
-                      }`}
-                      style={active ? { borderColor: meta.color, color: meta.color } : undefined}
-                    >
-                      <span
-                        className="pipeline-source-edit__type-chip-dot"
-                        style={{ background: meta.color }}
+          items={[
+            /* ══ 1. 源配置 ══ */
+            {
+              key: 'source',
+              label: '源配置',
+              children: (
+                <>
+                  <div className="pipeline-source-edit__field">
+                    <FieldLabel text="源类型" required />
+                    <div className="pipeline-source-edit__kind">
+                      {PRIMARY_KINDS.map((kind) => {
+                        const kindMeta = PIPELINE_SOURCE_KIND_META[kind];
+                        const active = selected.kind === kind;
+                        return (
+                          <button
+                            key={kind}
+                            type="button"
+                            className={`pipeline-source-edit__kind-chip${active ? ' is-active' : ''}`}
+                            onClick={() => changeKind(kind)}
+                          >
+                            <span className="pipeline-source-edit__kind-icon">
+                              {SOURCE_ICONS[kind]}
+                            </span>
+                            {kindMeta.label}
+                            {active && <CheckCircleFilled className="pipeline-source-edit__kind-check" />}
+                          </button>
+                        );
+                      })}
+                      <Select
+                        value={EXTRA_KINDS.includes(selected.kind) ? selected.kind : undefined}
+                        placeholder="更多源"
+                        popupMatchSelectWidth={false}
+                        className="pipeline-source-edit__kind-more"
+                        options={EXTRA_KINDS.map((kind) => ({
+                          value: kind,
+                          label: PIPELINE_SOURCE_KIND_META[kind].label,
+                        }))}
+                        onChange={(kind) => changeKind(kind as PipelineSourceKind)}
                       />
-                      {meta.label}
-                      {active && <span className="pipeline-source-edit__type-chip-check">✓</span>}
-                    </button>
-                  );
-                })}
-                <Select
-                  size="middle"
-                  placeholder="更多源"
-                  options={EXTRA_KINDS.map((k) => ({
-                    value: k,
-                    label: PIPELINE_SOURCE_KIND_META[k].label,
-                  }))}
-                  style={{ minWidth: 120 }}
-                  suffixIcon={<DownOutlined />}
-                />
-              </div>
-            </div>
+                    </div>
+                  </div>
 
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                所属空间
-                <Tooltip title="源所属的工作空间">
-                  <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-                </Tooltip>
-              </label>
-              <Select
-                placeholder="请选择所属空间"
-                value={selected?.space}
-                options={selected?.space ? [{ value: selected.space, label: selected.space }] : []}
-                style={{ width: '100%' }}
-              />
-            </div>
-
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                <span className="pipeline-source-edit__required">*</span>
-                {selectedMeta?.label ?? '代码库'}
-              </label>
-              <Select
-                value={selected?.refKey}
-                placeholder={`请选择${selectedMeta?.label ?? '代码库'}`}
-                showSearch
-                options={
-                  selected?.refKey ? [{ value: selected.refKey, label: selected.refKey }] : []
-                }
-                style={{ width: '100%' }}
-              />
-            </div>
-
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                <span className="pipeline-source-edit__required">*</span>默认分支/标签
-                <Tooltip title="代码源未匹配到分支时使用的默认分支">
-                  <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-                </Tooltip>
-              </label>
-              <Select
-                value={selected?.defaultBranch}
-                placeholder="请选择默认分支"
-                options={
-                  selected?.defaultBranch
-                    ? [{ value: selected.defaultBranch, label: selected.defaultBranch }]
-                    : []
-                }
-                style={{ width: '100%' }}
-              />
-            </div>
-          </Collapse.Panel>
-
-          {/* === 折叠面板 2：自动触发配置 === */}
-          <Collapse.Panel header="自动触发配置" key="trigger">
-            <div className="pipeline-source-edit__field">
-              <div className="pipeline-source-edit__trigger-toggle">
-                <span className="pipeline-source-edit__label">启用自动触发</span>
-                <Switch
-                  checked={selected?.trigger.enabled}
-                  onChange={(checked) =>
-                    updateTrigger((prev) => ({ ...prev, enabled: checked }))
-                  }
-                />
-              </div>
-            </div>
-
-            {selected?.trigger.enabled && (
-              <div className="pipeline-source-edit__field">
-                <label className="pipeline-source-edit__label">
-                  <span className="pipeline-source-edit__required">*</span>触发事件
-                </label>
-
-                {/* 代码提交 */}
-                <div className="pipeline-source-edit__trigger-event">
-                  <Checkbox
-                    checked={selected.trigger.events.codeCommit}
-                    onChange={() => handleToggleEvent('codeCommit')}
-                  >
-                    代码提交
-                  </Checkbox>
-                  {selected.trigger.events.codeCommit && (
-                    <div className="pipeline-source-edit__trigger-rules">
-                      <RuleList
-                        label="分支匹配规则"
-                        tooltip="触发自动构建的分支匹配规则，例如 master、release/*"
-                        rules={selected.trigger.branchMatchRules}
-                        onAdd={() => handleAddRule('branchMatchRules')}
-                        onChange={(idx, val) =>
-                          handleUpdateRule('branchMatchRules', idx, val)
-                        }
-                        onDelete={(idx) => handleDeleteRule('branchMatchRules', idx)}
+                  {gerritKind && (
+                    <div className="pipeline-source-edit__field">
+                      <FieldLabel
+                        text="服务地址"
+                        required
+                        tip="Gerrit 站点的访问地址，决定项目列表与变更事件的来源"
                       />
-                      <RuleList
-                        label="提交文件/目录匹配规则"
-                        tooltip="按提交变更的文件或目录路径过滤触发"
-                        rules={selected.trigger.fileDirMatchRules}
-                        onAdd={() => handleAddRule('fileDirMatchRules')}
-                        onChange={(idx, val) =>
-                          handleUpdateRule('fileDirMatchRules', idx, val)
-                        }
-                        onDelete={(idx) => handleDeleteRule('fileDirMatchRules', idx)}
-                      />
-                      <ModeRuleList
-                        label="提交信息匹配规则"
-                        tooltip="按提交信息（commit message）正则匹配或排除触发"
-                        rules={selected.trigger.commitMsgMatchRules}
-                        modeOptions={MATCH_MODE_OPTIONS}
-                        placeholder="请输入正则表达式"
-                        onAdd={handleAddCommitMsgRule}
-                        onChange={handleUpdateCommitMsgRule}
-                        onDelete={handleDeleteCommitMsgRule}
+                      <Select
+                        value={selected.gerritEndpoint || undefined}
+                        placeholder="请选择 Gerrit 服务地址"
+                        options={GERRIT_ENDPOINT_OPTIONS.map((v) => ({ value: v, label: v }))}
+                        onChange={(gerritEndpoint) => updateSelected({ gerritEndpoint })}
+                        className="pipeline-source-edit__control"
                       />
                     </div>
                   )}
-                </div>
 
-                {/* 创建/更新 PR */}
-                <div className="pipeline-source-edit__trigger-event">
-                  <Checkbox
-                    checked={selected.trigger.events.createUpdatePR}
-                    onChange={() => handleToggleEvent('createUpdatePR')}
-                  >
-                    创建/更新 PR
-                  </Checkbox>
-                  {selected.trigger.events.createUpdatePR && (
-                    <div className="pipeline-source-edit__trigger-rules">
-                      <RuleList
-                        label="目标分支匹配规则"
-                        tooltip="PR 目标分支匹配规则"
-                        rules={selected.trigger.prTargetBranchRules}
-                        onAdd={() => handleAddRule('prTargetBranchRules')}
-                        onChange={(idx, val) =>
-                          handleUpdateRule('prTargetBranchRules', idx, val)
+                  {(meta.category === 'code' || meta.category === 'artifact') && (
+                    <div className="pipeline-source-edit__field">
+                      <FieldLabel text="所属空间" tip="源所在的工作空间，决定可选的具体对象范围" />
+                      <Select
+                        value={selected.space || undefined}
+                        placeholder="请选择所属空间"
+                        options={
+                          selected.space
+                            ? [{ value: selected.space, label: selected.space }]
+                            : [{ value: 'osc/osc-admin', label: 'osc/osc-admin' }]
                         }
-                        onDelete={(idx) =>
-                          handleDeleteRule('prTargetBranchRules', idx)
-                        }
-                      />
-                      <ModeRuleList
-                        label="提交文件/目录匹配规则"
-                        tooltip="仅当触发使用的 PR 中包含匹配的文件或目录时才触发流水线；支持精确匹配（完整路径/文件名）与正则匹配"
-                        rules={selected.trigger.prFileDirMatchRules}
-                        modeOptions={PR_FILE_MATCH_MODE_OPTIONS}
-                        placeholder="请输入文件或目录路径"
-                        onAdd={handleAddPrFileDirRule}
-                        onChange={handleUpdatePrFileDirRule}
-                        onDelete={handleDeletePrFileDirRule}
+                        onChange={(space) => updateSelected({ space })}
+                        className="pipeline-source-edit__control"
                       />
                     </div>
                   )}
-                </div>
 
-                {/* 创建标签 */}
-                <div className="pipeline-source-edit__trigger-event">
-                  <Checkbox
-                    checked={selected.trigger.events.createTag}
-                    onChange={() => handleToggleEvent('createTag')}
-                  >
-                    创建标签
-                  </Checkbox>
-                  {selected.trigger.events.createTag && (
-                    <div className="pipeline-source-edit__trigger-rules">
-                      <RuleList
-                        label="匹配规则"
-                        tooltip="按标签名匹配触发"
-                        rules={selected.trigger.tagMatchRules}
-                        onAdd={() => handleAddRule('tagMatchRules')}
-                        onChange={(idx, val) =>
-                          handleUpdateRule('tagMatchRules', idx, val)
-                        }
-                        onDelete={(idx) => handleDeleteRule('tagMatchRules', idx)}
+                  <div className="pipeline-source-edit__field">
+                    <FieldLabel text={meta.refLabel} required />
+                    <Select
+                      value={selected.refKey || undefined}
+                      placeholder={`请选择${meta.refLabel}`}
+                      showSearch
+                      options={SOURCE_REF_OPTIONS[selected.kind].map((v) => ({ value: v, label: v }))}
+                      onChange={(v) => changeRefKey(v)}
+                      className="pipeline-source-edit__control"
+                    />
+                  </div>
+
+                  {codeKind && (
+                    <div className="pipeline-source-edit__field">
+                      <FieldLabel
+                        text="默认分支"
+                        required
+                        tip="触发事件里未匹配到分支时，用这个分支的代码运行"
+                      />
+                      <Select
+                        value={selected.defaultBranch || undefined}
+                        placeholder="请选择默认分支"
+                        options={SOURCE_BRANCH_OPTIONS.map((b) => ({ value: b, label: b }))}
+                        onChange={(defaultBranch) => updateSelected({ defaultBranch })}
+                        className="pipeline-source-edit__control"
                       />
                     </div>
                   )}
-                </div>
-              </div>
-            )}
-          </Collapse.Panel>
+                </>
+              ),
+            },
 
-          {/* === 折叠面板 3：工作区配置 === */}
-          <Collapse.Panel header="工作区配置" key="workspace">
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                <span className="pipeline-source-edit__required">*</span>工作区参数名
-                <Tooltip title="工作区参数名作为唯一标识，用于在插件中通过 ${工作区参数名} 引用该工作区，需全局唯一">
-                  <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-                </Tooltip>
-              </label>
-              <Input
-                value={workspaceId}
-                onChange={(e) => handleWorkspaceChange(e.target.value)}
-                placeholder="请输入工作区参数名"
-                status={workspaceError ? 'error' : ''}
-              />
-              {workspaceError && (
-                <div className="pipeline-source-edit__error">{workspaceError}</div>
-              )}
-            </div>
+            /* ══ 2. 自动触发配置 ══ */
+            {
+              key: 'trigger',
+              label: '自动触发配置',
+              children: (
+                <>
+                  <div className="pipeline-source-edit__field pipeline-source-edit__switch-row">
+                    <FieldLabel text="启用自动触发" />
+                    <Switch
+                      checked={selected.trigger.enabled}
+                      onChange={(enabled) => updateTrigger((prev) => ({ ...prev, enabled }))}
+                    />
+                  </div>
 
-            <div className="pipeline-source-edit__field">
-              <label className="pipeline-source-edit__label">
-                <span className="pipeline-source-edit__required">*</span>工作目录
-                <Tooltip title="代码克隆的相对路径，例如 ./ 或 src/，作为该工作区代码的根目录">
-                  <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
-                </Tooltip>
-              </label>
-              <Input
-                value={workspaceDir}
-                onChange={(e) => handleWorkspaceDirChange(e.target.value)}
-                placeholder="请输入工作目录，如 ./ 或 src/"
-                status={workspaceDirError ? 'error' : ''}
-              />
-              {workspaceDirError && (
-                <div className="pipeline-source-edit__error">{workspaceDirError}</div>
-              )}
-            </div>
-          </Collapse.Panel>
-        </Collapse>
+                  {!selected.trigger.enabled ? (
+                    <p className="pipeline-source-edit__hint">
+                      开启后，{meta.label}上的事件可自动触发本条流水线；关闭时只能手动运行。
+                    </p>
+                  ) : nativeKind ? (
+                    <div className="pipeline-source-edit__notice">
+                      <CheckCircleFilled className="pipeline-source-edit__notice-icon is-ok" />
+                      <span>
+                        {meta.label}与流水线同属一个产品，保存后立即生效，无需到其他系统做额外配置。
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="pipeline-source-edit__notice is-warning">
+                      <WarningOutlined className="pipeline-source-edit__notice-icon is-warning" />
+                      <div>
+                        <p className="pipeline-source-edit__notice-line">
+                          {meta.label}属于第三方系统，事件不会自动送达。需先在 {meta.label} 项目里配置 Webhook
+                          指向下方地址，保存本页后才能真正触发。
+                        </p>
+                        <div className="pipeline-source-edit__webhook">
+                          <Typography.Text
+                            className="pipeline-source-edit__webhook-url"
+                            ellipsis={{ tooltip: webhookUrl }}
+                          >
+                            {webhookUrl}
+                          </Typography.Text>
+                          <Typography.Text
+                            copyable={{ text: webhookUrl, tooltips: ['复制地址', '已复制'] }}
+                            className="pipeline-source-edit__webhook-copy"
+                          />
+                        </div>
+                        <a
+                          href={SOURCE_WEBHOOK_DOC_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="pipeline-source-edit__notice-link"
+                        >
+                          查看 {meta.label} Webhook 配置方式 →
+                        </a>
+                      </div>
+                    </div>
+                  )}
 
+                  {selected.trigger.enabled && (
+                    <div className="pipeline-source-edit__events">
+                      <div className="pipeline-source-edit__events-head">
+                        <FieldLabel text="触发事件" required tip="可多选；每个事件可单独设置匹配规则" />
+                      </div>
+
+                      {events.map((event) => {
+                        const active = Boolean(selected.trigger.events[event.key]);
+                        return (
+                          <div key={event.key} className="pipeline-source-edit__event">
+                            <Checkbox checked={active} onChange={() => toggleEvent(event)}>
+                              <span className="pipeline-source-edit__event-label">
+                                {event.label}
+                                {event.tip && (
+                                  <Tooltip title={event.tip}>
+                                    <QuestionCircleOutlined className="pipeline-source-edit__label-tip" />
+                                  </Tooltip>
+                                )}
+                              </span>
+                            </Checkbox>
+
+                            {active && (
+                              <div className="pipeline-source-edit__event-rules">
+                                {event.rules.map((rule) => (
+                                  <RuleList
+                                    key={rule.key}
+                                    rule={rule}
+                                    values={getRules(selected.trigger, rule)}
+                                    onChange={(next) => changeRules(rule.key, next)}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ),
+            },
+
+            /* ══ 3. 投票回写（仅 Gerrit 源） ══ */
+            ...(gerritKind
+              ? [
+                  {
+                    key: 'vote',
+                    label: (
+                      <span className="pipeline-source-edit__panel-label">
+                        投票回写
+                        <span className="pipeline-source-edit__new-badge">本期新增</span>
+                      </span>
+                    ),
+                    children: (
+                      <>
+                        <div className="pipeline-source-edit__field pipeline-source-edit__switch-row">
+                          <FieldLabel
+                            text="启用投票回写"
+                            tip="开启后，流水线跑完把结论投到变更的评审标签上，与人工评审共同决定能否合入"
+                          />
+                          <Switch
+                            checked={vote.enabled}
+                            onChange={(enabled) => updateVote({ enabled })}
+                          />
+                        </div>
+
+                        {!vote.enabled ? (
+                          <p className="pipeline-source-edit__hint">
+                            关闭时流水线只做验证、不向评审单投票，合入判定完全由人工决定。
+                          </p>
+                        ) : (
+                          <>
+                            <div className="pipeline-source-edit__field">
+                              <FieldLabel
+                                text="投票账号"
+                                required
+                                tip="用哪个服务账号投票；该账号需在 Gerrit 项目里具备对应标签的投票权限"
+                              />
+                              <Select
+                                value={vote.account || undefined}
+                                placeholder="请选择投票账号"
+                                options={GERRIT_ACCOUNT_OPTIONS.map((v) => ({ value: v, label: v }))}
+                                onChange={(account) => updateVote({ account })}
+                                className="pipeline-source-edit__control"
+                              />
+                            </div>
+
+                            <div className="pipeline-source-edit__field">
+                              <FieldLabel
+                                text="评审标签"
+                                required
+                                tip="投票写到哪个标签上，默认 Verified；站点若改用自定义标签，需与 Gerrit 项目配置保持一致"
+                              />
+                              <Select
+                                value={vote.label || undefined}
+                                placeholder="请选择评审标签"
+                                options={GERRIT_LABEL_OPTIONS.map((v) => ({ value: v, label: v }))}
+                                onChange={(label) => updateVote({ label })}
+                                className="pipeline-source-edit__control"
+                              />
+                            </div>
+
+                            <div className="pipeline-source-edit__field pipeline-source-edit__switch-row">
+                              <FieldLabel
+                                text="失败时投负分"
+                                tip="关闭后，失败只留评论不投票，由人工判断是否阻塞合入"
+                              />
+                              <Switch
+                                checked={vote.voteNegativeOnFail}
+                                onChange={(voteNegativeOnFail) => updateVote({ voteNegativeOnFail })}
+                              />
+                            </div>
+
+                            <div className="pipeline-source-edit__field pipeline-source-edit__switch-row">
+                              <FieldLabel
+                                text="附带评论"
+                                tip="投票时在变更上留一条评论，包含流水线名称与本次运行链接"
+                              />
+                              <Switch
+                                checked={vote.withComment}
+                                onChange={(withComment) => updateVote({ withComment })}
+                              />
+                            </div>
+
+                            <div className="pipeline-source-edit__notice is-inline">
+                              <InfoCircleOutlined className="pipeline-source-edit__notice-icon" />
+                              <span>
+                                运行被取消、超时或中断时一律不投票，保持标签原状，避免把没验证完的补丁集放行。
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </>
+                    ),
+                  },
+                ]
+              : []),
+
+            /* ══ 4. 工作区配置 ══ */
+            {
+              key: 'workspace',
+              label: '工作区配置',
+              children: (
+                <>
+                  <div className="pipeline-source-edit__field">
+                    <FieldLabel
+                      text="唯一标识"
+                      required
+                      tip="该源在本条流水线内的唯一标识，插件里用 ${唯一标识} 引用它的工作区，不可与其他源重复"
+                    />
+                    <Input
+                      value={selected.workspaceId}
+                      placeholder="请输入唯一标识，如 pay-gateway"
+                      status={touched.workspaceId && idError ? 'error' : ''}
+                      onChange={(e) => {
+                        setTouched((prev) => ({ ...prev, workspaceId: true }));
+                        updateSelected({ workspaceId: e.target.value });
+                      }}
+                    />
+                    {touched.workspaceId && idError && (
+                      <p className="pipeline-source-edit__error">{idError}</p>
+                    )}
+                  </div>
+
+                  {codeKind && (
+                    <div className="pipeline-source-edit__field">
+                      <FieldLabel
+                        text="工作目录"
+                        required
+                        tip="代码拉取到工作区后所在的相对路径；填 ./ 表示仓库根目录，多源时用不同目录可避免互相覆盖"
+                      />
+                      <Input
+                        value={dirValue}
+                        placeholder="如 ./ 或 services/pay"
+                        status={touched.workspaceDir && dirError ? 'error' : ''}
+                        onChange={(e) => {
+                          setTouched((prev) => ({ ...prev, workspaceDir: true }));
+                          updateSelected({ workspaceDir: e.target.value });
+                        }}
+                      />
+                      {touched.workspaceDir && dirError && (
+                        <p className="pipeline-source-edit__error">{dirError}</p>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="pipeline-source-edit__hint">
+                    {codeKind
+                      ? '任务是按工作区取代码的：同一流水线挂多个代码源时，唯一标识与工作目录都不能重复。'
+                      : '任务是按工作区取制品的：唯一标识不能与其他源重复。'}
+                  </p>
+                </>
+              ),
+            },
+          ]}
+        />
+
+        <p className="pipeline-source-edit__footnote">
+          <InfoCircleOutlined /> 修改即时同步到画布上的源卡与 YAML 的 sources 段，保存后生效。
+        </p>      </div>
     </div>
   );
 }

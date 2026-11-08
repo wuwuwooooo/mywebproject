@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dropdown, message } from 'antd';
+import { Button, Dropdown, message, Space } from 'antd';
 import type { MenuProps } from 'antd';
-import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
-import { PIPELINE_GROUPS, PIPELINE_LIST_TABS, type PipelineListTab } from '../../data/mockPipelineGroups';
-import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
+import { DownOutlined, PlusOutlined } from '@ant-design/icons';
+import { AiSparkIcon } from '../Shared/AiSparkIcon';
+import { PipelineTemplateSelectModal } from './PipelineTemplateSelectModal';
+import { PipelineImportModal } from './PipelineImportModal';
+import {
+  createBlankSeed,
+  type PipelineCreateSeed,
+} from '../../data/pipelineCreateSeed';
+import type { PipelineTemplate } from '../../data/mockPipelineTemplates';
+import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../../data/mockPipelineAdvancedConfig';
+import {
+  PIPELINE_GROUPS,
+  PIPELINE_GROUP_TREE,
+  PIPELINE_LIST_TABS,
+  type PipelineListTab,
+} from '../../data/mockPipelineGroups';
 import {
   PIPELINES,
   DEFAULT_YAML_PIPELINE_TEMPLATE,
@@ -11,16 +24,32 @@ import {
   type PipelineItem,
 } from '../../data/mockPipelines';
 import {
+  parsePipelineName,
   parseSourceInfoFromYaml,
   parseStagesFromYaml,
 } from '../../utils/pipelineYamlUtils';
+import {
+  parseOrchestrationFromYaml,
+  toStageSummaries,
+} from '../../utils/pipelineOrchestrationYaml';
 import { PipelineGroupSidebar } from './PipelineGroupSidebar';
+import { PipelineGroupPermissionDrawer } from './PipelineGroupPermissionDrawer';
+import {
+  MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS,
+  type PipelineGroupPermissionConfig,
+} from '../../data/mockPipelineGroupPermissions';
 import { PipelineListFilter } from './PipelineListFilter';
 import { PipelineListTable } from './PipelineListTable';
 import { PipelineConfigPage } from './PipelineConfigPage';
 import { PipelineVisualRunPage } from './PipelineVisualRunPage';
+import { PipelineRunModal } from './PipelineRunModal';
+import type { RunConfirmPayload } from './PipelineRunModal';
 import { getPipeAiPipelines, subscribePipeAiAssets } from '../../data/pipeAiAssetRegistry';
 import type { PipeAiPipelineEditRequest, PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
+import {
+  buildPipelineTagSelectGroups,
+  subscribePipelineTags,
+} from '../../data/mockPipelineTags';
 import '../../styles/pipeline.css';
 
 type PipelineView =
@@ -32,6 +61,10 @@ type PipelineView =
       autoOpenAssistant?: boolean;
       aiCreateMode?: boolean;
       fixRequest?: PipeAiPipelineFixRequest;
+      /** 进入即打开版本记录（从运行详情页「使用配置 vN」跳转） */
+      versionsView?: { versionLabel?: string };
+      /** 创建入口带来的初始状态（空白 / 模板 / 导入）；编辑既有流水线时不传 */
+      createSeed?: PipelineCreateSeed;
     }
   | { type: 'run'; pipelineId: string };
 
@@ -45,9 +78,20 @@ interface PipelineHomeProps {
 export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInEditor }: PipelineHomeProps) {
   const [view, setView] = useState<PipelineView>({ type: 'list' });
   const [pipelines, setPipelines] = useState<PipelineItem[]>(PIPELINES);
+  /** 待执行的流水线（弹「运行参数」确认） */
+  const [runTarget, setRunTarget] = useState<PipelineItem | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState('all');
   /** 0904迭代：置顶（pin）分组，置顶项排到最前 */
   const [pinnedGroupIds, setPinnedGroupIds] = useState<string[]>([]);
+  /** 分组权限：配置与当前授权抽屉的分组 */
+  const [permissionConfigs, setPermissionConfigs] = useState<
+    Record<string, PipelineGroupPermissionConfig>
+  >(MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS);
+  const [permissionGroupId, setPermissionGroupId] = useState<string | null>(null);
+  /** 「使用模板创建」弹窗 */
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  /** 「导入配置文件」弹窗 */
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   useEffect(() => {
     const syncPipeAiPipelines = () => {
@@ -104,8 +148,14 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  /** 标签库版本号：标签管理页新增/改名后回到列表要能读到最新标签 */
+  const [tagLibVersion, setTagLibVersion] = useState(0);
 
-  const selectedGroup = PIPELINE_GROUPS.find((g) => g.id === selectedGroupId);
+  useEffect(() => subscribePipelineTags(() => setTagLibVersion((v) => v + 1)), []);
+
+  /** 当前选中的真实分组（「全部流水线 / 已置顶」是视图，不是分组）；左栏树上的分组优先 */
+  const selectedGroupNode = PIPELINE_GROUP_TREE.find((n) => n.id === selectedGroupId);
+  const selectedGroup = selectedGroupNode ?? PIPELINE_GROUPS.find((g) => g.id === selectedGroupId);
   const groupTitle =
     selectedGroupId === 'all' ? '全部流水线'
     : selectedGroupId === 'pinned' ? '已置顶'
@@ -138,10 +188,11 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     return names.map((n) => ({ label: n, value: n }));
   }, [pipelines]);
 
+  /** 标签筛选项：来自标签库（企业 + 空间两级分组），不是流水线里出现过的自由文本 */
   const tagOptions = useMemo(() => {
-    const tags = [...new Set(pipelines.flatMap((p) => p.tags))].sort();
-    return tags.map((t) => ({ label: t, value: t }));
-  }, [pipelines]);
+    void tagLibVersion;
+    return buildPipelineTagSelectGroups();
+  }, [tagLibVersion]);
 
   const tabCounts = useMemo(() => {
     let base: PipelineItem[];
@@ -230,41 +281,105 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     });
   };
 
-  const handleCreate = (mode: PipelineConfigMode) => {
+  /**
+   * 统一的新建入口：三个来源（空白 / 模板 / 导入）都落到「图形化流程编排页」，
+   * 差别只在 seed 里带进来的初始画布内容。
+   *
+   * 一律以 visual 模式进入：模板与导入都可能带 YAML，但用户此刻要做的是
+   * 「在画布上确认 / 调整流程」，YAML 只是数据来源；进入后可在页内切到 YAML 看原文。
+   */
+  const handleCreateFromSeed = (seed: PipelineCreateSeed, name?: string) => {
     const id = `pl-new-${Date.now()}`;
     const group = selectedGroup ?? PIPELINE_GROUPS[0];
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
     const newPipeline: PipelineItem = {
       id,
-      name: '新建流水线',
+      name: name?.trim() || '未命名流水线',
       groupId: group.id,
       groupName: group.name,
       tags: [],
-      configMode: mode,
+      configMode: 'visual',
       creator: 'osc-admin',
       triggerUser: 'osc-admin',
       sourceRepo: '-',
       sourceBranch: 'master',
       sourceInfo: '-',
-      stages: mode === 'yaml' ? [{ id: 'stage1', name: 'stage1', jobs: [] }] : [],
+      stages: toStageSummaries(seed.stages),
       stageRunStatuses: [],
       triggerInfo: '手动触发',
       lastRunStatus: 'idle',
       lastRunTime: '-',
       endInfo: '-',
       isCreatedByMe: true,
-      updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-      yamlContent: mode === 'yaml' ? DEFAULT_YAML_PIPELINE_TEMPLATE : undefined,
-      globalVariables: mode === 'visual' ? DEFAULT_PIPELINE_GLOBAL_VARIABLES.map((v) => ({ ...v })) : undefined,
+      updatedAt: now,
+      yamlContent: seed.yamlContent,
+      advancedConfig: seed.templateId
+        ? { ...DEFAULT_PIPELINE_ADVANCED_CONFIG, templateId: seed.templateId }
+        : undefined,
     };
     setPipelines((prev) => [newPipeline, ...prev]);
-    setView({ type: 'config', pipelineId: id, configMode: mode });
+    setView({ type: 'config', pipelineId: id, configMode: 'visual', createSeed: seed });
   };
 
+  /** 主按钮：从零新建，直接进编排页 */
+  const handleCreateBlank = () => handleCreateFromSeed(createBlankSeed(), '未命名流水线');
+
+  /** 次按钮之一：模板选择 → 弹窗 → 选中后带模板编排进编排页 */
+  const handleTemplateSelect = (template: PipelineTemplate) => {
+    setTemplateModalOpen(false);
+    handleCreateFromSeed(
+      {
+        kind: 'template',
+        stages: template.orchestration.map((stage) => ({
+          ...stage,
+          tasks: stage.tasks.map((task) => ({ ...task })),
+        })),
+        templateId: template.id,
+        templateName: template.name,
+      },
+      template.name,
+    );
+  };
+
+  /** 次按钮之二：导入附件 → 解析 YAML → 带编排进编排页 */
+  const handleImport = ({ yamlContent, fileName }: { yamlContent: string; fileName: string }) => {
+    setImportModalOpen(false);
+    const parsedStages = parseOrchestrationFromYaml(yamlContent);
+    const seedStages =
+      parsedStages.length > 0
+        ? parsedStages
+        : createBlankSeed().stages;
+    const pipelineName =
+      parsePipelineName(yamlContent) || fileName.replace(/\.ya?ml$/i, '') || '导入的流水线';
+    handleCreateFromSeed(
+      { kind: 'import', stages: seedStages, yamlContent },
+      pipelineName,
+    );
+  };
+
+  /**
+   * 「创建」下拉：主按钮已经从零新建，下拉里只留另外两条差异化路径。
+   *
+   * 三个名字收敛到同一纬度 —— 都是「动作 + 对象」，且把「流水线」这个对象显性化：
+   *   新建流水线 / 从模板创建 / 导入流水线配置
+   *
+   * 原先的问题：
+   * - 「图形化流水线 / 空白 YAML 流水线」把**编排形态**混进了**创建方式**，
+   *   形态是进了编排页之后才选的事，不该出现在创建菜单里；
+   * - 「导入」只有动词没有对象，与「新建流水线」不在一个层级，用户看不出导入的是什么；
+   * - 「使用模板创建」是「方式 + 动作」叠两段动词，读起来比同类项长一截。
+   */
   const createMenu: MenuProps['items'] = [
-    { key: 'ai', label: 'AI 创建流水线', icon: <RobotOutlined />, onClick: handleAiCreateOpen },
-    { type: 'divider' },
-    { key: 'visual', label: '图形可视化流水线', onClick: () => handleCreate('visual') },
-    { key: 'yaml', label: '空白 YAML 流水线', onClick: () => handleCreate('yaml') },
+    {
+      key: 'template',
+      label: '从模板创建',
+      onClick: () => setTemplateModalOpen(true),
+    },
+    {
+      key: 'import',
+      label: '导入流水线配置',
+      onClick: () => setImportModalOpen(true),
+    },
   ];
 
   const handleOpenRun = (pipeline: PipelineItem) => {
@@ -273,6 +388,36 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       return;
     }
     setView({ type: 'run', pipelineId: pipeline.id });
+  };
+
+  /** 执行流水线：先弹「运行参数」确认，再进入运行详情 */
+  const handleRunClick = (pipeline: PipelineItem) => {
+    setRunTarget(pipeline);
+  };
+
+  const handleRunConfirm = ({ overrides, patchset }: RunConfirmPayload) => {
+    const target = runTarget;
+    setRunTarget(null);
+    if (!target) return;
+    const overriddenCount = Object.keys(overrides).length;
+    if (patchset) {
+      // 手动指定补丁集：把变更号与补丁集号写进提示，让用户确认跑的是哪一版
+      message.success(
+        `已按补丁集发起执行「${target.name}」（变更 #${patchset.change.number} · 补丁集 ${patchset.patchSet.number}${
+          patchset.writeVote ? ' · 结论将回写' : ' · 不回写评审单'
+        }）`,
+      );
+    } else {
+      message.success(
+        overriddenCount > 0
+          ? `已按运行参数发起执行「${target.name}」（覆盖 ${overriddenCount} 项）`
+          : `已发起执行「${target.name}」`,
+      );
+    }
+    // 有运行记录才跳转到运行详情，否则留在列表（新建流水线尚无记录）
+    if (target.configMode === 'visual' && target.lastRunStatus !== 'idle') {
+      setView({ type: 'run', pipelineId: target.id });
+    }
   };
 
   const handleEdit = (pipeline: PipelineItem) => {
@@ -313,6 +458,14 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
         pipeline={runningPipeline}
         onBack={() => setView({ type: 'list' })}
         onEdit={() => setView({ type: 'config', pipelineId: runningPipeline.id, configMode: runningPipeline.configMode })}
+        onOpenVersions={(versionLabel) =>
+          setView({
+            type: 'config',
+            pipelineId: runningPipeline.id,
+            configMode: runningPipeline.configMode,
+            versionsView: { versionLabel },
+          })
+        }
         onStartFixInEditor={onStartFixInEditor}
       />
     );
@@ -328,6 +481,8 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
         autoOpenAssistant={view.autoOpenAssistant}
         fixRequest={view.fixRequest}
         onFixRequestConsumed={onEditRequestConsumed}
+        initialVersionsView={view.versionsView}
+        createSeed={view.createSeed}
         onBack={() => setView({ type: 'list' })}
         onSave={(updates) => {
           if (editingPipeline) handleSave(editingPipeline.id, updates);
@@ -338,50 +493,77 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
 
   return (
     <div className="pipeline-app__body">
-        <PipelineGroupSidebar
-          selectedGroupId={selectedGroupId}
-              searchText={groupSearch}
-              pinnedGroupIds={pinnedGroupIds}
-          onTogglePinGroup={togglePinGroup}
-          onSelectGroup={(id) => {
-            setSelectedGroupId(id);
-            setCurrentPage(1);
-          }}
-          onSearchChange={setGroupSearch}
-          pinnedCount={pinnedCount}
-          allCount={allCount}
-        />
-        <div className="pipeline">
-          <div className="pipeline__main">
-            <div className="pipeline__content-header">
-              <h2 className="pipeline__group-title">{groupTitle}</h2>
-              <div className="pipeline__header-actions">
+      <PipelineGroupSidebar
+        selectedGroupId={selectedGroupId}
+        searchText={groupSearch}
+        pinnedGroupIds={pinnedGroupIds}
+        onTogglePinGroup={togglePinGroup}
+        onSelectGroup={(id) => {
+          setSelectedGroupId(id);
+          setCurrentPage(1);
+        }}
+        onSearchChange={setGroupSearch}
+        pinnedCount={pinnedCount}
+        allCount={allCount}
+        onOpenGroupPermission={setPermissionGroupId}
+      />
+      <div className="pipeline">
+        <div className="pipeline__main">
+          {/* 页头：当前分组标题（左）+ 主操作（右）。主操作只在这里，不重复进工具条 */}
+          <div className="pipeline__content-header">
+            <h2 className="pipeline__group-title">{groupTitle}</h2>
+            <div className="pipeline__header-actions">
+              {/*
+                三个入口统一到「创建方式」这一纬度：
+                  AI 创建流水线（差异化路径） / 新建流水线（主） · 使用模板创建 · 导入配置文件（次）
+                主按钮带下箭，点文字直接进空白编排，点箭头才展开另一条加速路径——
+                主操作收在最右，AI 作为并列能力放左侧，不再三个同级按钮平铺。
+              */}
+              <Button
+                className="pipeline__ai-create-btn"
+                icon={<AiSparkIcon size={15} />}
+                aria-label="AI 创建流水线"
+                onClick={handleAiCreateOpen}
+              >
+                <span className="pipeline__ai-create-text">AI 创建流水线</span>
+              </Button>
+              <Space.Compact className="pipeline__create-group">
                 <Button
-                  className="pipeline__ai-create-btn"
-                  icon={<RobotOutlined />}
-                  onClick={handleAiCreateOpen}
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  aria-label="新建流水线"
+                  onClick={handleCreateBlank}
                 >
-                  AI 创建流水线
+                  <span className="pipeline__create-text">新建流水线</span>
                 </Button>
-                <Dropdown menu={{ items: createMenu }} placement="bottomRight">
-                  <Button type="primary" icon={<PlusOutlined />}>
-                    新建流水线
-                  </Button>
+                <Dropdown
+                  menu={{ items: createMenu }}
+                  placement="bottomRight"
+                  trigger={['click']}
+                >
+                  <Button
+                    type="primary"
+                    icon={<DownOutlined />}
+                    aria-label="其他创建方式"
+                  />
                 </Dropdown>
-              </div>
+              </Space.Compact>
             </div>
+          </div>
 
-            <div className="pipeline__tabs">
+          {/* 层1：视图（保存的查询）。下边框挂满宽外层，溢出时不断线 */}
+          <div className="pipeline__tabs">
+            <div className="pipeline__tabs-inner">
               {PIPELINE_LIST_TABS.map((tab) => {
                 let count: number | undefined;
                 if (tab.key === 'all') count = tabCounts.all;
                 if (tab.key === 'created') count = tabCounts.created;
                 if (tab.key === 'favorite') count = tabCounts.favorite;
+                const isActive = activeTab === tab.key;
                 return (
-                  <button
+                  <span
                     key={tab.key}
-                    type="button"
-                    className={`pipeline__tab${activeTab === tab.key ? ' pipeline__tab--active' : ''}`}
+                    className={`pipeline__tab${isActive ? ' pipeline__tab--active' : ''}`}
                     onClick={() => {
                       setActiveTab(tab.key);
                       setCurrentPage(1);
@@ -389,46 +571,88 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
                   >
                     {tab.label}
                     {count != null && <span className="pipeline__tab-count">{count}</span>}
-                  </button>
+                    {isActive && <span className="pipeline__tab-underline" />}
+                  </span>
                 );
               })}
             </div>
+          </div>
 
-            <div className="pipeline__filter-section">
-              <PipelineListFilter
-                keyword={keyword}
-                tagFilter={tagFilter}
-                creatorFilter={creatorFilter}
-                triggerFilter={triggerFilter}
-                sourceRepoFilter={sourceRepoFilter}
-                creatorOptions={creatorOptions}
-                tagOptions={tagOptions}
-                onKeywordChange={(v) => { setKeyword(v); setCurrentPage(1); }}
-                onTagFilterChange={(v) => { setTagFilter(v); setCurrentPage(1); }}
-                onCreatorFilterChange={(v) => { setCreatorFilter(v); setCurrentPage(1); }}
-                onTriggerFilterChange={(v) => { setTriggerFilter(v); setCurrentPage(1); }}
-                onSourceRepoFilterChange={(v) => { setSourceRepoFilter(v); setCurrentPage(1); }}
-                onReset={handleResetFilters}
-              />
-            </div>
-
-            <PipelineListTable
-              data={paginatedPipelines}
+          {/* 层3：工具条（搜索 + 条件 + 计数 + 清空） */}
+          <div className="pipeline__filter-section">
+            <PipelineListFilter
+              keyword={keyword}
+              tagFilter={tagFilter}
+              creatorFilter={creatorFilter}
+              triggerFilter={triggerFilter}
+              sourceRepoFilter={sourceRepoFilter}
+              creatorOptions={creatorOptions}
+              tagOptions={tagOptions}
+              onKeywordChange={(v) => { setKeyword(v); setCurrentPage(1); }}
+              onTagFilterChange={(v) => { setTagFilter(v); setCurrentPage(1); }}
+              onCreatorFilterChange={(v) => { setCreatorFilter(v); setCurrentPage(1); }}
+              onTriggerFilterChange={(v) => { setTriggerFilter(v); setCurrentPage(1); }}
+              onSourceRepoFilterChange={(v) => { setSourceRepoFilter(v); setCurrentPage(1); }}
+              onReset={handleResetFilters}
               total={filteredPipelines.length}
-              currentPage={currentPage}
-              pageSize={pageSize}
-              selectedRowKeys={selectedRowKeys}
-              onSelectionChange={setSelectedRowKeys}
-              onPageChange={(page, size) => {
-                setCurrentPage(page);
-                setPageSize(size);
-              }}
-              onEdit={handleEdit}
-              onRun={handleOpenRun}
-              onOpenRun={handleOpenRun}
             />
           </div>
+
+          <PipelineListTable
+            data={paginatedPipelines}
+            total={filteredPipelines.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            selectedRowKeys={selectedRowKeys}
+            onSelectionChange={setSelectedRowKeys}
+            onPageChange={(page, size) => {
+              setCurrentPage(page);
+              setPageSize(size);
+            }}
+            onEdit={handleEdit}
+            onRun={handleRunClick}
+            onOpenRun={handleOpenRun}
+            onTagClick={(tagId) => {
+              // 点列表上的标签 = 用该标签筛选，筛选项回填到工具条，可一键清空
+              setTagFilter(tagId);
+              setActiveTab('all');
+              setCurrentPage(1);
+            }}
+          />
         </div>
+      </div>
+
+      <PipelineTemplateSelectModal
+        open={templateModalOpen}
+        onCancel={() => setTemplateModalOpen(false)}
+        onSelect={handleTemplateSelect}
+      />
+
+      <PipelineImportModal
+        open={importModalOpen}
+        onCancel={() => setImportModalOpen(false)}
+        onImport={handleImport}
+      />
+
+      <PipelineRunModal
+        open={runTarget != null}
+        pipeline={runTarget ?? undefined}
+        gerritSource={runTarget?.sourceKind === 'gerrit'}
+        voteEnabled={runTarget?.sourceKind === 'gerrit'}
+        onCancel={() => setRunTarget(null)}
+        onConfirm={handleRunConfirm}
+      />
+
+      <PipelineGroupPermissionDrawer
+        key={permissionGroupId ?? 'none'}
+        groupId={permissionGroupId}
+        configs={permissionConfigs}
+        onClose={() => setPermissionGroupId(null)}
+        onSave={(groupId, config) => {
+          setPermissionConfigs((prev) => ({ ...prev, [groupId]: config }));
+          setPermissionGroupId(null);
+        }}
+      />
     </div>
   );
 }

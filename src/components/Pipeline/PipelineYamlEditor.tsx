@@ -72,22 +72,29 @@ export function PipelineYamlEditor({
 
   return (
     <div className="pipeline-yaml">
-      <div className="pipeline-yaml__preview-btn">
-        {onAiAssistToggle && (
-          <Button
-            size="small"
-            icon={<RobotOutlined />}
-            className={`pipeline__ai-create-btn pipeline-yaml__ai-btn${
-              aiAssistOpen ? ' pipeline-yaml__ai-btn--active' : ''
-            }`}
-            onClick={onAiAssistToggle}
-          >
-            AI 助手
+      {/* 编辑器工具条：文件标识 + 右侧动作，不再浮在代码首行之上 */}
+      <div className="pipeline-yaml__toolbar">
+        <span className="pipeline-yaml__file">
+          <span className="pipeline-yaml__file-dot" />
+          .gitee-pipe.yml
+        </span>
+        <div className="pipeline-yaml__toolbar-actions">
+          {onAiAssistToggle && (
+            <Button
+              size="small"
+              icon={<RobotOutlined />}
+              className={`pipeline-yaml__ai-btn${
+                aiAssistOpen ? ' pipeline-yaml__ai-btn--active' : ''
+              }`}
+              onClick={onAiAssistToggle}
+            >
+              AI 助手
+            </Button>
+          )}
+          <Button size="small" icon={<EyeOutlined />} onClick={onPreview}>
+            图形化预览
           </Button>
-        )}
-        <Button size="small" icon={<EyeOutlined />} onClick={onPreview}>
-          图形化预览
-        </Button>
+        </div>
       </div>
 
       {errors.length > 0 && (

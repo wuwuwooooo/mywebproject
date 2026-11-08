@@ -81,11 +81,9 @@
   --pipe-font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei',
     'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
-
 * {
   box-sizing: border-box;
 }
-
 body {
   margin: 0;
   font-family: var(--pipe-font-family);
@@ -96,52 +94,42 @@ body {
   font-feature-settings: 'tnum';
   -webkit-font-smoothing: antialiased;
 }
-
 #root {
   min-height: 100vh;
 }
-
 /* hash / 编号 / git 地址 / 纯数值列专用 */
 .mono {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }
-
 /* ==================== 滚动条 ==================== */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-
 ::-webkit-scrollbar-thumb {
   background: rgba(200, 200, 200, 0.5);
   border-radius: 999px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 /* Select 下拉虚拟列表滚动条：4px 默认隐形，hover 才现（极易漏的一条） */
 .ant-select-dropdown {
   --rc-virtual-list-scrollbar-bg: #d5d5d5;
 }
-
 .ant-select-dropdown .rc-virtual-list-scrollbar {
   width: 4px !important;
   opacity: 0 !important;
   transition: opacity 0.2s !important;
 }
-
 .ant-select-dropdown:hover .rc-virtual-list-scrollbar,
 .ant-select-dropdown .rc-virtual-list-scrollbar-moving {
   opacity: 1 !important;
 }
-
 .ant-select-dropdown .rc-virtual-list-scrollbar-thumb:hover,
 .ant-select-dropdown .rc-virtual-list-scrollbar-thumb:active {
   --rc-virtual-list-scrollbar-bg: #bfbfbf;
 }
-
 /* ==================== 卡片 ==================== */
 .ant-card {
   animation: fadeSlideUp 0.5s ease-out both;
@@ -149,7 +137,6 @@ body {
   box-shadow: var(--pipe-shadow-card) !important;
   border: 1px solid #fff !important;
 }
-
 .ant-card:nth-child(1) { animation-delay: 0s; }
 .ant-card:nth-child(2) { animation-delay: 0.06s; }
 .ant-card:nth-child(3) { animation-delay: 0.12s; }
@@ -158,15 +145,14 @@ body {
 .ant-card:nth-child(6) { animation-delay: 0.3s; }
 .ant-card:nth-child(7) { animation-delay: 0.36s; }
 .ant-card:nth-child(8) { animation-delay: 0.42s; }
+@media (max-width: 1200px){
+.ant-card-body { padding: 12px !important; }
 
-@media (max-width: 1200px) {
-  .ant-card-body { padding: 12px !important; }
 }
+@media (max-width: 768px){
+.ant-card-body { padding: 8px !important; }
 
-@media (max-width: 768px) {
-  .ant-card-body { padding: 8px !important; }
 }
-
 /* ==================== 表格 ==================== */
 /* 注意：实际生效的是这里，theme 的 headerBg #eaedf1 会被覆写 */
 .ant-table-thead > tr > th {
@@ -176,86 +162,61 @@ body {
   color: var(--pipe-text-quaternary) !important;
   border-bottom: 1px solid var(--pipe-border-secondary) !important;
 }
-
 .ant-table-tbody > tr > td {
   font-size: 13px !important;
   border-bottom: 1px solid var(--pipe-border) !important;
 }
-
 .ant-table-tbody > tr:hover > td {
   background: var(--pipe-bg-table-head) !important;
 }
-
 /* ==================== 按钮 / 表单控件 ==================== */
 .ant-btn-primary {
   background: var(--pipe-primary);
   box-shadow: none;
 }
-
 .ant-btn-primary:not(:disabled):hover {
   background: var(--pipe-primary-hover);
 }
-
 .ant-pagination .ant-pagination-item-active {
   border-color: var(--pipe-primary);
 }
-
 .ant-pagination .ant-pagination-item-active a {
   color: var(--pipe-primary);
 }
-
 .ant-checkbox-checked .ant-checkbox-inner {
   background-color: var(--pipe-primary);
   border-color: var(--pipe-primary);
 }
-
 .ant-radio-checked .ant-radio-inner {
   border-color: var(--pipe-primary);
 }
-
 .ant-select-multiple .ant-select-selection-item {
   background: var(--pipe-gray-3);
   border: 1px solid var(--pipe-border);
   border-radius: var(--pipe-radius-tag);
 }
-
 /* ==================== Segmented ==================== */
 .ant-segmented {
   background: #f0f1f5;
 }
-
 .ant-segmented .ant-segmented-item-selected {
   box-shadow: 0 1px 2px rgba(9, 25, 64, 0.1);
 }
-
 /* ==================== Alert（成功态：淡绿底 + 绿字） ==================== */
 .ant-alert-success {
   background-color: #f0fbf6;
   border-color: #bfe9d8;
 }
-
 .ant-alert-success .ant-alert-icon,
 .ant-alert-success .ant-alert-title,
 .ant-alert-success .ant-alert-description {
   color: var(--pipe-success);
 }
-
-/* ==================== .view-toggle 板块切换器（无灰底轨道，SCA 定稿） ==================== */
-.view-card-head {
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--pipe-border-secondary);
-}
-
-.view-card-body {
-  padding: 16px 20px;
-}
-
 .view-toggle {
   display: flex;
   width: fit-content;
   gap: 12px;
 }
-
 .view-toggle > button {
   height: 30px;
   padding: 0 16px;
@@ -269,18 +230,15 @@ body {
   cursor: pointer;
   transition: color 0.2s, background 0.2s;
 }
-
 .view-toggle > button:not(.active):hover {
   color: var(--pipe-text-secondary);
   background: #f6f7fd;
 }
-
 .view-toggle > button.active {
   background: rgba(96, 73, 231, 0.08);
   color: var(--pipe-primary);
   font-weight: 500;
 }
-
 /* ==========================================================================
    侧边栏菜单 —— ★必须靠这套 CSS 而非 ConfigProvider Menu token
    只设 token 会让 group 分组看起来像"可折叠堆叠的子菜单"（用户点名返工点）
@@ -288,7 +246,6 @@ body {
 .ant-menu-item::after {
   opacity: 0 !important;
 }
-
 .ant-menu-item-group > .ant-menu-item-group-title {
   padding: 8px !important;
   font-size: 12px !important;
@@ -298,7 +255,6 @@ body {
   line-height: 20px !important;
   margin-top: 4px !important;
 }
-
 .ant-menu-item {
   width: 100% !important;
   margin: 0 !important;
@@ -314,7 +270,6 @@ body {
   font-size: 13px !important;
   transition: background 0.2s, color 0.2s !important;
 }
-
 .ant-menu-item .ant-menu-item-icon,
 .ant-menu-item .anticon {
   font-size: 16px !important;
@@ -322,28 +277,23 @@ body {
   height: 16px !important;
   line-height: 16px !important;
 }
-
 .ant-menu-item .ant-menu-title-content {
   font-size: 13px !important;
   margin-left: 8px !important;
   line-height: 32px !important;
 }
-
 .ant-menu-item:not(.ant-menu-item-selected):hover {
   background: rgba(0, 0, 0, 0.06) !important;
   color: #202020 !important;
 }
-
 /* ★选中态 = 灰底黑字加粗，不是 antd 默认的紫底 */
 .ant-menu-item-selected {
   background: rgba(0, 0, 0, 0.06) !important;
   color: #202020 !important;
 }
-
 .ant-menu-item-selected .ant-menu-title-content {
   font-weight: 500 !important;
 }
-
 /* SubMenu（仅设置中心等深层收纳场景用） */
 .ant-menu-submenu > .ant-menu-submenu-title {
   border-radius: 8px !important;
@@ -354,33 +304,27 @@ body {
   line-height: 32px !important;
   color: #646464 !important;
 }
-
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-title-content {
   font-size: 13px !important;
   margin-left: 8px !important;
 }
-
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-submenu-arrow {
   color: #848c9f !important;
   position: static !important;
 }
-
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-item-icon,
 .ant-menu-submenu > .ant-menu-submenu-title .anticon {
   font-size: 16px !important;
   width: 16px !important;
   height: 16px !important;
 }
-
 .ant-menu-submenu:not(.ant-menu-submenu-selected) > .ant-menu-submenu-title:hover {
   background: rgba(0, 0, 0, 0.06) !important;
   color: #202020 !important;
 }
-
 .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: #202020 !important;
 }
-
 .ant-menu-submenu .ant-menu-item::before {
   content: '' !important;
   display: block !important;
@@ -391,30 +335,24 @@ body {
   margin-left: 4px !important;
   flex-shrink: 0 !important;
 }
-
 .ant-menu-submenu .ant-menu-item .ant-menu-title-content {
   margin-left: 20px !important;
 }
-
 .ant-menu-submenu .ant-menu-item-selected::before {
   background: var(--pipe-primary) !important;
 }
-
 .ant-menu-submenu .ant-menu-item-selected {
   background: rgba(0, 0, 0, 0.06) !important;
 }
-
 .ant-menu-submenu .ant-menu-item-selected .ant-menu-title-content {
   font-weight: 500 !important;
 }
-
 /* 折叠模式 */
 .ant-menu-inline-collapsed .ant-menu-item {
   padding: 0 !important;
   display: flex !important;
   justify-content: center !important;
 }
-
 .ant-menu-inline-collapsed .ant-menu-item .ant-menu-item-icon,
 .ant-menu-inline-collapsed .ant-menu-item .anticon {
   font-size: 16px !important;
@@ -424,11 +362,9 @@ body {
   margin: 0 !important;
   display: inline-block !important;
 }
-
 .ant-menu-inline-collapsed .ant-menu-item-group-title {
   display: none !important;
 }
-
 /* ==========================================================================
    侧边栏导航滚动 —— ★滚动能力常开，不做溢出判定
    坑：.ant-layout-sider-children 是 position:absolute 且不是 flex 容器，
@@ -439,7 +375,6 @@ body {
   flex-direction: column;
   height: 100%;
 }
-
 .sider-nav {
   flex: 1 1 0;
   min-height: 0;
@@ -450,25 +385,20 @@ body {
   scrollbar-color: transparent transparent;
   overscroll-behavior: contain;
 }
-
 .sider-nav::-webkit-scrollbar {
   width: 4px;
 }
-
 .sider-nav::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: 999px;
   transition: background 0.2s;
 }
-
 .sider-nav:hover {
   scrollbar-color: rgba(200, 200, 200, 0.5) transparent;
 }
-
 .sider-nav:hover::-webkit-scrollbar-thumb {
   background: rgba(200, 200, 200, 0.5);
 }
-
 /* ==================== 入场动画 ==================== */
 @keyframes fadeSlideUp {
   from {
@@ -480,9 +410,9 @@ body {
     transform: none;
   }
 }
-
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
+

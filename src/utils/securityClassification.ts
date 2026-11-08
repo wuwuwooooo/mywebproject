@@ -49,16 +49,22 @@ export const SECURITY_LEVEL_RANK: Record<SecurityLevel, number> = {
   feimi: 1,
 };
 
-/** 分组/流水线密级颜色映射 */
+/**
+ * 分组/流水线密级颜色映射 —— 家族语义色卡（prototype-ui-designer A2）
+ *
+ * 五档取「红 → 橙 → 紫 → 蓝 → 灰」一条色相梯度：
+ * 高密级暖色最抢眼、低密级灰阶退场；每档都是家族标准语义色，不另造色。
+ * 文字色 = 语义主色，给同色 8% 淡底，**不描边**（border 一律 none）。
+ */
 export const SECURITY_LEVEL_COLORS: Record<
   SecurityLevel,
   { bg: string; text: string; border: string }
 > = {
-  juemi: { bg: '#fff1f0', text: '#cf1322', border: '#ffa39e' },
-  jimi: { bg: '#fff7e6', text: '#d46b08', border: '#ffd591' },
-  mimi: { bg: '#f9f0ff', text: '#531dab', border: '#d3adf7' },
-  neibu: { bg: '#e6f4ff', text: '#0958d9', border: '#91caff' },
-  feimi: { bg: '#f6ffed', text: '#389e0d', border: '#b7eb8f' },
+  juemi: { bg: '#ffebe5', text: '#de350d', border: 'transparent' },
+  jimi: { bg: '#fff7e6', text: '#b65c00', border: 'transparent' },
+  mimi: { bg: '#f0edff', text: '#6049e7', border: 'transparent' },
+  neibu: { bg: '#eaf1ff', text: '#0c62ff', border: 'transparent' },
+  feimi: { bg: '#f4f4f5', text: '#5a5b70', border: 'transparent' },
 };
 
 /* ========================================================================== *
@@ -95,16 +101,16 @@ export const PERSON_SECURITY_LEVEL_RANK: Record<PersonSecurityLevel, number> = {
   feimi: 1,
 };
 
-/** 人员密级颜色映射 */
+/** 人员密级颜色映射 —— 与分组/流水线密级共用同一套语义色卡（A2 配色铁律：同一色系只用一套值） */
 export const PERSON_SECURITY_LEVEL_COLORS: Record<
   PersonSecurityLevel,
   { bg: string; text: string; border: string }
 > = {
-  hexin: { bg: '#fff1f0', text: '#cf1322', border: '#ffa39e' },
-  zhongyao: { bg: '#fff7e6', text: '#d46b08', border: '#ffd591' },
-  yiban: { bg: '#f9f0ff', text: '#531dab', border: '#d3adf7' },
-  neibu: { bg: '#e6f4ff', text: '#0958d9', border: '#91caff' },
-  feimi: { bg: '#f6ffed', text: '#389e0d', border: '#b7eb8f' },
+  hexin: { bg: '#ffebe5', text: '#de350d', border: 'transparent' },
+  zhongyao: { bg: '#fff7e6', text: '#b65c00', border: 'transparent' },
+  yiban: { bg: '#f0edff', text: '#6049e7', border: 'transparent' },
+  neibu: { bg: '#eaf1ff', text: '#0c62ff', border: 'transparent' },
+  feimi: { bg: '#f4f4f5', text: '#5a5b70', border: 'transparent' },
 };
 
 /* ========================================================================== *
