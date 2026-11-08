@@ -19,11 +19,3 @@ lark-auth-qr.png
 .workbuddy/
 .agents/
 .template-work/
-
-# 本地临时调试产物(探针页 / 原型HTML / 截图,不进远程仓库)
-probe-approval.html
-src/__probe-approval.tsx
-prototype-pipeline-breadcrumb.html
-prototype-pipeline-flow-editor.html
-prototype-plugin-version-dropdown.html
-approval-config-shot.png
