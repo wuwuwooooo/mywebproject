@@ -1640,8 +1640,8 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-/* ══ 参数分类切换（流水线参数 / 系统参数 / 资源参数） ══
-   三类参数的来源不同：流水线参数由用户定义、可增删改；系统参数由平台注入、只读；
+/* ══ 参数分类切换（全局参数 / 系统参数 / 资源参数） ══
+   三类参数的来源不同：全局参数由用户定义、可增删改；系统参数由平台注入、只读；
    资源参数在凭证/主机/板载各自的管理页维护，这里只给引用写法。
 
    ★ 这里刻意不用二级页签：外层已经是「基础配置 / 参数设计 / 流程编排」一排下划线，
@@ -1712,7 +1712,7 @@
 .pipeline-param-design__pane {
   padding-top: 0;
 }
-/* 只读说明表（系统参数 / 资源参数）：与流水线参数表同一套外框语言 */
+/* 只读说明表（系统参数 / 资源参数）：与全局参数表同一套外框语言 */
 .pipeline-param-design__table {
   width: 100%;
   border: 1px solid var(--pipe-border);
@@ -1777,11 +1777,10 @@
   gap: 4px;
   min-width: 0;
 }
-/* 引用格式是本页最该被抄走的东西，做成可点的代码片 */
+/* 引用写法是格式模板（唯一标识每人不同），只做展示，不做可复制的交互 */
 .pipeline-param-design__ref-code {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
   max-width: 100%;
   padding: 2px 8px;
@@ -1792,20 +1791,265 @@
   font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.5;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.pipeline-param-design__ref-code:hover {
-  background: rgba(96, 73, 231, 0.12);
-  border-color: rgba(96, 73, 231, 0.3);
-}
-.pipeline-param-design__ref-code-copy {
-  font-size: 11px;
-  color: var(--pipe-text-quaternary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pipeline-param-design__ref-example {
   font-size: 12px;
   color: var(--pipe-text-quaternary);
+}
+/* 唯一标识的来源：告诉用户「去哪儿拿」，替代原先的一键复制 */
+.pipeline-param-design__ref-source {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-tertiary);
+}
+/* ══ 凭证使用示例：表格讲「怎么写」，这块讲「跑起来什么样」 ══ */
+.pipeline-credential-demo {
+  margin-top: 12px;
+}
+/*
+ * 折叠头：整行可点，hover 才浮出底色。
+ * 它是个 <button>，必须显式清掉 UA 默认的边框/灰底，否则会出现原生控件外观。
+ */
+.pipeline-param-design__fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--pipe-radius-sm);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.pipeline-param-design__fold-head:hover {
+  background: var(--pipe-bg-subtle);
+}
+.pipeline-param-design__fold-head:focus-visible {
+  outline: 2px solid var(--pipe-primary);
+  outline-offset: 1px;
+}
+.pipeline-param-design__fold-caret {
+  flex: none;
+  font-size: 11px;
+  color: var(--pipe-text-quaternary);
+  transition: transform 0.18s ease;
+}
+.pipeline-param-design__fold-caret--open {
+  transform: rotate(180deg);
+}
+.pipeline-param-design__fold-title {
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+.pipeline-param-design__fold-subtitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pipeline-param-design__fold-action {
+  flex: none;
+  font-size: 12px;
+  color: var(--pipe-primary);
+}
+.pipeline-credential-demo__body {
+  /* 折叠头无外框，所以 body 不用分隔线；靠缩进和间距表达「它属于上面那一行」 */
+  padding: 4px 10px 2px;
+}
+.pipeline-credential-demo__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--pipe-text-tertiary);
+}
+.pipeline-credential-demo__meta-item code {
+  padding: 1px 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-bg-subtle);
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+}
+.pipeline-credential-demo__meta-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--pipe-text-quaternary);
+}
+.pipeline-credential-demo__block-title {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pipe-text-secondary);
+}
+/* 首个小标题紧贴 meta 行：meta 自己已有下间距，这里不再叠加 */
+.pipeline-credential-demo__meta + .pipeline-credential-demo__block-title {
+  margin-top: 0;
+}
+/* 脚本块：竖排逐行，注释弱化，引用高亮 */
+.pipeline-credential-demo__code {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--pipe-border);
+  border-radius: 8px;
+  background: #fbfbfd;
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.85;
+  overflow-x: auto;
+}
+.pipeline-credential-demo__line {
+  display: block;
+  white-space: pre;
+  color: var(--pipe-text-primary);
+}
+.pipeline-credential-demo__line--comment {
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-credential-demo__ref {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(96, 73, 231, 0.1);
+  color: var(--pipe-primary);
+  font-style: normal;
+  font-weight: 500;
+}
+/* 运行时对照：引用 → 实际值 */
+.pipeline-credential-demo__table {
+  border: 1px solid var(--pipe-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pipeline-credential-demo__table-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--pipe-border-secondary);
+}
+.pipeline-credential-demo__table-row:last-child {
+  border-bottom: none;
+}
+.pipeline-credential-demo__table-ref {
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pipe-primary);
+  word-break: break-all;
+}
+.pipeline-credential-demo__table-arrow {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.pipeline-credential-demo__table-value {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pipeline-credential-demo__table-resolved {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pipe-text-primary);
+}
+.pipeline-credential-demo__table-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pipe-text-quaternary);
+}
+/* 三个时机 */
+.pipeline-credential-demo__steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pipeline-credential-demo__step {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pipe-text-secondary);
+}
+.pipeline-credential-demo__step-title {
+  margin-right: 6px;
+  color: var(--pipe-text-primary);
+  font-weight: 500;
+}
+/* 日志块：比脚本块更「安静」，它是结果而不是可改的内容 */
+.pipeline-credential-demo__code--log {
+  background: var(--pipe-bg-subtle);
+  border-color: var(--pipe-border-secondary);
+  line-height: 1.75;
+}
+.pipeline-credential-demo__code--log .pipeline-credential-demo__line {
+  color: var(--pipe-text-secondary);
+}
+.pipeline-credential-demo__code--log .pipeline-credential-demo__line--comment {
+  color: var(--pipe-text-quaternary);
+}
+/* 脱敏说明：左侧竖线而不是整块卡片，避免页面上再冒出一个方框 */
+.pipeline-credential-demo__callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(96, 73, 231, 0.35);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pipe-text-tertiary);
+}
+.pipeline-credential-demo__callout code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(96, 73, 231, 0.1);
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12px;
+  color: var(--pipe-primary);
+}
+.pipeline-credential-demo__callout-icon {
+  margin-top: 3px;
+  flex: none;
+  color: var(--pipe-primary);
+}
+/* 报错样例：和正文区分开，让人一眼看出这是任务失败时的原话 */
+.pipeline-credential-demo__failure {
+  display: block;
+  margin-top: 4px;
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pipe-text-secondary);
+  word-break: break-all;
+}
+.pipeline-credential-demo__foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-credential-demo__foot-icon {
+  margin-top: 2px;
+  flex: none;
 }
 /* 底部加密边界说明 */
 .pipeline-param-design__note {
@@ -2477,16 +2721,24 @@
   color: var(--pipe-text-secondary);
 }
 /* Plugin panel */
+/*
+ * 插件选择面板。
+ * 旧形态是编排页右侧的常驻栏（占掉 420px 画布宽度）；
+ * 现在它是「新建任务」弹出来的选择层 —— 建任务是低频动作，
+ * 不该长期挤压画布，所以改成浮层，选完即关。
+ */
 .pipeline-plugin-panel {
-  width: 420px;
-  flex-shrink: 0;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 480px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--pipe-border);
-  border-radius: var(--pipe-radius-lg);
+  border-left: 1px solid var(--pipe-border);
   background: #fff;
-  height: 100%;
-  margin-left: 16px;
+  box-shadow: -4px 0 16px -4px rgba(9, 25, 64, 0.12);
   overflow: hidden;
 }
 .pipeline-plugin-panel__header {
@@ -2569,10 +2821,18 @@
   cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s;
   background: #fff;
+  /* 卡片是 <button>：清掉浏览器默认的外观与文字排版，靠网格控制尺寸 */
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
 }
 .pipeline-plugin-panel__card:hover {
   border-color: var(--pipe-primary);
   box-shadow: var(--pipe-shadow-card);
+}
+.pipeline-plugin-panel__card:focus-visible {
+  outline: 2px solid var(--pipe-primary);
+  outline-offset: 1px;
 }
 .pipeline-plugin-panel__card-icon {
   width: 36px;
@@ -2723,6 +2983,8 @@
   flex-direction: column;
   overflow: hidden;
   background: #fff;
+  /* 定为选择插件面板的定位锚点（面板从右侧浮出，不挤压画布） */
+  position: relative;
 }
 .pipeline-orch__scroll {
   flex: 1;
@@ -3501,6 +3763,30 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+/* 数字输入 + 单位：单位贴在输入框右侧，避免用户猜「这是分钟还是秒」 */
+.pipeline-task-inspector__inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pipeline-task-inspector__number {
+  flex: 1;
+  min-width: 0;
+}
+.pipeline-task-inspector__unit {
+  flex: none;
+  font-size: 12px;
+  color: var(--pipe-text-tertiary);
+}
+/* 字段下方的解释文案：说清「填了会怎样」，不用 tooltip 二次点击 */
+.pipeline-task-inspector__hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-task-inspector__hint--warn {
+  color: var(--pipe-warning-text);
+}
 /* 内置变量快捷插入 */
 .pipeline-task-inspector__vars {
   display: flex;
@@ -3554,6 +3840,178 @@
 }
 .pipeline-task-inspector__check-icon {
   font-size: 13px;
+}
+/* 必填未完成：同一位置换成警示色，不另起一条，避免面板底部堆两个条 */
+.pipeline-task-inspector__check-icon--warn {
+  color: var(--pipe-warning-text);
+}
+/* ── 三段导航（基本信息 / 任务配置 / 通知及高级配置） ──
+   插件表单字段数量由插件决定，可能很长；三段用页签切开，
+   否则「通知及高级配置」会被压到视野之外。 */
+.pipeline-task-inspector__sections {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: -4px -12px 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--pipe-border-secondary);
+}
+.pipeline-task-inspector__section-tab {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s;
+}
+.pipeline-task-inspector__section-tab:first-child {
+  padding-left: 0;
+}
+.pipeline-task-inspector__section-tab:hover {
+  color: var(--pipe-primary);
+}
+.pipeline-task-inspector__section-tab--active {
+  color: var(--pipe-primary);
+  font-weight: 500;
+  border-bottom-color: var(--pipe-primary);
+}
+/* 任务配置页签上的小红点：有必填未填时提示 */
+.pipeline-task-inspector__section-dot {
+  position: absolute;
+  top: 9px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pipe-danger);
+}
+.pipeline-task-inspector__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pipeline-task-inspector__pane-lead {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+/* 分区小标题（任务信息 / 任务配置 / 执行策略…）：靠标题分组，不用分割线 */
+.pipeline-task-inspector__group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+.pipeline-task-inspector__group-title::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--pipe-primary);
+  flex: none;
+}
+.pipeline-task-inspector__group-title + .pipeline-task-inspector__field,
+.pipeline-task-inspector__group-title + .pipeline-task-inspector__row {
+  margin-top: -6px;
+}
+/* 只读的插件标识展示 */
+.pipeline-task-inspector__readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.pipeline-task-inspector__plugin-tag {
+  margin: 0;
+  font-family: var(--pipe-font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 12px;
+  color: var(--pipe-text-primary);
+  background: var(--pipe-bg-subtle);
+  border: 1px solid var(--pipe-border-secondary);
+}
+.pipeline-task-inspector__readonly-text {
+  font-size: 12px;
+  color: var(--pipe-text-tertiary);
+}
+/* 插件没定义表单时的空态：说清原因与下一步，不留一片空白 */
+.pipeline-task-inspector__empty {
+  padding: 24px 16px;
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-bg-subtle);
+  text-align: center;
+}
+.pipeline-task-inspector__empty-icon {
+  font-size: 20px;
+  color: var(--pipe-warning);
+}
+.pipeline-task-inspector__empty-title {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+.pipeline-task-inspector__empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+/* ── 插件表单（由插件 configComponents 渲染） ── */
+.plugin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.plugin-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.plugin-form__label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--pipe-text-primary);
+}
+.plugin-form__required {
+  color: var(--pipe-danger);
+  font-size: 13px;
+  line-height: 1;
+}
+.plugin-form__desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+.plugin-form__empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-bg-subtle);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+/* 插件表单里的开关不该被 flex column 拉满 */
+.plugin-form__field > .ant-switch {
+  align-self: flex-start;
+}
+/* 命令编辑器 / 表达式输入用等宽字体 */
+.plugin-form .mono .ant-input,
+.plugin-form .mono.ant-input {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
 }
 .pipeline-ai-assistant__context-pill {
   display: inline-flex;
@@ -4878,15 +5336,15 @@
   overflow: auto;
   padding: 0 8px 16px;
 }
+/* 版本条目：勾选框 + 条目主体两段式，点勾选=加入对比，点主体=查看该版本 */
 .pipeline-ov__version {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   width: 100%;
-  padding: 10px 12px;
-  border: none;
+  padding: 10px 12px 10px 6px;
   border-radius: var(--pipe-radius);
   background: transparent;
-  text-align: left;
-  cursor: pointer;
   transition: background 0.15s;
 }
 .pipeline-ov__version:hover {
@@ -4894,6 +5352,43 @@
 }
 .pipeline-ov__version--active {
   background: var(--pipe-bg-active);
+}
+.pipeline-ov__version--checked {
+  background: var(--pipe-blue-1);
+}
+.pipeline-ov__version-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pipeline-ov__check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--pipe-border);
+  border-radius: 3px;
+  background: #fff;
+  color: #fff;
+  font-size: 9px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.pipeline-ov__check:hover {
+  border-color: var(--pipe-primary);
+}
+.pipeline-ov__check--on {
+  border-color: var(--pipe-primary);
+  background: var(--pipe-primary);
 }
 .pipeline-ov__version-top {
   display: flex;
@@ -5069,6 +5564,46 @@
 }
 .pipeline-ov__compare-to {
   color: var(--pipe-primary);
+}
+/* 对比态的头部元信息：只交代「正在比的这两版」各自的作者与时间 */
+.pipeline-ov__compare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-top: 8px;
+}
+.pipeline-ov__compare-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-tertiary);
+}
+.pipeline-ov__compare-meta-tag {
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--pipe-gray-3);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--pipe-text-secondary);
+}
+.pipeline-ov__compare-meta-tag--new {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-primary);
+}
+.pipeline-ov__compare-meta-version {
+  font-family: var(--pipe-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+.pipeline-ov__compare-meta-version--new {
+  color: var(--pipe-primary);
+}
+.pipeline-ov__compare-meta-item .anticon {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
 }
 .pipeline-ov__detail-toolbar {
   display: flex;
@@ -6714,7 +7249,7 @@
     font-size: 13px;
   }
   .pipeline-ov__version {
-    padding: 8px 10px;
+    padding: 8px 8px 8px 4px;
   }
   /* 作者名在窄列里意义不大，优先保住版本号与时间 */
   .pipeline-ov__version-by {
@@ -6731,6 +7266,14 @@
   }
   .pipeline-ov__compare-select {
     min-width: 148px;
+  }
+  /* 对比态元信息在窄屏改为纵向排列，避免 640 宽时单行溢出 */
+  .pipeline-ov__compare-meta {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .pipeline-ov__compare-meta-item {
+    flex-wrap: wrap;
   }
   /* 对比方向与说明文字让位给基准选择器 */
   .pipeline-ov__legend-hint {
@@ -6966,5 +7509,57 @@
   }
   .pipeline-ov__param-name {
     min-width: 84px;
+  }
+}
+
+/* ── 版本对比入口：勾满两版才出现 ── */
+.pipeline-ov__toolbar-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+.pipeline-ov__diff-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 12px;
+  height: 26px;
+  border: none;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-primary);
+  font-family: inherit;
+  font-size: 12px;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.pipeline-ov__diff-btn:hover {
+  opacity: 0.88;
+}
+.pipeline-ov__toolbar-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.pipeline-ov__toolbar-back:hover {
+  color: var(--pipe-primary);
+}
+/* 配置详情态下的对比对只做提示，不抢对比按钮的视觉 */
+.pipeline-ov__compare-pair--soft {
+  margin-left: 0;
+  font-weight: 500;
+}
+@media (max-width: 900px) {
+  .pipeline-ov__diff-btn {
+    margin-left: 0;
   }
 }

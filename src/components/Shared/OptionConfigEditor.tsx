@@ -21,7 +21,7 @@ interface OptionConfigEditorProps {
   value: OptionConfig;
   onChange: (next: OptionConfig) => void;
   readonly?: boolean;
-  /** 接口地址占位提示，宿主可覆盖（流水线参数 / 插件选择器场景不同） */
+  /** 接口地址占位提示，宿主可覆盖（全局参数 / 插件选择器场景不同） */
   urlPlaceholder?: string;
   /** 接口地址的帮助说明，宿主可覆盖 */
   urlHint?: string;

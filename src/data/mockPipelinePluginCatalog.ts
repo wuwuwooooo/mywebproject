@@ -1,5 +1,7 @@
 import { PLUGINS, type PluginItem } from './mockPlugins';
 import { getPluginVersions, type PluginVersionItem } from './mockPluginVersions';
+import { getPluginDevConfig, type PluginFormComponent } from './mockPluginDevConfig';
+import type { TaskIconKey } from './mockPipelineOrchestration';
 import {
   canSelectPluginVersion,
   isPluginVersionTestMode,
@@ -108,4 +110,77 @@ export function listOrchestrationPlugins(
   const staticItems = PIPELINE_PLUGIN_CATALOG.filter((p) => !seenIdentifiers.has(p.identifier));
 
   return [...fromOpenPlatform, ...staticItems];
+}
+
+/**
+ * 取某个插件版本的表单定义。
+ *
+ * 这是「插件即任务模板」的落点：使用者在编排页选中插件后，
+ * 任务配置表单完全由这份 `configComponents` 渲染，平台不写死任何插件字段。
+ *
+ * 静态内置插件（没有 pluginId / versionId）没有开放平台表单定义，返回空数组，
+ * 此时任务面板退化为「基础信息 + 通用字段」。
+ */
+export function getPluginConfigComponents(
+  item: Pick<PipelinePluginCatalogItem, 'pluginId' | 'versionId' | 'version' | 'description'>,
+): PluginFormComponent[] {
+  if (!item.pluginId || !item.versionId) return [];
+
+  const plugin = PLUGINS.find((p) => p.id === item.pluginId);
+  const version = getPluginVersions(item.pluginId).find((v) => v.id === item.versionId);
+  if (!plugin || !version) return [];
+
+  const config = getPluginDevConfig(
+    version.id,
+    version.version,
+    version.description,
+    version.runtime,
+  );
+  return config.configComponents;
+}
+
+/** 插件分类 → 任务卡图标 key */
+export function toTaskIconKey(category: PipelinePluginCategoryKey): TaskIconKey {
+  switch (category) {
+    case 'build':
+      return 'build';
+    case 'test':
+      return 'test';
+    case 'security':
+      return 'scan';
+    case 'deploy':
+      return 'deploy';
+    default:
+      return 'build';
+  }
+}
+
+/**
+ * 按 `identifier` + 版本号反查插件清单条目。
+ *
+ * YAML 里只留了 `plugin: maven_build@v2.5.0`，没有开放平台的 pluginId / versionId。
+ * 从 YAML 切回图形化时，要靠这个反查把任务重新挂回插件，
+ * 否则任务面板拿不到 `configComponents`，插件表单会整块消失。
+ *
+ * 版本号为空时退化为「取该标识下的第一个可选项」，
+ * 兼容手写 YAML 只写 `plugin: maven_build` 的情况。
+ */
+export function findPluginByIdentifier(
+  identifier: string,
+  version?: string,
+): PipelinePluginCatalogItem | undefined {
+  if (!identifier.trim()) return undefined;
+  const bare = identifier.split('@')[0].trim().toLowerCase();
+  const wantedVersion = (version ?? '').replace(/^v/i, '').trim();
+
+  const candidates = listOrchestrationPlugins().filter(
+    (p) => p.identifier.toLowerCase() === bare && p.pluginId && p.versionId,
+  );
+  if (candidates.length === 0) return undefined;
+  if (!wantedVersion) return candidates[0];
+
+  return (
+    candidates.find((p) => (p.version ?? '').replace(/^v/i, '') === wantedVersion) ??
+    candidates[0]
+  );
 }

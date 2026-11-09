@@ -3,6 +3,10 @@ import type {
   OrchestrationStage,
   OrchestrationTask,
   StageExecutionMode,
+  TaskAdvancedConfig,
+  TaskArch,
+  TaskCacheConfig,
+  TaskResourceSpec,
 } from '../data/mockPipelineOrchestration';
 import type {
   PipelinePostCall,
@@ -10,6 +14,11 @@ import type {
   PostCallCondition,
   PostCallMethod,
 } from '../data/mockPipelines';
+import {
+  PIPELINE_PLUGIN_CATEGORIES,
+  findPluginByIdentifier,
+  toTaskIconKey,
+} from '../data/mockPipelinePluginCatalog';
 
 /**
  * 编排画布与 YAML 的互转。
@@ -124,8 +133,17 @@ export function buildYamlFromOrchestration(
     const dependsOnList = buildDependsOn(stage.mode, stage.tasks);
 
     stage.tasks.forEach((task, index) => {
+      /*
+       * 插件版本是任务基本信息的一部分，必须落到 YAML 里，
+       * 否则「任务用了哪个版本的插件」在配置中无处可查。
+       * 约定写法是 `plugin: identifier@vX.Y.Z`，与插件清单里的标识一致。
+       */
+      const pluginRef =
+        task.plugin && task.pluginVersion
+          ? `${task.plugin}@${task.pluginVersion.replace(/^@/, '')}`
+          : task.plugin || DEFAULT_PLUGIN;
       const job: Record<string, unknown> = {
-        plugin: task.plugin || DEFAULT_PLUGIN,
+        plugin: pluginRef,
         name: task.name,
       };
       if (dependsOnList[index]) {
@@ -136,6 +154,63 @@ export function buildYamlFromOrchestration(
       if (task.timeoutMinutes !== undefined) job.timeout = task.timeoutMinutes;
       if (task.maxRetries !== undefined) job.retries = task.maxRetries;
       if (task.gateEnabled) job.qualityGate = true;
+
+      /*
+       * 插件表单值落到 with 段：插件开放平台定义的字段，使用者填的内容。
+       * 空值不写，避免 YAML 里出现一堆 `xxx: ""` 的噪声；
+       * 布尔与数组按原类型写出（数组会让插件脚本收到 list）。
+       */
+      if (task.pluginFormValues) {
+        const withDoc: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(task.pluginFormValues)) {
+          if (Array.isArray(value)) {
+            if (value.length > 0) withDoc[key] = value;
+          } else if (typeof value === 'boolean') {
+            if (value) withDoc[key] = true;
+          } else if (value !== '') {
+            withDoc[key] = value;
+          }
+        }
+        if (Object.keys(withDoc).length > 0) job.with = withDoc;
+      }
+
+      // 任务级高级配置：只写非默认值，保持 YAML 精简
+      if (task.advanced?.failureStrategy === 'ignore') job.continueOnError = true;
+      if (task.advanced?.runCondition?.trim()) job.runCondition = task.advanced.runCondition.trim();
+
+      /*
+       * 执行策略。跳过是「不执行该任务」，与「执行失败后重试」正交，两者可以同时配。
+       * 重试间隔只在开启重试时才有意义，未开重试不写，避免 YAML 里出现孤立配置。
+       */
+      if (task.advanced?.skipped) job.skip = true;
+      if (task.advanced?.timeoutEnabled === false) job.timeout = 0;
+      if (task.advanced?.retryTimes !== undefined) {
+        job.retries = task.advanced.retryTimes;
+        if (task.advanced.retryInterval !== undefined) {
+          job.retryInterval = task.advanced.retryInterval;
+        }
+      }
+
+      /*
+       * 运行环境与缓存。
+       * 默认架构 x86_64、默认规格 medium 属平台默认值，不写；
+       * 只有偏离默认才落到 YAML，保持脚本干净可读。
+       */
+      if (task.advanced?.arch && task.advanced.arch !== 'x86_64') {
+        job.arch = task.advanced.arch;
+      }
+      if (task.advanced?.resourceSpec && task.advanced.resourceSpec !== 'medium') {
+        job.resourceSpec = task.advanced.resourceSpec;
+      }
+      if (task.advanced?.cache?.enabled) {
+        const cacheDoc: Record<string, unknown> = { enabled: true };
+        if (task.advanced.cache.scope) cacheDoc.scope = task.advanced.cache.scope;
+        if (task.advanced.cache.paths && task.advanced.cache.paths.length > 0) {
+          cacheDoc.paths = task.advanced.cache.paths;
+        }
+        job.cache = cacheDoc;
+      }
+
       jobs[sanitizeId(task.id)] = job;
     });
 
@@ -155,6 +230,41 @@ export function buildYamlFromOrchestration(
   if (postCallsDoc.length > 0) doc[POST_CALLS_KEY] = postCallsDoc;
 
   return stringify(doc, { indent: 2, lineWidth: 0 });
+}
+
+/**
+ * job 段 → 任务级高级配置。
+ *
+ * 与写入侧一一对应：写入只落非默认值，这里回读时必须把「缺省即默认」补回来，
+ * 否则切一次 YAML 再切回来，开关状态会从「开」变成「未设置」。
+ * 只有一条配置都没有时才返回 undefined，避免给每个任务挂一个空对象。
+ */
+function buildTaskAdvancedFromJob(job: Record<string, unknown>): TaskAdvancedConfig | undefined {
+  const advanced: TaskAdvancedConfig = {};
+
+  if (job?.continueOnError === true) advanced.failureStrategy = 'ignore';
+  if (typeof job?.runCondition === 'string') advanced.runCondition = job.runCondition;
+  if (job?.skip === true) advanced.skipped = true;
+  // timeout: 0 是「不限制时长」的显式写法，与「未配置」不同
+  if (job?.timeout === 0) advanced.timeoutEnabled = false;
+  if (typeof job?.retries === 'number') {
+    advanced.retryTimes = job.retries;
+    if (typeof job?.retryInterval === 'number') advanced.retryInterval = job.retryInterval;
+  }
+  if (typeof job?.arch === 'string') advanced.arch = job.arch as TaskArch;
+  if (typeof job?.resourceSpec === 'string') {
+    advanced.resourceSpec = job.resourceSpec as TaskResourceSpec;
+  }
+  if (job?.cache && typeof job.cache === 'object' && !Array.isArray(job.cache)) {
+    const cacheDoc = job.cache as Record<string, unknown>;
+    advanced.cache = {
+      enabled: cacheDoc.enabled !== false,
+      scope: typeof cacheDoc.scope === 'string' ? (cacheDoc.scope as TaskCacheConfig['scope']) : undefined,
+      paths: Array.isArray(cacheDoc.paths) ? (cacheDoc.paths as string[]) : undefined,
+    };
+  }
+
+  return Object.keys(advanced).length > 0 ? advanced : undefined;
 }
 
 /** YAML 文本 → 编排画布（阶段顺序与 dependsOn 反推编排方式） */
@@ -187,19 +297,55 @@ export function parseOrchestrationFromYaml(yamlText: string): OrchestrationStage
             ? 'serial'
             : 'parallel';
 
-      const tasks: OrchestrationTask[] = jobEntries.map(([jobId, job]) => ({
-        id: jobId,
-        name: typeof job?.name === 'string' ? job.name : jobId,
-        plugin: typeof job?.plugin === 'string' ? job.plugin : '',
-        category: typeof job?.category === 'string' ? job.category : '',
-        iconKey: 'build',
-        taskType: typeof job?.taskType === 'string' ? job.taskType : undefined,
-        image: typeof job?.image === 'string' ? job.image : undefined,
-        command: typeof job?.command === 'string' ? job.command : undefined,
-        timeoutMinutes: typeof job?.timeout === 'number' ? job.timeout : undefined,
-        maxRetries: typeof job?.retries === 'number' ? job.retries : undefined,
-        gateEnabled: job?.qualityGate === true,
-      }));
+      const tasks: OrchestrationTask[] = jobEntries.map(([jobId, job]) => {
+        /*
+         * `plugin: maven_build@v2.5.0` 拆成标识与版本两部分：
+         * 标识用于匹配插件清单，版本用于任务基本信息的「插件版本」。
+         */
+        const rawPlugin = typeof job?.plugin === 'string' ? job.plugin : '';
+        const atIndex = rawPlugin.lastIndexOf('@');
+        const pluginName = atIndex > 0 ? rawPlugin.slice(0, atIndex) : rawPlugin;
+        const pluginVer = atIndex > 0 ? rawPlugin.slice(atIndex + 1) : '';
+
+        /*
+         * 反查插件清单，把 pluginId / versionId 挂回去。
+         * YAML 只承载标识与版本号，但任务面板要靠 pluginId + versionId
+         * 才能取到该版本的 configComponents —— 不回填的话切回图形化后
+         * 插件表单会变成空白。
+         */
+        const catalogHit = findPluginByIdentifier(pluginName, pluginVer);
+
+        return {
+          id: jobId,
+          name: typeof job?.name === 'string' ? job.name : jobId,
+          plugin: pluginName,
+          pluginVersion: pluginVer || undefined,
+          pluginId: catalogHit?.pluginId,
+          pluginVersionId: catalogHit?.versionId,
+          category: catalogHit
+            ? (PIPELINE_PLUGIN_CATEGORIES.find((c) => c.key === catalogHit.category)?.label ?? '')
+            : typeof job?.category === 'string'
+              ? job.category
+              : '',
+          iconKey: catalogHit ? toTaskIconKey(catalogHit.category) : 'build',
+          taskType: typeof job?.taskType === 'string' ? job.taskType : undefined,
+          image: typeof job?.image === 'string' ? job.image : undefined,
+          command: typeof job?.command === 'string' ? job.command : undefined,
+          timeoutMinutes: typeof job?.timeout === 'number' ? job.timeout : undefined,
+          maxRetries: typeof job?.retries === 'number' ? job.retries : undefined,
+          gateEnabled: job?.qualityGate === true,
+          /**
+           * with 段回读为插件表单值。
+           * 这样在 YAML 里手改插件参数后切回图形化，任务面板显示的就是改后的值，
+           * 而不是插件定义里的原始默认值。
+           */
+          pluginFormValues:
+            job?.with && typeof job.with === 'object' && !Array.isArray(job.with)
+              ? (job.with as Record<string, string | string[] | boolean>)
+              : undefined,
+          advanced: buildTaskAdvancedFromJob(job),
+        };
+      });
 
       return {
         id: stageId,

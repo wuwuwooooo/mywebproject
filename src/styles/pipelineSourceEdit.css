@@ -268,9 +268,6 @@
   margin-top: 4px;
   font-size: 13px;
 }
-.pipeline-source-edit__notice-icon.is-ok {
-  color: var(--pipe-success);
-}
 .pipeline-source-edit__notice-icon.is-warning {
   color: var(--pipe-warning);
 }
@@ -338,6 +335,21 @@
 .pipeline-source-edit__event-rules {
   margin-top: 12px;
   padding-left: 24px;
+}
+
+/* ── 跟随代码库权限触发 ────────────────────────────────────────────────────
+   位置在触发事件区域下方：它管的是「谁能触发」，是自动触发的前置条件，
+   与上面「触发什么事件」并列但不同层，用一条细分隔线界定后再回到 20 的内边距。 */
+.pipeline-source-edit__follow {
+  margin-top: 4px;
+  padding: 14px 20px 0;
+  border-top: 1px solid var(--pipe-border-secondary);
+}
+.pipeline-source-edit__follow .pipeline-source-edit__hint {
+  padding: 0;
+  margin-top: 8px;
+  /* 说明文字与开关左对齐，不额外缩进：它解释的就是上面这一个开关 */
+  color: var(--pipe-text-quaternary);
 }
 
 /* ── 匹配规则 ───────────────────────────────────────────────────────────── */

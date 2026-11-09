@@ -33,6 +33,7 @@ import {
  *         rules:
  *           branchMatchRules:
  *             - { mode: include, pattern: master }
+ *         followRepoPermission: true   # 仅代码库源：忽略流水线触发权限
  */
 
 const SOURCE_TYPES = new Set<string>(Object.keys(PIPELINE_SOURCE_KIND_META));
@@ -81,6 +82,10 @@ export function buildSourcesDoc(sources: PipelineSource[]): Record<string, unkno
         if (filled.length > 0) rules[ruleKey] = filled;
       }
       if (Object.keys(rules).length > 0) trigger.rules = rules;
+      // 跟随代码库权限：只在代码库源 + 开启时写入（其他源没这个概念，写了会被误读为支持）
+      if (source.kind === 'code' && source.trigger.followRepoPermission) {
+        trigger.followRepoPermission = true;
+      }
     }
     entry.trigger = trigger;
 
@@ -105,6 +110,7 @@ interface RawSourceEntry {
   trigger?: {
     enabled?: boolean;
     events?: string[];
+    followRepoPermission?: boolean;
     rules?: Record<string, Array<{ mode?: string; pattern?: string; matchValue?: string }>>;
   };
 }
@@ -128,6 +134,10 @@ export function parseSourcesFromYaml(yamlText: string): PipelineSource[] {
     const refKey = entry?.repo ?? entry?.endpoint ?? key;
 
     const trigger = createDefaultTriggerConfig(entry?.trigger?.enabled === true);
+    // 跟随代码库权限只对 Gitee Code 源成立（与抽屉里的可见性判定同一口径：
+    // isCodeKind 表示「有分支」，还包含 GitLab / SVN / Gerrit，这里不能用它）
+    trigger.followRepoPermission =
+      kind === 'code' && entry?.trigger?.followRepoPermission === true;
     if (Array.isArray(entry?.trigger?.events)) {
       const events = trigger.events as Record<string, boolean>;
       for (const eventKey of entry.trigger.events) {

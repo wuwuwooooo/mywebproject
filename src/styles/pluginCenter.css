@@ -2531,7 +2531,7 @@
   border-right: 4px solid transparent;
   border-top: 5px solid var(--pipe-gray-6);
 }
-/* ---- 通用选项配置编辑器（流水线参数 / 插件选择器 / 审批弹窗候选项共用） ---- */
+/* ---- 通用选项配置编辑器（全局参数 / 插件选择器 / 审批弹窗候选项共用） ---- */
 
 .option-config {
   display: flex;

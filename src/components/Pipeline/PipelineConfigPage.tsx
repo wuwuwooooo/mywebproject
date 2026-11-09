@@ -53,6 +53,8 @@ import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 import { applyAiPipelineModificationAsync } from '../../utils/aiPipelineModifier';
 import { PipelineYamlEditor } from './PipelineYamlEditor';
 import { PipelinePluginPanel } from './PipelinePluginPanel';
+import type { PipelinePluginCatalogItem } from '../../data/mockPipelinePluginCatalog';
+import { parse, stringify } from 'yaml';
 import { PipelineGraphPreviewModal } from './PipelineGraphPreviewModal';
 import { PipelineGlobalVariables } from './PipelineGlobalVariables';
 import { PipelineRunModal } from './PipelineRunModal';
@@ -125,6 +127,48 @@ interface PipelineConfigPageProps {
   createSeed?: PipelineCreateSeed;
   onBack: () => void;
   onSave: (updates: Partial<PipelineItem>, options?: { silent?: boolean }) => void;
+}
+
+/**
+ * YAML 方式下，把选中的插件作为一段 job 追加到最后一个阶段。
+ *
+ * 图形化方式走的是「选中插件 → 建任务 → 填表单」；YAML 方式没有画布，
+ * 只能落成脚本文本，因此直接用插件目录里维护的 yamlExample。
+ * 追加而不是覆盖：使用者的既有流程不该被一次「加任务」冲掉。
+ */
+function appendPluginSnippetToYaml(yamlText: string, plugin: PipelinePluginCatalogItem): string {
+  let doc: Record<string, unknown>;
+  try {
+    const parsed = parse(yamlText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return yamlText;
+    doc = parsed as Record<string, unknown>;
+  } catch {
+    return yamlText;
+  }
+
+  const stages = doc.stages;
+  if (!stages || typeof stages !== 'object' || Array.isArray(stages)) return yamlText;
+
+  const stageKeys = Object.keys(stages as Record<string, unknown>);
+  if (stageKeys.length === 0) return yamlText;
+
+  const lastStageKey = stageKeys[stageKeys.length - 1];
+  const lastStage = (stages as Record<string, Record<string, unknown>>)[lastStageKey];
+  const jobs = (lastStage.jobs ?? {}) as Record<string, unknown>;
+
+  // yamlExample 形如「jobKey:\n  plugin: X\n  name: Y」，解析成 job 对象再合并
+  let snippet: Record<string, unknown> = {};
+  try {
+    const parsedSnippet = parse(plugin.yamlExample);
+    if (parsedSnippet && typeof parsedSnippet === 'object') {
+      snippet = parsedSnippet as Record<string, unknown>;
+    }
+  } catch {
+    return yamlText;
+  }
+
+  lastStage.jobs = { ...jobs, ...snippet };
+  return stringify(doc, { indent: 2, lineWidth: 0 });
 }
 
 /**
@@ -982,10 +1026,19 @@ export function PipelineConfigPage({
                 </div>
               )}
             </div>
+            {/*
+              YAML 方式下的「任务」入口：这里没有画布，插件只能以 YAML 片段的形式插入。
+              图形化方式下由画布自己弹出选择面板（选中即建任务），不经过这里。
+            */}
             {isYamlMode && (
               <PipelinePluginPanel
                 open={pluginPanelOpen}
                 onClose={() => setPluginPanelOpen(false)}
+                onSelectPlugin={(plugin) => {
+                  setYamlText(appendPluginSnippetToYaml(yamlText, plugin));
+                  setPluginPanelOpen(false);
+                  message.success(`已插入「${plugin.name}」任务配置`);
+                }}
               />
             )}
           </div>

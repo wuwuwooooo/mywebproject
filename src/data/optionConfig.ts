@@ -3,7 +3,7 @@
  *
  * 插件开放平台 1010 迭代：选择器组件的选项来源支持「手动录入 / 调用接口获取 / 引用参数」。
  * 这套配置结构被抽成平台通用能力，下列三处复用同一套数据与交互：
- * ① 流水线全局参数 / 阶段参数的单选、多选
+ * ① 全局参数 / 阶段参数的单选、多选
  * ② 插件开放平台 → 表单配置 → 选择器组件
  * ③ 插件开放平台 → 表单配置 → 人工审批 → 审批弹窗内选择类字段的候选值
  */
@@ -29,7 +29,7 @@ export interface KeyValueItem {
 /** 通过接口获取选项的配置 */
 export interface RemoteOptionConfig {
   method: OptionRequestMethod;
-  /** 接口地址，支持 ${} 引用流水线参数 */
+  /** 接口地址，支持 ${} 引用全局参数 */
   url: string;
   /** 请求头列表 */
   headers: KeyValueItem[];
@@ -56,7 +56,7 @@ export interface RemoteOptionConfig {
 export interface ParamOptionConfig {
   /**
    * 参数名，如 imagelist。
-   * 支持引用流水线参数、系统参数与插件表单参数；平台在使用时解析该参数的值作为候选项。
+   * 支持引用全局参数、系统参数与插件表单参数；平台在使用时解析该参数的值作为候选项。
    */
   paramName: string;
 }

@@ -435,10 +435,30 @@ export interface SourceTriggerConfig {
   events: Partial<Record<TriggerEventKey, boolean>>;
   /** 匹配规则：key 为 TriggerRuleDef.key */
   rules: Record<string, TriggerRuleValue[]>;
+  /**
+   * 跟随代码库权限触发（仅代码库源、且自动触发开启时可见）。
+   *
+   * 默认情况下自动触发要先过流水线的触发权限：没权限的人提交代码，事件到了也不会跑。
+   * 开启后忽略流水线的触发权限，改成「谁能在代码库上提交 / 推分支，谁就能触发」——
+   * 代码库的成员关系本来就是这个团队的事实权威，不必再到流水线里维护一份同样的名单。
+   */
+  followRepoPermission?: boolean;
 }
 
 export function createDefaultTriggerConfig(enabled = false): SourceTriggerConfig {
-  return { enabled, events: {}, rules: {} };
+  return { enabled, events: {}, rules: {}, followRepoPermission: false };
+}
+
+/**
+ * 是否展示「跟随代码库权限触发」。
+ * 只有代码库源才有「代码库权限」这一说（GitLab / SVN / Gerrit 的成员体系不归本平台管），
+ * 且未开自动触发时这个开关没有意义，因此一并收在自动触发里。
+ */
+export function canFollowRepoPermission(
+  kind: PipelineSourceKind,
+  trigger: SourceTriggerConfig,
+): boolean {
+  return kind === 'code' && trigger.enabled;
 }
 
 /**

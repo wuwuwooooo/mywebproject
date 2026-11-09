@@ -40,6 +40,21 @@ export interface OrchestrationTask {
   /** 是否为质量门禁任务（副标题展示「门禁」标签） */
   qualityGate?: boolean;
 
+  /* ── 插件来源 ── */
+  /**
+   * 来自插件开放平台的插件标识（静态内置插件没有 pluginId）。
+   * 有值表示这个任务是由该插件初始化出来的，任务配置由插件的表单定义驱动。
+   */
+  pluginId?: string;
+  /** 插件版本 ID（对应插件开放平台的版本记录） */
+  pluginVersionId?: string;
+  /**
+   * 插件表单的填写值。
+   * key 是插件开发者定义的字段 name，value 是使用者填的内容；
+   * 生成 YAML 时落到该 job 的 with 段。
+   */
+  pluginFormValues?: Record<string, string | string[] | boolean>;
+
   /* ── 右侧任务配置面板字段 ── */
   /** 任务类型 */
   taskType?: string;
@@ -53,7 +68,103 @@ export interface OrchestrationTask {
   maxRetries?: number;
   /** 质量门禁开关 */
   gateEnabled?: boolean;
+
+  /* ── 通知与高级配置 ── */
+  /** 任务级通知：任务成败后是否通知（继承流水线通知配置时留空） */
+  notify?: TaskNotifyConfig;
+  /** 任务级高级配置 */
+  advanced?: TaskAdvancedConfig;
 }
+
+/** 任务级通知配置 */
+export interface TaskNotifyConfig {
+  /** 不通知 / 按事件通知 */
+  enabled: boolean;
+  /** 通知时机 */
+  onEvents?: ('success' | 'failure')[];
+  /** 通知对象：触发人 / 指定成员 */
+  target?: 'triggerUser' | 'specified';
+  /** 指定成员（target = specified 时有值） */
+  members?: string[];
+}
+
+/** 任务级高级配置 */
+export interface TaskAdvancedConfig {
+  /** 失败策略：中止流水线 / 忽略失败继续 */
+  failureStrategy?: 'abort' | 'ignore';
+  /** 执行条件表达式，为空表示总是执行 */
+  runCondition?: string;
+  /** 该任务使用的执行凭证/主机等资源引用 */
+  resourceRef?: string;
+  /**
+   * 「跳过本任务」开关。
+   * 与失败策略不同：跳过是「本次运行压根不执行」，失败策略是「执行失败之后怎么办」。
+   * 常用于临时停掉某个任务而不删掉它的编排位置。
+   */
+  skipped?: boolean;
+  /** 超时失败开关：关闭时任务不限时长 */
+  timeoutEnabled?: boolean;
+  /** 失败重试次数（不含首次执行） */
+  retryTimes?: number;
+  /** 重试间隔（秒）。固定间隔重试，避免失败瞬间反复冲击下游 */
+  retryInterval?: number;
+  /** 运行配置：执行节点架构 */
+  arch?: TaskArch;
+  /** 运行配置：资源规格 */
+  resourceSpec?: TaskResourceSpec;
+  /** 缓存配置 */
+  cache?: TaskCacheConfig;
+}
+
+/** 执行节点架构 */
+export type TaskArch = 'x86_64' | 'arm64';
+
+/** 资源规格（CPU/内存配比，按构建负载分档） */
+export type TaskResourceSpec = 'small' | 'medium' | 'large' | 'xlarge';
+
+/** 任务级缓存配置 */
+export interface TaskCacheConfig {
+  /** 是否启用构建缓存 */
+  enabled: boolean;
+  /**
+   * 缓存策略。
+   * - pipeline：仅本次流水线内复用（默认，安全）
+   * - branch：同分支内跨次复用
+   * - global：整个空间共享（命中率最高，但存在跨分支污染风险）
+   */
+  scope?: 'pipeline' | 'branch' | 'global';
+  /** 参与缓存的目录（如 ~/.m2/repository），命中后可直接复用依赖 */
+  paths?: string[];
+}
+
+/** 节点架构选项 */
+export const TASK_ARCH_OPTIONS: { value: TaskArch; label: string; desc: string }[] = [
+  { value: 'x86_64', label: 'x86_64', desc: '通用 x86 架构，兼容绝大多数构建镜像' },
+  { value: 'arm64', label: 'ARM64', desc: 'ARM 架构，适用于国产化环境与 ARM 镜像构建' },
+];
+
+/** 资源规格选项（CPU / 内存由平台侧映射到实际配额） */
+export const TASK_RESOURCE_SPEC_OPTIONS: {
+  value: TaskResourceSpec;
+  label: string;
+  desc: string;
+}[] = [
+  { value: 'small', label: '2 核 4 GiB', desc: '轻量任务：脚本执行、通知、制品归档' },
+  { value: 'medium', label: '4 核 8 GiB', desc: '常规构建：单元测试、代码扫描' },
+  { value: 'large', label: '8 核 16 GiB', desc: '较重构建：多模块编译、镜像构建' },
+  { value: 'xlarge', label: '16 核 32 GiB', desc: '重型任务：全量编译、大型集成测试' },
+];
+
+/** 缓存范围选项 */
+export const TASK_CACHE_SCOPE_OPTIONS: {
+  value: 'pipeline' | 'branch' | 'global';
+  label: string;
+  desc: string;
+}[] = [
+  { value: 'pipeline', label: '仅本次运行', desc: '缓存只在同一次流水线内复用，隔离性最好' },
+  { value: 'branch', label: '同分支复用', desc: '同一分支的多次运行共享缓存，命中率与隔离性平衡' },
+  { value: 'global', label: '全空间共享', desc: '所有分支共享缓存，命中率最高；需注意依赖污染' },
+];
 
 /** 编排画布上的一个阶段 */
 export interface OrchestrationStage {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Input, message } from 'antd';
+import { App, Input } from 'antd';
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import {
   PIPELINE_PLUGIN_CATEGORIES,
@@ -11,17 +11,35 @@ import {
 interface PipelinePluginPanelProps {
   open: boolean;
   onClose: () => void;
+  /**
+   * 选中某个插件，用来「初始化」一个新任务。
+   * 与旧版的「复制示例 YAML」不同：选中即建任务，任务配置由该插件的表单定义驱动。
+   */
   onSelectPlugin?: (plugin: PipelinePluginCatalogItem) => void;
 }
 
+/**
+ * 选择插件面板。
+ *
+ * 在编排页点「新建任务」时打开：任务的初始形态由插件决定，
+ * 所以第一步必须选插件——选中后新任务以该插件为模板初始化，
+ * 再打开右侧任务配置面板填表单。
+ *
+ * 同时支持传入关键字检索与分类筛选；同一插件有多个可选版本时，
+ * 通过卡片右侧的版本下拉切换，选中即用该版本初始化任务。
+ */
 export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelinePluginPanelProps) {
+  const { message } = App.useApp();
   const [keyword, setKeyword] = useState('');
-  const [activeCategory, setActiveCategory] = useState<PipelinePluginCategoryKey>('security');
+  const [activeCategory, setActiveCategory] = useState<PipelinePluginCategoryKey | 'all'>('all');
 
   const catalog = useMemo(() => listOrchestrationPlugins(), []);
 
   const filtered = useMemo(() => {
-    let result = catalog.filter((p) => p.category === activeCategory);
+    let result = catalog;
+    if (activeCategory !== 'all') {
+      result = result.filter((p) => p.category === activeCategory);
+    }
     if (keyword.trim()) {
       const kw = keyword.trim().toLowerCase();
       result = result.filter(
@@ -31,18 +49,14 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
     return result;
   }, [activeCategory, catalog, keyword]);
 
-  const handlePluginClick = async (plugin: PipelinePluginCatalogItem) => {
+  const handlePluginClick = (plugin: PipelinePluginCatalogItem) => {
     onSelectPlugin?.(plugin);
-    try {
-      await navigator.clipboard.writeText(plugin.yamlExample);
-      message.success(
-        plugin.isTest
-          ? `已复制「${plugin.name}」调试示例（测试）`
-          : `已复制「${plugin.name}」示例代码`,
-      );
-    } catch {
-      message.info(`已选择「${plugin.name}」`);
-    }
+    message.success(
+      plugin.isTest
+        ? `已用「${plugin.name}」创建任务（测试版本）`
+        : `已用「${plugin.name}」创建任务`,
+    );
+    onClose();
   };
 
   if (!open) return null;
@@ -66,6 +80,13 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
 
       <div className="pipeline-plugin-panel__body">
         <nav className="pipeline-plugin-panel__categories">
+          <button
+            type="button"
+            className={`pipeline-plugin-panel__category${activeCategory === 'all' ? ' pipeline-plugin-panel__category--active' : ''}`}
+            onClick={() => setActiveCategory('all')}
+          >
+            全部
+          </button>
           {PIPELINE_PLUGIN_CATEGORIES.map((cat) => (
             <button
               key={cat.key}
@@ -80,8 +101,9 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
 
         <div className="pipeline-plugin-panel__grid">
           {filtered.map((plugin) => (
-            <div
+            <button
               key={plugin.id}
+              type="button"
               className="pipeline-plugin-panel__card"
               onClick={() => handlePluginClick(plugin)}
             >
@@ -102,7 +124,7 @@ export function PipelinePluginPanel({ open, onClose, onSelectPlugin }: PipelineP
                   {plugin.version ? `v${plugin.version} · ${plugin.description}` : plugin.description}
                 </div>
               </div>
-            </div>
+            </button>
           ))}
           {filtered.length === 0 && (
             <div className="pipeline-plugin-panel__empty">暂无匹配插件</div>

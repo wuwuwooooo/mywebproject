@@ -126,6 +126,8 @@ export interface PipelineVersionConfig {
 export interface PipelineVersionYamlSnapshot {
   /** 该版本的完整 YAML；两版对比时各取一份做逐行 diff */
   yaml: string;
+  /** 只含流程编排（stages）的 YAML，供版本对比聚焦编排差异 */
+  stagesYaml: string;
   /** 该版本的结构化配置，供「配置详情」逐块展示 */
   config: PipelineVersionConfig;
 }
@@ -452,6 +454,28 @@ function renderState(state: DocState): string {
   return stringify(doc, { indent: 2, lineWidth: 0 });
 }
 
+/** 只渲染流程编排（stages），供「版本对比」聚焦两版编排差异 */
+function renderStagesYaml(state: DocState): string {
+  if (Object.keys(state.stages).length === 0) return '';
+
+  const stages: Record<string, unknown> = {};
+  for (const [stageKey, stage] of Object.entries(state.stages)) {
+    const jobs: Record<string, unknown> = {};
+    for (const [jobKey, job] of Object.entries(stage.jobs)) {
+      const jobDoc: Record<string, unknown> = { name: job.name };
+      if (job.plugin) jobDoc.plugin = job.plugin;
+      if (job.image) jobDoc.image = job.image;
+      if (job.timeout !== undefined) jobDoc.timeout = job.timeout;
+      if (job.retries !== undefined) jobDoc.retries = job.retries;
+      if (job.dependsOn?.length) jobDoc.dependsOn = job.dependsOn;
+      jobs[jobKey] = jobDoc;
+    }
+    stages[stageKey] = { name: stage.name, executionMode: stage.executionMode, jobs };
+  }
+
+  return stringify({ stages }, { indent: 2, lineWidth: 0 });
+}
+
 /** 把重放后的状态导出成「配置详情」用的结构化配置 */
 function renderConfig(state: DocState, pipeline: PipelineItem): PipelineVersionConfig {
   const sourceKey = Object.keys(state.sources)[0];
@@ -585,6 +609,7 @@ function replayVersions(
 
     snapshots.set(version.id, {
       yaml: renderState(state),
+      stagesYaml: renderStagesYaml(state),
       config: renderConfig(state, pipeline),
     });
   });

@@ -39,7 +39,7 @@ export interface ApprovalField {
   defaultValues?: string[];
   /**
    * 候选值配置（手动录入 / 调用接口获取 / 引用参数）
-   * 1010 迭代：与插件表单的选择器组件、流水线参数复用同一套选项配置结构
+   * 1010 迭代：与插件表单的选择器组件、全局参数复用同一套选项配置结构
    */
   optionConfig?: OptionConfig;
   /** 显示条件：依赖同一弹窗内的其他字段 */
@@ -95,7 +95,7 @@ export interface PluginFormComponent {
   multiple?: boolean;
   /**
    * 1010 迭代：选择器组件的选项配置（手动录入 / 调用接口获取）
-   * 与流水线参数、审批弹窗候选项复用同一套结构
+   * 与全局参数、审批弹窗候选项复用同一套结构
    */
   optionConfig?: OptionConfig;
   /** 多选时的默认值（保持数组类型） */
@@ -881,7 +881,7 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
         description: '读取上游构建产物，拼接镜像候选值并输出为 imagelist 参数',
         language: 'groovy',
         command:
-          '// 读取上游构建任务输出的镜像产物环境变量\ndef armImage = System.getenv("GITEE_IPIPE_PIPELINE_RAM") ?: "xxx:arm-3765"\ndef amdImage = System.getenv("GITEE_IPIPE_PIPELINE_AMD") ?: "xxxxxx:amd-3765"\n// 拼接镜像候选值（标题:值）并序列化为 JSON 数组输出为流水线参数 imagelist\ndef images = ["ARM 镜像:" + armImage, "AMD 镜像:" + amdImage]\nparam.put("imagelist", new groovy.json.JsonBuilder(images).toString())',
+          '// 读取上游构建任务输出的镜像产物环境变量\ndef armImage = System.getenv("GITEE_IPIPE_PIPELINE_RAM") ?: "xxx:arm-3765"\ndef amdImage = System.getenv("GITEE_IPIPE_PIPELINE_AMD") ?: "xxxxxx:amd-3765"\n// 拼接镜像候选值（标题:值）并序列化为 JSON 数组输出为全局参数 imagelist\ndef images = ["ARM 镜像:" + armImage, "AMD 镜像:" + amdImage]\nparam.put("imagelist", new groovy.json.JsonBuilder(images).toString())',
       },
       {
         id: 'step_promote',

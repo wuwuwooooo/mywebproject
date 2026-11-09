@@ -19,6 +19,7 @@ import {
   SOURCE_BRANCH_OPTIONS,
   SOURCE_REF_OPTIONS,
   SOURCE_WEBHOOK_DOC_URL,
+  canFollowRepoPermission,
   createDefaultTriggerConfig,
   createDefaultVoteConfig,
   getRules,
@@ -197,6 +198,8 @@ export function PipelineSourcePanel({
   const gerritKind = isGerritKind(selected.kind);
   const events = getTriggerEvents(selected.kind);
   const vote: GerritVoteConfig = selected.vote ?? createDefaultVoteConfig(false);
+  /** 「跟随代码库权限触发」只在代码库源且自动触发开启时才有意义 */
+  const showFollowRepoPermission = canFollowRepoPermission(selected.kind, selected.trigger);
 
   const updateSelected = (patch: Partial<PipelineSource>) => {
     onSourcesChange(sources.map((s) => (s.id === selected.id ? { ...s, ...patch } : s)));
@@ -494,43 +497,43 @@ export function PipelineSourcePanel({
                     <p className="pipeline-source-edit__hint">
                       开启后，{meta.label}上的事件可自动触发本条流水线；关闭时只能手动运行。
                     </p>
-                  ) : nativeKind ? (
-                    <div className="pipeline-source-edit__notice">
-                      <CheckCircleFilled className="pipeline-source-edit__notice-icon is-ok" />
-                      <span>
-                        {meta.label}与流水线同属一个产品，保存后立即生效，无需到其他系统做额外配置。
-                      </span>
-                    </div>
                   ) : (
-                    <div className="pipeline-source-edit__notice is-warning">
-                      <WarningOutlined className="pipeline-source-edit__notice-icon is-warning" />
-                      <div>
-                        <p className="pipeline-source-edit__notice-line">
-                          {meta.label}属于第三方系统，事件不会自动送达。需先在 {meta.label} 项目里配置 Webhook
-                          指向下方地址，保存本页后才能真正触发。
-                        </p>
-                        <div className="pipeline-source-edit__webhook">
-                          <Typography.Text
-                            className="pipeline-source-edit__webhook-url"
-                            ellipsis={{ tooltip: webhookUrl }}
+                    /*
+                      全家桶源开启后不再给「保存后立即生效」的绿条：
+                      这属于产品默认行为，说了也是废话，反而把下面的触发事件挤下去。
+                      只有第三方源才需要提示——不配 Webhook 就等不到事件，那是真的要动手。
+                    */
+                    !nativeKind && (
+                      <div className="pipeline-source-edit__notice is-warning">
+                        <WarningOutlined className="pipeline-source-edit__notice-icon is-warning" />
+                        <div>
+                          <p className="pipeline-source-edit__notice-line">
+                            {meta.label}属于第三方系统，事件不会自动送达。需先在 {meta.label} 项目里配置
+                            Webhook 指向下方地址，保存本页后才能真正触发。
+                          </p>
+                          <div className="pipeline-source-edit__webhook">
+                            <Typography.Text
+                              className="pipeline-source-edit__webhook-url"
+                              ellipsis={{ tooltip: webhookUrl }}
+                            >
+                              {webhookUrl}
+                            </Typography.Text>
+                            <Typography.Text
+                              copyable={{ text: webhookUrl, tooltips: ['复制地址', '已复制'] }}
+                              className="pipeline-source-edit__webhook-copy"
+                            />
+                          </div>
+                          <a
+                            href={SOURCE_WEBHOOK_DOC_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="pipeline-source-edit__notice-link"
                           >
-                            {webhookUrl}
-                          </Typography.Text>
-                          <Typography.Text
-                            copyable={{ text: webhookUrl, tooltips: ['复制地址', '已复制'] }}
-                            className="pipeline-source-edit__webhook-copy"
-                          />
+                            查看 {meta.label} Webhook 配置方式 →
+                          </a>
                         </div>
-                        <a
-                          href={SOURCE_WEBHOOK_DOC_URL}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="pipeline-source-edit__notice-link"
-                        >
-                          查看 {meta.label} Webhook 配置方式 →
-                        </a>
                       </div>
-                    </div>
+                    )
                   )}
 
                   {selected.trigger.enabled && (
@@ -569,6 +572,33 @@ export function PipelineSourcePanel({
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {/*
+                    跟随代码库权限触发：收在触发事件区域下方。
+                    它改的是「谁能触发」，属于自动触发的前置条件，
+                    与上面「触发什么事件」是同一件事的两面，不能挪到工作区去配。
+                  */}
+                  {showFollowRepoPermission && (
+                    <div className="pipeline-source-edit__follow">
+                      <div className="pipeline-source-edit__switch-row">
+                        <FieldLabel
+                          text="跟随代码库权限触发"
+                          tip="开启后忽略流水线的触发权限，谁能在这个代码库上提交 / 推分支，谁就能触发流水线"
+                        />
+                        <Switch
+                          checked={Boolean(selected.trigger.followRepoPermission)}
+                          onChange={(followRepoPermission) =>
+                            updateTrigger((prev) => ({ ...prev, followRepoPermission }))
+                          }
+                        />
+                      </div>
+                      <p className="pipeline-source-edit__hint">
+                        {selected.trigger.followRepoPermission
+                          ? '已忽略流水线触发权限：代码库成员提交代码即可触发，无需在流水线里额外授权。'
+                          : '当前按流水线的触发权限判定：无触发权限的成员提交代码不会触发流水线。'}
+                      </p>
                     </div>
                   )}
                 </>

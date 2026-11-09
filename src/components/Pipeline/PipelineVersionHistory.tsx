@@ -1,11 +1,13 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Empty, Modal, Segmented, Select, Tag, Tooltip } from 'antd';
+import { Empty, Modal, Tag, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
   BellOutlined,
   BranchesOutlined,
+  CheckOutlined,
   ClockCircleOutlined,
   CodeOutlined,
+  DiffOutlined,
   FileTextOutlined,
   MinusOutlined,
   NodeIndexOutlined,
@@ -42,7 +44,7 @@ interface PipelineVersionHistoryProps {
   onBackToList?: () => void;
 }
 
-/** 右侧两种看法：这个版本长什么样 / 它跟另一版差在哪 */
+/** 右侧两种看法：这个版本长什么样 / 勾选两版后看编排差异 */
 type DetailTab = 'config' | 'diff';
 
 /** YAML diff 行的变化符号与配色 */
@@ -378,38 +380,49 @@ export function PipelineVersionHistory({
       (focusVersionLabel ? versions.find((v) => v.version === focusVersionLabel)?.id : undefined) ??
       versions[0]?.id,
   );
-  /** 对比基准：默认取选中版本的上一版，正好回答「这次改了什么」 */
-  const [baseId, setBaseId] = useState<string | undefined>(() => versions[1]?.id);
-  /** 右侧默认看配置详情 —— 只看 diff 会让人不知道这个版本到底配了什么 */
+  /**
+   * 勾选用于对比的版本（最多 2 个）。
+   * 与 selectedId 是两套状态：selectedId 决定「看哪个版本的配置」，
+   * checkedIds 决定「要比哪两版」—— 勾满 2 个才出现对比入口。
+   */
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  /** 右侧默认只看配置详情；勾选两版后才会切到对比 */
   const [tab, setTab] = useState<DetailTab>('config');
   /** 回滚确认弹窗 + 完成后的落地提示 */
   const [rollbackTarget, setRollbackTarget] = useState<PipelineVersionItem | null>(null);
   const [rolledBackTo, setRolledBackTo] = useState<string | null>(null);
 
   const selected = versions.find((v) => v.id === selectedId) ?? versions[0];
-  const base = versions.find((v) => v.id === baseId);
 
   const selectVersion = (version: PipelineVersionItem) => {
     setSelectedId(version.id);
     setRolledBackTo(null);
-    const index = versions.findIndex((v) => v.id === version.id);
-    // 上一版优先，没有上一版就退到下一版（最早的那条版本）
-    const nextBase = versions[index + 1] ?? versions[index - 1];
-    setBaseId(nextBase?.id);
+    setTab('config');
   };
 
-  /** diff 恒按「旧 → 新」呈现，符号才不会被选反方向搞乱 */
+  /** 勾选 / 取消勾选；超过 2 个时挤掉最早勾的那个，避免出现「勾了 3 个」的无效态 */
+  const toggleChecked = (version: PipelineVersionItem) => {
+    setCheckedIds((prev) => {
+      if (prev.includes(version.id)) return prev.filter((id) => id !== version.id);
+      const next = [...prev, version.id];
+      return next.length > 2 ? next.slice(next.length - 2) : next;
+    });
+  };
+
+  /** 对比对：勾选的两个版本，恒按「旧 → 新」排，diff 符号才不会错乱 */
   const pair = useMemo(() => {
-    if (!selected || !base || selected.id === base.id) return null;
-    return selected.versionNo <= base.versionNo
-      ? { older: selected, newer: base }
-      : { older: base, newer: selected };
-  }, [selected, base]);
+    if (checkedIds.length !== 2) return null;
+    const [a, b] = checkedIds.map((id) => versions.find((v) => v.id === id));
+    if (!a || !b) return null;
+    return a.versionNo <= b.versionNo ? { older: a, newer: b } : { older: b, newer: a };
+  }, [checkedIds, versions]);
 
   if (!selected) return null;
 
   const stats = countVersionChanges(selected.changes);
   const snapshot = yamlSnapshots.get(selected.id);
+  /** 勾满两版才允许进入对比视图；取消勾选时自动退回配置详情 */
+  const showDiff = tab === 'diff' && !!pair;
 
   return (
     <div className="pipeline-ov-page">
@@ -447,14 +460,17 @@ export function PipelineVersionHistory({
                 {pipeline.name}
               </button>
               <RightOutlined className="pipeline-ov-page__crumb-sep" />
+              {/* 对比态下末级不能再写「当前选中版本」，否则和右边的对比对象打架 */}
               <h1 className="pipeline-ov-page__title" aria-current="page">
-                {selected.version}
+                {showDiff && pair
+                  ? `${pair.older.version} → ${pair.newer.version}`
+                  : selected.version}
               </h1>
             </nav>
             <Tag className="pipeline-ov-page__scope-tag">配置历史</Tag>
           </div>
           <p className="pipeline-ov-page__subtitle">
-            每次保存配置都会留下一条版本记录。先看「配置详情」确认这个版本配了什么，再切「版本对比」看它和另一版差在哪，最后按需回滚。
+            每次保存配置都会留下一条版本记录。点任意一条查看它当时的完整配置；勾选两个版本可以对比流程编排差异，确认是改坏了就回滚。
           </p>
         </div>
       )}
@@ -463,136 +479,189 @@ export function PipelineVersionHistory({
         <div className="pipeline-ov__aside">
           <div className="pipeline-ov__aside-head">
             <span className="pipeline-ov__aside-title">版本记录</span>
-            <span className="pipeline-ov__aside-count">共 {versions.length} 个</span>
+            <span className="pipeline-ov__aside-count">
+              {checkedIds.length > 0 ? `已选 ${checkedIds.length}/2` : `共 ${versions.length} 个`}
+            </span>
           </div>
 
           <div className="pipeline-ov__version-list">
-            {versions.map((version) => (
-              <button
-                key={version.id}
-                type="button"
-                className={`pipeline-ov__version${version.id === selected.id ? ' pipeline-ov__version--active' : ''}`}
-                onClick={() => selectVersion(version)}
-              >
-                <div className="pipeline-ov__version-top">
-                  <span className="pipeline-ov__version-no">{version.version}</span>
-                  {version.current && <Tag className="pipeline-ov__current-tag">当前</Tag>}
-                  <span className="pipeline-ov__version-time">{version.modifiedAt.slice(5, 16)}</span>
+            {versions.map((version) => {
+              const checked = checkedIds.includes(version.id);
+              return (
+                <div
+                  key={version.id}
+                  className={`pipeline-ov__version${version.id === selected.id ? ' pipeline-ov__version--active' : ''}${
+                    checked ? ' pipeline-ov__version--checked' : ''
+                  }`}
+                >
+                  {/* 勾选框：只负责「要不要拿来对比」，点条目本身才是「看这个版本」 */}
+                  <button
+                    type="button"
+                    className={`pipeline-ov__check${checked ? ' pipeline-ov__check--on' : ''}`}
+                    onClick={() => toggleChecked(version)}
+                    aria-pressed={checked}
+                    aria-label={`${checked ? '取消勾选' : '勾选'} ${version.version} 用于对比`}
+                    title="勾选两个版本进行对比"
+                  >
+                    {checked && <CheckOutlined />}
+                  </button>
+                  <button
+                    type="button"
+                    className="pipeline-ov__version-main"
+                    onClick={() => selectVersion(version)}
+                  >
+                    <div className="pipeline-ov__version-top">
+                      <span className="pipeline-ov__version-no">{version.version}</span>
+                      {version.current && <Tag className="pipeline-ov__current-tag">当前</Tag>}
+                      <span className="pipeline-ov__version-time">
+                        {version.modifiedAt.slice(5, 16)}
+                      </span>
+                    </div>
+                    <div className="pipeline-ov__version-foot">
+                      <span className="pipeline-ov__version-by">{version.modifiedBy}</span>
+                      <span className="pipeline-ov__version-changes">
+                        {version.changes.length} 项改动
+                      </span>
+                    </div>
+                  </button>
                 </div>
-                <div className="pipeline-ov__version-foot">
-                  <span className="pipeline-ov__version-by">{version.modifiedBy}</span>
-                  <span className="pipeline-ov__version-changes">{version.changes.length} 项改动</span>
-                </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         <div className="pipeline-ov__detail">
-          <div className="pipeline-ov__detail-head">
-            <div className="pipeline-ov__detail-title-row">
-              <h3 className="pipeline-ov__detail-title">{selected.version}</h3>
-              <Tag className="pipeline-ov__origin-tag">{selected.origin}</Tag>
-              {selected.current && <Tag className="pipeline-ov__current-tag">当前生效</Tag>}
-              <span className="pipeline-ov__meta-row pipeline-ov__meta-row--inline">
-                <span className="pipeline-ov__meta-item">
-                  {selected.origin === 'Pipe AI 修改' ? <RobotOutlined /> : <UserOutlined />}
-                  {selected.modifiedBy}
+          {/*
+           * 对比态不展示「当前选中版本」的标题与作者 —— 那跟正在比的两版没关系，
+           * 反而会让人误以为在比的是它。这里只呈现对比双方。
+           */}
+          {showDiff && pair ? (
+            <div className="pipeline-ov__detail-head">
+              <div className="pipeline-ov__detail-title-row">
+                <h3 className="pipeline-ov__detail-title">流程编排对比</h3>
+              </div>
+              {/* 版本号只在下面写一遍，标题行不再重复方向标记 */}
+              <div className="pipeline-ov__compare-meta">
+                <span className="pipeline-ov__compare-meta-item">
+                  <span className="pipeline-ov__compare-meta-tag">旧</span>
+                  <span className="pipeline-ov__compare-meta-version">{pair.older.version}</span>
+                  {pair.older.origin === 'Pipe AI 修改' ? <RobotOutlined /> : <UserOutlined />}
+                  {pair.older.modifiedBy}
+                  <i className="pipeline-ov__meta-dot" aria-hidden />
+                  {pair.older.modifiedAt}
                 </span>
-                <i className="pipeline-ov__meta-dot" aria-hidden />
-                <span className="pipeline-ov__meta-item">{selected.modifiedAt}</span>
-              </span>
+                <span className="pipeline-ov__compare-meta-item">
+                  <span className="pipeline-ov__compare-meta-tag pipeline-ov__compare-meta-tag--new">
+                    新
+                  </span>
+                  <span className="pipeline-ov__compare-meta-version pipeline-ov__compare-meta-version--new">
+                    {pair.newer.version}
+                  </span>
+                  {pair.newer.origin === 'Pipe AI 修改' ? <RobotOutlined /> : <UserOutlined />}
+                  {pair.newer.modifiedBy}
+                  <i className="pipeline-ov__meta-dot" aria-hidden />
+                  {pair.newer.modifiedAt}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="pipeline-ov__detail-head">
+              <div className="pipeline-ov__detail-title-row">
+                <h3 className="pipeline-ov__detail-title">{selected.version}</h3>
+                <Tag className="pipeline-ov__origin-tag">{selected.origin}</Tag>
+                {selected.current && <Tag className="pipeline-ov__current-tag">当前生效</Tag>}
+                <span className="pipeline-ov__meta-row pipeline-ov__meta-row--inline">
+                  <span className="pipeline-ov__meta-item">
+                    {selected.origin === 'Pipe AI 修改' ? <RobotOutlined /> : <UserOutlined />}
+                    {selected.modifiedBy}
+                  </span>
+                  <i className="pipeline-ov__meta-dot" aria-hidden />
+                  <span className="pipeline-ov__meta-item">{selected.modifiedAt}</span>
+                </span>
 
-              {!selected.current && (
-                <Tooltip title={`把配置恢复成 ${selected.version} 的内容，回滚本身也会记成一条新版本`}>
-                  <button
-                    type="button"
-                    className="pipeline-ov__rollback-btn"
-                    onClick={() => setRollbackTarget(selected)}
-                  >
-                    <UndoOutlined />
-                    回滚到此版本
-                  </button>
-                </Tooltip>
+                {!selected.current && (
+                  <Tooltip title={`把配置恢复成 ${selected.version} 的内容，回滚本身也会记成一条新版本`}>
+                    <button
+                      type="button"
+                      className="pipeline-ov__rollback-btn"
+                      onClick={() => setRollbackTarget(selected)}
+                    >
+                      <UndoOutlined />
+                      回滚到此版本
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+
+              <div className="pipeline-ov__detail-sub">
+                本次修改：新增 {stats.added} 项 · 修改 {stats.modified} 项 · 删除 {stats.removed} 项
+              </div>
+
+              {rolledBackTo && (
+                <div className="pipeline-ov__rollback-done">
+                  <UndoOutlined />
+                  配置已回滚到 {rolledBackTo}，并记成一条新版本 v
+                  {(versions[0]?.versionNo ?? 0) + 1} 留痕。
+                </div>
               )}
             </div>
-
-            <div className="pipeline-ov__detail-sub">
-              本次修改：新增 {stats.added} 项 · 修改 {stats.modified} 项 · 删除 {stats.removed} 项
-            </div>
-
-            {rolledBackTo && (
-              <div className="pipeline-ov__rollback-done">
-                <UndoOutlined />
-                配置已回滚到 {rolledBackTo}，并记成一条新版本 v
-                {(versions[0]?.versionNo ?? 0) + 1} 留痕。
-              </div>
-            )}
-          </div>
+          )}
 
           <div className="pipeline-ov__detail-toolbar">
-            <Segmented<DetailTab>
-              size="small"
-              value={tab}
-              onChange={(value) => setTab(value)}
-              options={[
-                { label: '配置详情', value: 'config' },
-                { label: '版本对比', value: 'diff' },
-              ]}
-            />
-
-            {tab === 'diff' ? (
+            {showDiff ? (
               <>
-                <span className="pipeline-ov__compare-field">
-                  <span className="pipeline-ov__compare-label">对比基准</span>
-                  <Select
-                    size="small"
-                    className="pipeline-ov__compare-select"
-                    value={baseId}
-                    onChange={(value) => setBaseId(value)}
-                    options={versions
-                      .filter((version) => version.id !== selected.id)
-                      .map((version) => ({
-                        value: version.id,
-                        label: `${version.version}${version.current ? '（当前）' : ''} · ${version.modifiedAt.slice(5, 16)}`,
-                      }))}
-                  />
+                <button
+                  type="button"
+                  className="pipeline-ov__toolbar-back"
+                  onClick={() => setTab('config')}
+                >
+                  <ArrowLeftOutlined />
+                  返回配置详情
+                </button>
+                <span className="pipeline-ov__legend-hint">
+                  仅对比流程编排；左侧两列为旧 / 新行号，只展示差异行与它前后一行
                 </span>
+              </>
+            ) : (
+              <>
+                <span className="pipeline-ov__toolbar-label">配置详情</span>
+                {pair ? (
+                  <button
+                    type="button"
+                    className="pipeline-ov__diff-btn"
+                    onClick={() => setTab('diff')}
+                  >
+                    <DiffOutlined />
+                    版本对比
+                  </button>
+                ) : (
+                  <span className="pipeline-ov__legend-hint">
+                    {checkedIds.length === 0
+                      ? '勾选左侧两个版本，可对比它们的流程编排差异'
+                      : `已勾选 ${checkedIds.length} 个，再勾选 1 个即可对比`}
+                  </span>
+                )}
                 {pair && (
-                  <span className="pipeline-ov__compare-pair">
+                  <span className="pipeline-ov__compare-pair pipeline-ov__compare-pair--soft">
                     <span className="pipeline-ov__compare-from">{pair.older.version}</span>
                     <RightOutlined />
                     <span className="pipeline-ov__compare-to">{pair.newer.version}</span>
                   </span>
                 )}
-                <span className="pipeline-ov__legend-hint">
-                  左侧两列为旧 / 新行号，只有差异行和它前后一行会被展示
-                </span>
               </>
-            ) : (
-              <span className="pipeline-ov__legend-hint">
-                该版本保存时的完整配置，含写不进 YAML 的通知与运行控制
-              </span>
             )}
           </div>
 
           <div
             className={`pipeline-ov__detail-body${
-              tab === 'diff' ? ' pipeline-ov__detail-body--yaml' : ' pipeline-ov__detail-body--config'
+              showDiff ? ' pipeline-ov__detail-body--yaml' : ' pipeline-ov__detail-body--config'
             }`}
           >
-            {tab === 'diff' ? (
-              pair ? (
-                <VersionYamlDiff
-                  baseYaml={yamlSnapshots.get(pair.older.id)?.yaml ?? ''}
-                  targetYaml={yamlSnapshots.get(pair.newer.id)?.yaml ?? ''}
-                />
-              ) : (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="选择一个其他版本作为对比基准"
-                />
-              )
+            {showDiff && pair ? (
+              <VersionYamlDiff
+                baseYaml={yamlSnapshots.get(pair.older.id)?.stagesYaml ?? ''}
+                targetYaml={yamlSnapshots.get(pair.newer.id)?.stagesYaml ?? ''}
+              />
             ) : snapshot ? (
               <VersionConfigView config={snapshot.config} isCurrent={!!selected.current} />
             ) : (
