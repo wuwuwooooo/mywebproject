@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Button, Input, Segmented, Select, Switch, Tooltip, message } from 'antd';
+import { Button, Input, Segmented, Select, Switch, Tooltip } from 'antd';
 import {
-  CopyOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   InfoCircleOutlined,
@@ -29,10 +28,11 @@ import {
   supportsVariableEncryption,
 } from '../../utils/pipelineGlobalVariableUtils';
 import { PipelineGlobalVariableOptionsModal } from './PipelineGlobalVariableOptionsModal';
+import { CredentialDemoPanel } from './CredentialDemoPanel';
 
 /**
  * 参数分三类，各自来源不同，所以分页签而不是挤在一页：
- * - 流水线参数：用户在这里定义，可增删改，可勾选为运行参数
+ * - 全局参数：用户在这里定义，可增删改，可勾选为运行参数
  * - 系统参数：平台每次构建注入，只读
  * - 资源参数：凭证 / 主机 / 板载，在各自的管理页维护，这里只说明引用写法
  */
@@ -45,7 +45,7 @@ interface PipelineGlobalVariablesProps {
    * 只读：配置方式为 YAML 时，参数以 YAML 的 variables 段为准。
    * 此时仍要能看到参数定义（否则用户不知道有哪些参数可用），但不允许在这里改 ——
    * 改了也不会写进 YAML，属于「看起来能改、保存后消失」的欺骗性交互。
-   * 只影响「流水线参数」页签；系统参数与资源参数本就不由 YAML 定义。
+   * 只影响「全局参数」页签；系统参数与资源参数本就不由 YAML 定义。
    */
   readOnly?: boolean;
 }
@@ -57,7 +57,7 @@ export function PipelineGlobalVariables({
 }: PipelineGlobalVariablesProps) {
   const [editingDefaultId, setEditingDefaultId] = useState<string | null>(null);
   const [optionsEditingId, setOptionsEditingId] = useState<string | null>(null);
-  /* 默认停在最常用的「流水线参数」——另外两个页签基本只读，不需要先看到 */
+  /* 默认停在最常用的「全局参数」——另外两个页签基本只读，不需要先看到 */
   const [activeTab, setActiveTab] = useState<ParamTabKey>('pipeline');
 
   const updateVariable = (id: string, patch: Partial<PipelineGlobalVariable>) => {
@@ -75,16 +75,6 @@ export function PipelineGlobalVariables({
 
   const handleAdd = () => {
     onChange([...value, createPipelineGlobalVariable()]);
-  };
-
-  /** 复制引用写法，方便直接贴进任务脚本 */
-  const handleCopyRef = async (pattern: string) => {
-    try {
-      await navigator.clipboard.writeText(pattern);
-      message.success(`已复制 ${pattern}`);
-    } catch {
-      message.info(`引用写法：${pattern}`);
-    }
   };
 
   const handleTypeChange = (id: string, type: PipelineGlobalVariableType) => {
@@ -382,21 +372,22 @@ export function PipelineGlobalVariables({
           >
             <span className="pipeline-param-design__cell-name">{item.kind}</span>
             <div className="pipeline-param-design__resource-cell">
-              <button
-                type="button"
-                className="pipeline-param-design__ref-code"
-                title="点击复制引用写法"
-                onClick={() => void handleCopyRef(item.pattern)}
-              >
-                {item.pattern}
-                <CopyOutlined className="pipeline-param-design__ref-code-copy" />
-              </button>
-              <span className="pipeline-param-design__ref-example">如 {item.example}</span>
+              {/* 这里只是格式模板：唯一标识每人不同，复制模板没有意义，
+                  唯一标识必须去对应管理页面拿，所以不做可复制的代码片 */}
+              <code className="pipeline-param-design__ref-code">{item.pattern}</code>
+              <span className="pipeline-param-design__ref-example">
+                如 {item.example}
+              </span>
+              <span className="pipeline-param-design__ref-source">
+                {item.source}获取
+              </span>
             </div>
             <span className="pipeline-param-design__cell-desc">{item.behavior}</span>
           </div>
         ))}
       </div>
+      {/* 表格只讲「怎么写」，这里补「写完跑起来是什么样」——两者是两个问题 */}
+      <CredentialDemoPanel />
       <p className="pipeline-param-design__hint">{PIPELINE_RESOURCE_REF_HINT}</p>
     </div>
   );
@@ -407,10 +398,10 @@ export function PipelineGlobalVariables({
         readOnly ? ' pipeline-global-variables--readonly' : ''
       }`}
     >
-      {/* YAML 模式下流水线参数以 YAML 为准，这里改成只读展示，避免「能改但保存不生效」 */}
+      {/* YAML 模式下全局参数以 YAML 为准，这里改成只读展示，避免「能改但保存不生效」 */}
       {readOnly && (
         <p className="pipeline-config__yaml-hint pipeline-config__yaml-hint--top">
-          当前配置方式为 YAML，流水线参数以 YAML 脚本中的 variables 段为准，此处只读；系统参数与资源参数不受配置方式影响。切回图形化可编辑
+          当前配置方式为 YAML，全局参数以 YAML 脚本中的 variables 段为准，此处只读；系统参数与资源参数不受配置方式影响。切回图形化可编辑
         </p>
       )}
 
@@ -418,8 +409,8 @@ export function PipelineGlobalVariables({
       <div className="pipeline-param-design__intro">
         <InfoCircleOutlined className="pipeline-param-design__intro-icon" />
         <div className="pipeline-param-design__intro-text">
-          参数在任务脚本中以 <code>$VAR</code> 或 <code>${'{VAR}'}</code> 引用，由平台在执行时解析。同名时的取值优先级：
-          <strong>运行时覆盖值</strong> &gt; <strong>流水线参数</strong> &gt; <strong>系统参数</strong>。
+          参数在流水线任务中以 <code>${'{VAR}'}</code> 方式引用，由平台在执行时解析。同名时的取值优先级：
+          <strong>运行时覆盖值</strong> &gt; <strong>全局参数</strong> &gt; <strong>系统参数</strong>。
           勾选「运行参数」的参数，可在每次执行流水线时按需覆盖，不勾选的仅能使用这里的默认值。
         </div>
       </div>
@@ -437,7 +428,7 @@ export function PipelineGlobalVariables({
               value: 'pipeline',
               label: (
                 <span className="pipeline-param-design__switch-item">
-                  流水线参数
+                  全局参数
                   <span className="pipeline-param-design__switch-count">{value.length}</span>
                 </span>
               ),
@@ -467,7 +458,7 @@ export function PipelineGlobalVariables({
           ]}
         />
 
-        {/* 只有流水线参数可增删，其余两页是只读清单，不给主操作 */}
+        {/* 只有全局参数可增删，其余两页是只读清单，不给主操作 */}
         {activeTab === 'pipeline' && !readOnly && (
           <Button type="text" icon={<PlusOutlined />} onClick={handleAdd}>
             新增参数

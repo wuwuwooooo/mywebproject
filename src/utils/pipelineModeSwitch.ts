@@ -1,4 +1,3 @@
-import { parse } from 'yaml';
 import type { OrchestrationStage } from '../data/mockPipelineOrchestration';
 import type { YamlValidationError } from './pipelineYamlValidator';
 import { YAML_PIPELINE_PLUGINS } from '../data/mockPipelines';
@@ -71,40 +70,6 @@ export interface SwitchToVisualCheck {
 }
 
 /**
- * 从 YAML 原文里找出「带 with 参数」的 job。
- *
- * 不能拿整段文本去 `^\\s+with:` 匹配：那样只要有任意一个任务用了 with，
- * 排在前面的所有任务都会被误报成「带 with 参数」。
- * 这里按 yaml 结构逐层走 stages.*.jobs.*，只看该 job 自己的键。
- */
-function readJobsWithParams(yamlText: string): { stageId: string; jobId: string }[] {
-  let doc: Record<string, unknown>;
-  try {
-    const parsed = parse(yamlText);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
-    doc = parsed as Record<string, unknown>;
-  } catch {
-    return [];
-  }
-
-  const stages = doc.stages;
-  if (!stages || typeof stages !== 'object' || Array.isArray(stages)) return [];
-
-  const found: { stageId: string; jobId: string }[] = [];
-  for (const [stageId, stageValue] of Object.entries(stages as Record<string, unknown>)) {
-    if (!stageValue || typeof stageValue !== 'object') continue;
-    const jobs = (stageValue as Record<string, unknown>).jobs;
-    if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) continue;
-    for (const [jobId, jobValue] of Object.entries(jobs as Record<string, unknown>)) {
-      if (!jobValue || typeof jobValue !== 'object') continue;
-      const keys = Object.keys(jobValue as Record<string, unknown>);
-      if (keys.includes('with')) found.push({ stageId, jobId });
-    }
-  }
-  return found;
-}
-
-/**
  * 检查「YAML → 图形化」是否可行，并列出会丢失的内容。
  *
  * @param yamlText 当前 YAML
@@ -141,20 +106,17 @@ export function checkSwitchToVisual(
     }
   }
 
-  // 3. 插件的 with 参数：画布不承载任意键值，转过去后需在任务详情里重配
-  for (const job of readJobsWithParams(yamlText)) {
-    losses.push({
-      location: `阶段 ${job.stageId} / 任务 ${job.jobId}`,
-      detail: '插件 with 参数配置',
-      reason: '画布不保存任务的键值参数，转为图形化后需在任务详情中重新填写',
-    });
-  }
+  /*
+   * 3. with 参数不再算「有损」。
+   * 任务配置由插件表单定义驱动，with 段能完整回读成 `pluginFormValues`，
+   * 再写回 YAML 时原样落到 with —— 双向无损，不该再拦用户确认。
+   * 只有插件本身认不出（上一条）才真的带不过去。
+   */
 
   return {
     errors: validationErrors,
     losses,
     parameterIssues,
-    // 只有「插件认不出」这类内容能自动摘掉；with 参数属于需用户重配，不参与自动清理
     sanitizedYaml: losses.length > 0 ? stripUnsupportedContent(yamlText, parsedStages) : undefined,
   };
 }
