@@ -28,6 +28,17 @@ import {
 } from '../../data/mockPipelineSources';
 import { SOURCE_ICONS } from './pipelineSourceIcons';
 import { PipelineTaskInspector } from './PipelineTaskInspector';
+import { PipelinePluginPanel } from './PipelinePluginPanel';
+import { buildInitialFormValues, type PluginFormValues } from './PluginFormRenderer';
+import {
+  getPluginConfigComponents,
+  toTaskIconKey,
+  PIPELINE_PLUGIN_CATEGORIES,
+  type PipelinePluginCatalogItem,
+} from '../../data/mockPipelinePluginCatalog';
+import { PLUGINS } from '../../data/mockPlugins';
+import { getPluginVersions } from '../../data/mockPluginVersions';
+import { canSelectPluginVersion } from '../../utils/pluginPermissionUtils';
 import { PipelinePostCallDrawer, PostCallSummaryCard } from './PipelinePostCallConfig';
 import type { PipelinePostCall } from '../../data/mockPipelines';
 
@@ -63,6 +74,52 @@ const TASK_ICONS: Record<TaskIconKey, React.ReactNode> = {
   deploy: <CloudUploadOutlined />,
   notify: <BellOutlined />,
 };
+
+/**
+ * 取某插件在开放平台上的可选版本，供任务面板切换。
+ * 单版本插件返回一项，面板会退化为只读展示。
+ */
+function listPluginVersionsFor(pluginId?: string) {
+  if (!pluginId) return [];
+  const plugin = PLUGINS.find((p) => p.id === pluginId);
+  if (!plugin) return [];
+  return getPluginVersions(pluginId)
+    .filter((v) => canSelectPluginVersion(plugin, v))
+    .map((v) => ({ id: v.id, version: v.version }));
+}
+
+/**
+ * 切换插件版本：换版本等于换表单，因此用新版本的表单定义重建默认值。
+ * 已填内容按字段名保留 —— 同名字段的用户输入不该因为升版本被清空。
+ */
+function applyPluginVersion(
+  task: OrchestrationTask,
+  versionId: string,
+): Partial<OrchestrationTask> | null {
+  if (!task.pluginId) return null;
+  const plugin = PLUGINS.find((p) => p.id === task.pluginId);
+  const version = getPluginVersions(task.pluginId).find((v) => v.id === versionId);
+  if (!plugin || !version) return null;
+
+  const components = getPluginConfigComponents({
+    pluginId: task.pluginId,
+    versionId: version.id,
+    version: version.version,
+    description: version.description,
+  });
+  const rebuilt = buildInitialFormValues(components);
+  const preserved: PluginFormValues = { ...rebuilt };
+  for (const key of Object.keys(rebuilt)) {
+    const previous = task.pluginFormValues?.[key];
+    if (previous !== undefined) preserved[key] = previous;
+  }
+
+  return {
+    pluginVersionId: version.id,
+    pluginVersion: `v${version.version}`,
+    pluginFormValues: preserved,
+  };
+}
 
 /** 任务卡副标题：分类 · 插件标识@版本（如「编译·JAVA_MAVEN_BUILD@v1.0.0」） */
 function taskSummary(task: OrchestrationTask): string {
@@ -389,21 +446,31 @@ export function PipelineVisualPlaceholder({
     ]);
   };
 
-  /** 新增任务：无输入弹窗，直接建一个可点开配置的空白任务 */
-  const addTask = (stageId: string) => {
+  /** 新增任务：先选插件，再按该插件的表单定义初始化任务 */
+  const [addingToStageId, setAddingToStageId] = useState<string | null>(null);
+
+  const addTaskFromPlugin = (plugin: PipelinePluginCatalogItem) => {
+    const stageId = addingToStageId;
+    if (!stageId) return;
+    const components = getPluginConfigComponents(plugin);
+    const task: OrchestrationTask = {
+      id: `${stageId}-task-${Date.now()}`,
+      name: plugin.name,
+      plugin: plugin.identifier,
+      pluginVersion: plugin.version ? `v${plugin.version}` : undefined,
+      pluginId: plugin.pluginId,
+      pluginVersionId: plugin.versionId,
+      category: PIPELINE_PLUGIN_CATEGORIES.find((c) => c.key === plugin.category)?.label ?? '',
+      iconKey: toTaskIconKey(plugin.category),
+      // 用插件表单的默认值初始化，使用者打开任务配置即可看到预填内容
+      pluginFormValues: components.length > 0 ? buildInitialFormValues(components) : undefined,
+    };
     commitStages(
-      stages.map((s) => {
-        if (s.id !== stageId) return s;
-        const task: OrchestrationTask = {
-          id: `${stageId}-task-${Date.now()}`,
-          name: '未命名任务',
-          plugin: '',
-          category: '',
-          iconKey: 'build',
-        };
-        return { ...s, tasks: [...s.tasks, task] };
-      }),
+      stages.map((s) => (s.id === stageId ? { ...s, tasks: [...s.tasks, task] } : s)),
     );
+    setAddingToStageId(null);
+    // 建完直接打开配置面板，省掉「建好再找那张卡」的一步
+    setEditingTaskId(task.id);
   };
 
   return (
@@ -525,11 +592,11 @@ export function PipelineVisualPlaceholder({
                     />
                   ))}
 
-                  {/* 新建任务入口：真正建任务，不是演示提示 */}
+                  {/* 新建任务入口：先选插件，再用该插件初始化任务 */}
                   <button
                     type="button"
                     className="pipeline-orch__add"
-                    onClick={() => addTask(stage.id)}
+                    onClick={() => setAddingToStageId(stage.id)}
                   >
                     <PlusOutlined />
                     <span>新建任务</span>
@@ -578,13 +645,24 @@ export function PipelineVisualPlaceholder({
         onClose={() => setEditingTaskId(null)}
         title={editing ? `任务配置 — ${editing.task.name}` : '任务配置'}
         placement="right"
-        width={420}
+        width={480}
         destroyOnHidden
       >
         {editing && (
           <PipelineTaskInspector
             task={editing.task}
             mode={editing.stage.mode}
+            pluginComponents={getPluginConfigComponents({
+              pluginId: editing.task.pluginId,
+              versionId: editing.task.pluginVersionId,
+              version: editing.task.pluginVersion?.replace(/^v/, ''),
+              description: '',
+            })}
+            pluginVersions={listPluginVersionsFor(editing.task.pluginId)}
+            onChangePluginVersion={(versionId) => {
+              const next = applyPluginVersion(editing.task, versionId);
+              if (next) updateTask(editing.task.id, next);
+            }}
             onChange={(patch) => updateTask(editing.task.id, patch)}
           />
         )}
@@ -596,6 +674,17 @@ export function PipelineVisualPlaceholder({
         postCalls={resolvedPostCalls}
         onChange={commitPostCalls}
         onClose={() => setPostCallOpen(false)}
+      />
+
+      {/*
+        选择插件面板：新建任务的入口。
+        任务由插件初始化，所以「选插件」是建任务的第一步，
+        而不是先建一个空任务、再进去找插件。
+      */}
+      <PipelinePluginPanel
+        open={Boolean(addingToStageId)}
+        onClose={() => setAddingToStageId(null)}
+        onSelectPlugin={addTaskFromPlugin}
       />
     </div>
   );
