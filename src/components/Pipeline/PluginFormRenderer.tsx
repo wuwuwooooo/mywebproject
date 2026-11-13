@@ -1,12 +1,21 @@
 import { useMemo } from 'react';
 import { Input, Radio, Select, Switch } from 'antd';
-import type { PluginFormComponent } from '../../data/mockPluginDevConfig';
+import type {
+  PluginFormComponent,
+  PluginFormKeyValueEntry,
+  PluginFormValue,
+  PluginFormValues,
+} from '../../data/mockPluginDevConfig';
+import { KEY_VALUE_KEY_PATTERN } from '../../data/mockPluginDevConfig';
 import {
   getValidOptionItems,
   parseParamOptions,
   type OptionConfig,
 } from '../../data/optionConfig';
 import { getRuntimeParamValue } from '../../data/mockPluginRuntimeParams';
+import { KeyValueEditor, type KeyValueRowIssue } from './KeyValueEditor';
+
+export type { KeyValueRowIssue };
 
 /**
  * 插件表单运行时渲染器。
@@ -19,9 +28,11 @@ import { getRuntimeParamValue } from '../../data/mockPluginRuntimeParams';
  * 属于运行后展示，不该出现在任务配置里。
  */
 
-/** 组件值：单选/输入类是字符串，多选类是数组，开关是布尔 */
-export type PluginFormValue = string | string[] | boolean;
-export type PluginFormValues = Record<string, PluginFormValue>;
+/**
+ * 表单值与类型定义在数据层（`mockPluginDevConfig`），这里转出去保持既有引用不变。
+ * 放在数据层是为了让任务模型 `OrchestrationTask.pluginFormValues` 与渲染器引用同一份类型。
+ */
+export type { PluginFormValue, PluginFormValues, PluginFormKeyValueEntry };
 
 interface PluginFormRendererProps {
   components: PluginFormComponent[];
@@ -63,6 +74,79 @@ function resolveOptions(config: OptionConfig | undefined) {
   }));
 }
 
+/* ==========================================================================
+   iPipe-16645：参数键值对（keyValue）组件的取值与校验
+   ========================================================================== */
+
+/** 取键值对组件的当前行（值不是数组时一律当作空，避免拿到 undefined 报错） */
+export function getKeyValueEntries(
+  values: PluginFormValues,
+  name: string,
+): PluginFormKeyValueEntry[] {
+  const value = values[name];
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is PluginFormKeyValueEntry => typeof item === 'object' && item !== null,
+  );
+}
+
+/** 一行的校验结果类型定义在共用的 `KeyValueEditor` 里，这里转出去保持既有引用不变 */
+
+/**
+ * 逐行校验触发参数。
+ *
+ * 这里刻意只做**配置态能判定**的校验：参数名合法性与重复、参数值是否为空。
+ * 至于「参数值里引用的变量在下游存不存在」属于运行态的事——下游流水线自带源系统参数，
+ * 平台无法在保存时预知，因此不在这里拦，放到运行详情里展示实际传入值。
+ */
+export function validateKeyValueRows(
+  component: PluginFormComponent,
+  entries: PluginFormKeyValueEntry[],
+): KeyValueRowIssue[] {
+  const cfg = component.keyValue ?? {};
+  const keyLabel = cfg.keyLabel ?? '参数名';
+  const valueLabel = cfg.valueLabel ?? '参数值';
+  const seen = new Map<string, number>();
+
+  return entries.map((entry, index) => {
+    const issue: KeyValueRowIssue = {};
+    const key = entry.key.trim();
+
+    if (!key) {
+      issue.key = `请填写${keyLabel}`;
+    } else if (!KEY_VALUE_KEY_PATTERN.test(key)) {
+      issue.key = `${keyLabel}需${cfg.keyRule ?? '以字母开头，可包含字母、数字与下划线'}`;
+    } else if (!cfg.allowDuplicateKey) {
+      const firstIndex = seen.get(key);
+      if (firstIndex !== undefined) {
+        issue.key = `与第 ${firstIndex + 1} 行重复`;
+      } else {
+        seen.set(key, index);
+      }
+    }
+
+    if (!entry.value.trim()) issue.value = `请填写${valueLabel}`;
+    return issue;
+  });
+}
+
+/** 任一行有问题即视为该字段未填好 */
+export function hasKeyValueIssue(issues: KeyValueRowIssue[]): boolean {
+  return issues.some((issue) => Boolean(issue.key || issue.value));
+}
+
+/** 把任意表单值压成可比较的纯文本（键值对取所有 key），供条件显隐判断 */
+function toPlainText(value: PluginFormValue | undefined): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) =>
+        typeof item === 'string' ? item : item && typeof item === 'object' ? item.key : '',
+      )
+      .join(',');
+  }
+  return String(value ?? '');
+}
+
 /** 判断字段当前是否应显示（支持 displayField 条件显隐） */
 function isVisible(component: PluginFormComponent, values: PluginFormValues): boolean {
   if (!component.displayField) return true;
@@ -70,7 +154,7 @@ function isVisible(component: PluginFormComponent, values: PluginFormValues): bo
   const compare = component.displayValue ?? '';
   const operator = component.displayOperator ?? 'eq';
 
-  const actualText = Array.isArray(actual) ? actual.join(',') : String(actual ?? '');
+  const actualText = toPlainText(actual);
   switch (operator) {
     case 'ne':
       return actualText !== compare;
@@ -161,6 +245,34 @@ function renderControl(
         />
       );
 
+    case 'keyValue': {
+      /**
+       * 参数键值对交给家族共用件 `KeyValueEditor` 渲染 —— 与后置调用的「请求参数」
+       * 是同一类对象（skill D1：一个组件传参，绝不各写一份）。
+       * 这里只负责两件插件表单特有的事：把组件的配置翻译成展示参数、把行级校验结果传下去。
+       */
+      const cfg = component.keyValue ?? {};
+      const entries = getKeyValueEntries(values, component.name);
+
+      return (
+        <KeyValueEditor
+          value={entries}
+          rowIssues={validateKeyValueRows(component, entries)}
+          keyLabel={cfg.keyLabel ?? '参数名'}
+          valueLabel={cfg.valueLabel ?? '参数值'}
+          keyPlaceholder={cfg.keyPlaceholder}
+          valuePlaceholder={cfg.valuePlaceholder}
+          variableHint={cfg.variableHint}
+          emptyText={cfg.emptyText}
+          maxItems={cfg.maxItems}
+          /* 触发参数的键名例子（BRANCH）配着较长占位文案，键列放宽到 200 */
+          keyWidth={200}
+          disabled={disabled}
+          onChange={(next) => onChange(component.name, next)}
+        />
+      );
+    }
+
     case 'credential': {
       // 凭证只引用名称，不在这里填明文；真实值由平台在运行时注入
       return (
@@ -237,6 +349,10 @@ export function buildInitialFormValues(components: PluginFormComponent[]): Plugi
       case 'switch':
         values[component.name] = component.defaultValue === 'true';
         break;
+      case 'keyValue':
+        // 键值对是列表，初始必须是数组而不是空串，否则取值与 YAML 序列化都会拿到错类型
+        values[component.name] = [];
+        break;
       case 'select':
       case 'checkbox':
         values[component.name] = component.multiple
@@ -259,6 +375,19 @@ export function findMissingRequired(
     .filter((c) => !NON_EDITABLE_TYPES.has(c.type) && c.required && isVisible(c, values))
     .filter((c) => {
       const value = values[c.name];
+      /**
+       * 键值对：光有一行不算填好——行内 key / value 为空、key 非法或重复都算缺。
+       * 与选择器「选了就算填了」的判定不同，这里必须落到行级校验。
+       */
+      if (c.type === 'keyValue') {
+        const entries = Array.isArray(value)
+          ? (value as PluginFormKeyValueEntry[]).filter(
+              (entry) => entry && typeof entry === 'object',
+            )
+          : [];
+        if (entries.length === 0) return true;
+        return hasKeyValueIssue(validateKeyValueRows(c, entries));
+      }
       if (Array.isArray(value)) return value.length === 0;
       if (typeof value === 'boolean') return false;
       return !String(value ?? '').trim();

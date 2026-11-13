@@ -48,7 +48,7 @@ const TRIGGER_OPTIONS: SlotChoiceOption[] = [
   { key: 'A', label: '代码 Push 到指定分支时（推荐，持续集成）', value: 'push', recommended: true },
   { key: 'B', label: '提交 Pull Request / Merge Request 时', value: 'pr' },
   { key: 'C', label: '定时运行（每天/每周）', value: 'cron' },
-  { key: 'D', label: '仅手动触发', value: 'manual' },
+  { key: 'D', label: '只手动运行', value: 'manual' },
 ];
 
 const BRANCH_OPTIONS: SlotChoiceOption[] = [
@@ -138,7 +138,7 @@ export function extractSlotsFromPrompt(prompt: string): PipeAiCollectedSlots {
     else slots.buildTool = 'pip';
   }
 
-  if (/手动触发|仅手动|手工触发/.test(prompt)) slots.trigger = 'manual';
+  if (/手动运行|手动触发|仅手动|手工触发/.test(prompt)) slots.trigger = 'manual';
   else if (/定时|cron|每天|每周/.test(prompt)) slots.trigger = 'cron';
   else if (/pull\s*request|merge\s*request|\bpr\b|mr\b/i.test(prompt)) slots.trigger = 'pr';
   else if (/push|代码提交|提交后触发|推送/.test(prompt)) slots.trigger = 'push';
@@ -516,7 +516,7 @@ export function formatPipelineConfirmMessage(
       : slots.trigger === 'cron'
         ? '定时'
         : slots.trigger === 'manual'
-          ? '手动触发'
+          ? '手动运行'
           : 'Push';
   const langTool = [slots.language, slots.buildTool].filter(Boolean).join(' + ') || '按描述推断';
 
@@ -567,7 +567,7 @@ export function enrichPromptWithSlots(prompt: string, slots: PipeAiCollectedSlot
   if (slots.trigger) {
     const t =
       slots.trigger === 'manual'
-        ? '手动触发'
+        ? '手动运行'
         : slots.trigger === 'pr'
           ? 'PR 触发'
           : slots.trigger === 'cron'

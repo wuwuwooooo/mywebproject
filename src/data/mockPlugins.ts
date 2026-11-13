@@ -372,4 +372,28 @@ export const PLUGINS: PluginItem[] = [
     updatedAt: '2026-09-22',
     isBuiltIn: false,
   },
+  /**
+   * iPipe-16645：触发流水线。
+   *
+   * 平台内置的工具类插件——父流水线在编排里用它拉起一条或多条子流水线。
+   * 「传递分支」不新增字段，而是走这个插件的「触发参数」：
+   * 参数值里写 `${CI_COMMIT_BRANCH}`，父流水线本次运行的分支就会传给下游。
+   * 结论联动：被触发流水线全部成功，本任务才成功，否则失败。
+   */
+  {
+    id: 'p18',
+    name: '触发流水线',
+    identifier: 'TRIGGER_PIPELINE',
+    description:
+      '触发指定流水线执行，并把触发参数传给下游；被触发流水线全部成功时，本任务才成功',
+    category: 'tool',
+    permission: 'enterprise_public',
+    status: 'online',
+    iconColor: '#2f54eb',
+    iconText: '触发',
+    developer: 'osc-admin',
+    createdAt: '2026-11-11',
+    updatedAt: '2026-11-11',
+    isBuiltIn: true,
+  },
 ];

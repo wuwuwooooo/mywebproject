@@ -100,7 +100,68 @@ export interface PluginFormComponent {
   optionConfig?: OptionConfig;
   /** 多选时的默认值（保持数组类型） */
   defaultValues?: string[];
+  /**
+   * type = keyValue 时的键值对配置。
+   * 用于「触发流水线」插件的触发参数这类 key=value 列表。
+   */
+  keyValue?: PluginFormKeyValueConfig;
 }
+
+/* ==========================================================================
+   iPipe-16645：参数键值对
+   —— 「触发流水线」插件的触发参数就是这种形态
+   ========================================================================== */
+
+/** 键值对里的一行 */
+export interface PluginFormKeyValueEntry {
+  key: string;
+  value: string;
+}
+
+/**
+ * 表单里的参数值类型。
+ * 基础组件是字符串 / 字符串数组 / 布尔，键值对组件是一个 `{key,value}` 数组。
+ * 放在数据层定义，让任务模型与渲染器引用同一份，避免两处各写一个联合类型。
+ */
+export type PluginFormValue = string | string[] | boolean | PluginFormKeyValueEntry[];
+
+export type PluginFormValues = Record<string, PluginFormValue>;
+
+/** 键值对组件的展示与校验配置 */
+export interface PluginFormKeyValueConfig {
+  /** 键列标题，如「参数名」 */
+  keyLabel?: string;
+  /** 值列标题，如「参数值」 */
+  valueLabel?: string;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  /**
+   * 值下方的可用变量提示。
+   * 用一句话说清 value 里能写什么变量——这是「传分支」能被发现的关键：
+   * 用户不需要知道平台内部有哪些变量，照着提示抄即可。
+   */
+  variableHint?: string;
+  /** 最多可加多少行，不填不限制 */
+  maxItems?: number;
+  /** 是否允许出现重复的 key（默认不允许，保存时校验） */
+  allowDuplicateKey?: boolean;
+  /** 键的命名规则提示，不填用默认规则 */
+  keyRule?: string;
+  /** 空列表时的引导文案 */
+  emptyText?: string;
+}
+
+/** 键值对默认的空行 */
+export function createEmptyKeyValueEntry(): PluginFormKeyValueEntry {
+  return { key: '', value: '' };
+}
+
+/**
+ * key 的命名规则：字母开头，可含字母 / 数字 / 下划线。
+ * 与帮助手册里「变量名称需满足以字母开头，可包含字母、数字和下划线」保持一致，
+ * 因为触发参数的 key 就是下游要用来引用的参数名。
+ */
+export const KEY_VALUE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 export type PluginStepType = 'codeClone' | 'artifactUpload' | 'custom';
 export type PluginScriptLanguage = 'shell' | 'groovy';
@@ -898,6 +959,92 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
     callbackEnabled: true,
     callbackScript:
       '# 解析审批人选择的镜像，调用制品晋级接口完成晋级\nIMAGES="${manualApproval_targetImage}"\necho "晋级镜像列表：${IMAGES}"\ncurl -X POST https://repo.example.com/api/v1/promote -d "{\\"images\\": ${IMAGES}}"',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  },
+  /**
+   * iPipe-16645：触发流水线。
+   *
+   * 表单就三块，与帮助手册《触发流水线》一致：所属项目 / 被触发流水线 / 触发参数。
+   * 「传递分支」刻意不占新字段——它落在触发参数里：参数值写 `${CI_COMMIT_BRANCH}`，
+   * 父流水线本次运行的分支就随触发参数传给下游。下游侧不需要平台额外造「接收参数」，
+   * 因为下游的流水线源会自动接收上游流水线的非同名参数（见帮助手册「源系统参数-流水线源」）。
+   */
+  'v18-1': {
+    versionId: 'v18-1',
+    version: '1.0.0',
+    description: '触发指定流水线并传递触发参数；参数值支持引用本流水线变量',
+    runtime: 'serverless',
+    configComponents: [
+      {
+        id: 'cmp_trigger_project',
+        label: '所属项目',
+        name: 'project',
+        type: 'select',
+        required: true,
+        multiple: false,
+        defaultValue: 'grp-pipe',
+        placeholder: '请选择所属项目',
+        description: '默认当前项目空间，支持跨空间选择；切换所属项目后需重新选择被触发流水线',
+        optionConfig: createDefaultOptionConfig({
+          options: [
+            { label: 'Pipe项目', value: 'grp-pipe' },
+            { label: 'pipe产品走查_备用空间', value: 'grp-walkthrough' },
+            { label: 'osc全局_共享', value: 'grp-osc' },
+            { label: '研发一组', value: 'grp-dev' },
+            { label: '运维组', value: 'grp-ops' },
+          ],
+        }),
+      },
+      {
+        id: 'cmp_trigger_pipelines',
+        label: '被触发流水线',
+        name: 'pipelines',
+        type: 'select',
+        required: true,
+        multiple: true,
+        placeholder: '请选择被触发的流水线，支持多选',
+        description:
+          '支持选择多条；被触发流水线全部成功时本任务才成功，任一失败则本任务失败',
+        optionConfig: createDefaultOptionConfig({
+          options: [
+            { label: 'Pipe_Java_编译构建-日常', value: 'pl-pipe-001' },
+            { label: 'Pipe_Maven_编译构建-Release', value: 'pl-pipe-002' },
+            { label: 'Pipe_前端_编译构建', value: 'pl-pipe-003' },
+            { label: '前端构建部署流水线-日常环境', value: 'pl-pipe-005' },
+            { label: '安全扫描流水线', value: 'pl-008' },
+          ],
+        }),
+      },
+      {
+        id: 'cmp_trigger_params',
+        label: '触发参数',
+        name: 'triggerParams',
+        type: 'keyValue',
+        required: false,
+        description: '传给下游的触发参数，下游按同名参数接收；参数值支持引用本流水线的变量',
+        keyValue: {
+          keyLabel: '参数名',
+          valueLabel: '参数值',
+          keyPlaceholder: '下游接收的参数名，如 BRANCH',
+          valuePlaceholder: '参数值，可写变量，如 ${CI_COMMIT_BRANCH}',
+          variableHint:
+            '传分支：参数值填 ${CI_COMMIT_BRANCH}，父流水线本次运行的分支就会传给下游；下游的流水线源会自动接收上游的非同名参数',
+          emptyText:
+            '暂无触发参数。若下游需要接收本流水线的分支等上下文，请点击下方按钮添加一条参数',
+          maxItems: 20,
+        },
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_trigger_title', label: '触发结果', name: 'result_title', type: 'title', required: false },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [],
+    k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: false,
+    callbackScript: '',
     cancelCallbackEnabled: false,
     cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
   },

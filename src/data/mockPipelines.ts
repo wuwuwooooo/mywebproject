@@ -82,9 +82,9 @@ export interface PipelineAdvancedConfig {
   templateAutoSync: boolean;
   /** 引用的模板 ID，为空表示未引用任何模板（模板同步配置里展示模板名称） */
   templateId?: string;
-  /** 定时触发 Cron 表达式，空表示不定时触发 */
+  /** 定时策略 Cron 表达式，空表示不定时触发 */
   cron: string;
-  /** Webhook 触发地址（只读，由平台生成） */
+  /** 接口调用地址（只读，由平台生成；外部系统 POST 该地址或用访问令牌调接口即触发） */
   webhookUrl: string;
   /** 通知配置：可多条 */
   notifyRules: PipelineNotifyRule[];
@@ -369,6 +369,70 @@ stages:
         plugin: BUILTIN_SCRIPT
         name: 代码质量扫描`;
 
+/**
+ * 双源码流水线：两个源都开了自动触发，但监听的事件不同。
+ * 专门用来演示「触发方式一览」——一个流水线可以有多个源，每个源各自监听自己的事件，
+ * 这些都属于「自动触发」，不该被拆成几个并列的触发方式。
+ */
+const YAML_DUAL_SOURCE_PIPELINE = `pipelineName: 双源码流水线
+
+sources:
+  dual_source_repo:
+    type: code
+    aliasName: dual_source_repo
+    repo: dual_source_repo
+    branch: main
+    workspace:
+      dir: ./
+    trigger:
+      enabled: true
+      events:
+        - codeCommit
+      rules:
+        branchMatchRules:
+          - mode: include
+            pattern: main
+  dual_source_repo_ui:
+    type: code
+    aliasName: dual_source_repo_ui
+    repo: dual_source_repo_ui
+    branch: main
+    workspace:
+      dir: ./ui
+    trigger:
+      enabled: true
+      events:
+        - codeCommit
+        - createUpdatePR
+      rules:
+        branchMatchRules:
+          - mode: include
+            pattern: main
+        prTargetBranchRules:
+          - mode: include
+            pattern: main
+
+stages:
+  clone:
+    name: 拉取
+    executionMode: parallel
+    jobs:
+      clone_a:
+        plugin: BUILTIN_SCRIPT
+        name: 源码A
+      clone_b:
+        plugin: BUILTIN_SCRIPT
+        name: 源码B
+  build:
+    name: 构建
+    jobs:
+      build:
+        plugin: BUILTIN_SCRIPT
+        name: 编译
+        dependsOn:
+          - clone_a
+          - clone_b`;
+
 export const PIPELINES: PipelineItem[] = [
   {
     id: 'pl-pipe-001',
@@ -387,7 +451,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'test', name: '测试', jobs: [{ id: 'unit', name: '单元测试' }] },
     ],
     stageRunStatuses: ['failed', 'pending'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'failed',
     lastRunNumber: 71,
     lastRunDuration: '1m 05s',
@@ -446,7 +510,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'artifact', name: '制品', jobs: [{ id: 'upload', name: '上传制品库' }] },
     ],
     stageRunStatuses: ['success', 'success'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'success',
     lastRunNumber: 24,
     lastRunDuration: '2m 18s',
@@ -518,7 +582,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'build', name: '构建', jobs: [{ id: 'install', name: '安装依赖' }, { id: 'compile', name: '编译构建' }] },
     ],
     stageRunStatuses: ['success'],
-    triggerInfo: '代码提交',
+    triggerInfo: '自动触发 · 代码提交',
     lastRunStatus: 'success',
     lastRunNumber: 56,
     lastRunDuration: '3m 02s',
@@ -547,7 +611,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'deploy', name: '部署', jobs: [{ id: 'deploy', name: 'K8s 部署' }] },
     ],
     stageRunStatuses: ['success', 'failed', 'pending'],
-    triggerInfo: '代码提交',
+    triggerInfo: '自动触发 · 代码提交',
     lastRunStatus: 'failed',
     lastRunNumber: 69,
     lastRunDuration: '12s',
@@ -576,7 +640,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'deploy', name: '部署', jobs: [{ id: 'deploy', name: 'K8s 部署' }] },
     ],
     stageRunStatuses: ['success', 'success', 'success'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'success',
     lastRunNumber: 68,
     lastRunDuration: '11s',
@@ -604,7 +668,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'stage2', name: 'stage2', jobs: [{ id: 'job2', name: '部署' }] },
     ],
     stageRunStatuses: ['success', 'cancelled'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'cancelled',
     lastRunNumber: 12,
     lastRunDuration: '5s',
@@ -632,7 +696,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'build', name: '构建', jobs: [{ id: 'build', name: '编译' }] },
     ],
     stageRunStatuses: ['success', 'failed'],
-    triggerInfo: '代码提交',
+    triggerInfo: '自动触发 · 代码提交',
     lastRunStatus: 'failed',
     lastRunNumber: 45,
     lastRunDuration: '8s',
@@ -640,6 +704,7 @@ export const PIPELINES: PipelineItem[] = [
     endInfo: '系统（流水线）在 2025-05-24 09:15:22 运行失败',
     isCreatedByMe: true,
     updatedAt: '2026-06-10 09:00:00',
+    yamlContent: YAML_DUAL_SOURCE_PIPELINE,
     securityClassification: 'jimi',
   },
   {
@@ -659,7 +724,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'unnamed', name: '未命名', jobs: [{ id: 'shell_exec', name: 'Shell 脚本执行', plugin: 'HOST_SCRIPT@v1.0.0' }] },
     ],
     stageRunStatuses: ['success', 'failed'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'failed',
     lastRunNumber: 17,
     lastRunDuration: '8s',
@@ -686,7 +751,7 @@ export const PIPELINES: PipelineItem[] = [
       { id: 'deploy', name: 'deploy', jobs: [{ id: 'docker_build', name: '镜像构建' }, { id: 'k8s_deploy', name: 'K8s 部署' }] },
     ],
     stageRunStatuses: ['success', 'success', 'success', 'success'],
-    triggerInfo: '代码提交 · Webhook',
+    triggerInfo: '自动触发 · 代码提交',
     lastRunStatus: 'success',
     lastRunNumber: 102,
     lastRunDuration: '3m 25s',
@@ -712,7 +777,7 @@ export const PIPELINES: PipelineItem[] = [
     sourceInfo: 'ops-scripts · master',
     stages: [{ id: 'stage1', name: 'stage1', jobs: [{ id: 'host_script_1', name: '主机命令执行' }] }],
     stageRunStatuses: ['success'],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'running',
     lastRunNumber: 15,
     lastRunDuration: '2m 10s',
@@ -738,7 +803,7 @@ export const PIPELINES: PipelineItem[] = [
     sourceInfo: 'core-service · release',
     stages: [{ id: 'scan', name: '扫描', jobs: [{ id: 'vuln', name: '漏洞扫描' }, { id: 'sonar', name: '代码质量扫描' }] }],
     stageRunStatuses: ['success', 'failed'],
-    triggerInfo: '代码提交',
+    triggerInfo: '自动触发 · 代码提交',
     lastRunStatus: 'failed',
     lastRunNumber: 88,
     lastRunDuration: '45s',

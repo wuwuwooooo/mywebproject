@@ -15,6 +15,10 @@ import {
   PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS,
   createNotifyRule,
 } from '../../data/mockPipelineAdvancedConfig';
+import {
+  triggerEventLabels,
+  type PipelineSource,
+} from '../../data/mockPipelineSources';
 import type { PipelineTemplateRef } from '../../data/mockPipelineTemplates';
 
 /**
@@ -24,8 +28,12 @@ import type { PipelineTemplateRef } from '../../data/mockPipelineTemplates';
  * 不使用卡片容器与控件下方解释小字（解释统一走标题旁 Tooltip）。
  *
  * 设计取舍：
- * - 「自动触发」不在本页配置，也不展示当前源的触发信息，只提示用户去源里配置——
- *   源级事件（代码提交 / 合并请求 / 标签）的唯一入口是画布上的源卡，本页重复展示会形成两处口径。
+ * - 触发能力按「归属层级」拆成两块展示，不合并成一个方式列表：
+ *   · 源级（自动触发 + 事件 + 匹配规则）的唯一入口是画布上的源卡；
+ *   · 流水线级（定时 / 接口调用）在本页配置，与源级并列、各自独立开关。
+ *   一条流水线可以同时挂多个源、同时开定时，合并成一个列表就表达不了「并存」。
+ * - 但配置分散在两处，用户配完答不上「这条流水线总共有哪些入口能把它叫起来」，
+ *   因此本页顶端给一块**只读**的「触发方式一览」——只汇总，不承载配置，避免第二套口径。
  * - 「模板同步配置」与「通知」同页：两者都是模板可下发的平台侧设置，
  *   放在一起才能讲清「模板一变，通知也跟着变」的关系。
  */
@@ -34,6 +42,8 @@ interface PipelineAdvancedConfigPanelProps {
   templateAutoSync?: boolean;
   /** 本条流水线引用的模板；未引用时展示空态 */
   template?: PipelineTemplateRef;
+  /** 当前画布上的源，用于「触发方式一览」汇总源级自动触发 */
+  sources?: PipelineSource[];
   /** 打开「源配置」抽屉；不传则不渲染跳转入口 */
   onOpenSourceDrawer?: () => void;
 }
@@ -54,10 +64,12 @@ function FieldLabel({ text, tip }: { text: string; tip?: string }) {
 export function PipelineAdvancedConfigPanel({
   templateAutoSync,
   template,
+  sources = [],
   onOpenSourceDrawer,
 }: PipelineAdvancedConfigPanelProps) {
   return (
     <>
+      <TriggerOverviewGroup sources={sources} onOpenSourceDrawer={onOpenSourceDrawer} />
       <TriggerConfigGroup onOpenSourceDrawer={onOpenSourceDrawer} />
       <RuntimeConfigGroup />
       <NotifyConfigGroup />
@@ -66,7 +78,106 @@ export function PipelineAdvancedConfigPanel({
   );
 }
 
-/* ── 以下四个分组按含义独立导出，配置页按新页签分别组合使用 ── */
+/* ── 以下分组按含义独立导出，配置页按新页签分别组合使用 ── */
+
+/**
+ * 触发方式一览：只读汇总。
+ *
+ * 为什么需要它：触发能力的配置入口天然分散——自动触发在源卡上（一条流水线可挂多个源），
+ * 定时与接口调用在本页签下方。用户配完最想确认的是「到底有哪些入口能把我叫起来」，
+ * 分散两处就答不上来。这里把三类入口并排摆出来，一眼读完；
+ * 值全部只读，改值仍回各自入口，不在这里长出第二套可编辑控件。
+ *
+ * 手动运行一行常驻且不显示开关：它不需要配置，也就没有「关掉」这个动作。
+ */
+export function TriggerOverviewGroup({
+  sources,
+  onOpenSourceDrawer,
+}: {
+  sources: PipelineSource[];
+  onOpenSourceDrawer?: () => void;
+}) {
+  /** 定时与接口调用是本页表单字段，汇总要跟着输入实时变，因此读感知值而非 props */
+  const cronValue = Form.useWatch('cron') as string | undefined;
+  const webhookValue = Form.useWatch('webhookUrl') as string | undefined;
+
+  const sourceRows = sources.map((source) => ({
+    id: source.id,
+    name: source.displayName || source.refKey || '未命名源',
+    events: triggerEventLabels(source.trigger, source.kind),
+  }));
+  const autoRows = sourceRows.filter((row) => row.events.length > 0);
+
+  return (
+    <div className="pipeline-config__group">
+      <h4 className="pipeline-config__group-title">触发方式一览</h4>
+
+      <div className="pipeline-trigger-overview">
+        <div className="pipeline-trigger-overview__row">
+          <span className="pipeline-trigger-overview__label">自动触发</span>
+          <div className="pipeline-trigger-overview__value">
+            {autoRows.length > 0 ? (
+              autoRows.map((row) => (
+                <div key={row.id} className="pipeline-trigger-overview__source">
+                  <span className="pipeline-trigger-overview__source-name">{row.name}</span>
+                  <span className="pipeline-trigger-overview__source-events">
+                    {row.events.join('、')}
+                  </span>
+                </div>
+              ))
+            ) : sourceRows.length > 0 ? (
+              <span className="pipeline-trigger-overview__muted">
+                已添加 {sourceRows.length} 个源，均未开启自动触发
+              </span>
+            ) : (
+              <span className="pipeline-trigger-overview__muted">未添加源</span>
+            )}
+          </div>
+          {onOpenSourceDrawer && (
+            <button
+              type="button"
+              className="pipeline-trigger-overview__action"
+              onClick={onOpenSourceDrawer}
+            >
+              配置源
+            </button>
+          )}
+        </div>
+
+        <div className="pipeline-trigger-overview__row">
+          <span className="pipeline-trigger-overview__label">定时触发</span>
+          <div className="pipeline-trigger-overview__value">
+            {cronValue?.trim() ? (
+              <span className="pipeline-trigger-overview__mono">{cronValue.trim()}</span>
+            ) : (
+              <span className="pipeline-trigger-overview__muted">未配置</span>
+            )}
+          </div>
+        </div>
+
+        <div className="pipeline-trigger-overview__row">
+          <span className="pipeline-trigger-overview__label">接口调用</span>
+          <div className="pipeline-trigger-overview__value">
+            {webhookValue?.trim() ? (
+              <span className="pipeline-trigger-overview__mono">{webhookValue.trim()}</span>
+            ) : (
+              <span className="pipeline-trigger-overview__muted">未启用</span>
+            )}
+          </div>
+        </div>
+
+        <div className="pipeline-trigger-overview__row">
+          <span className="pipeline-trigger-overview__label">手动运行</span>
+          <div className="pipeline-trigger-overview__value">
+            <span className="pipeline-trigger-overview__muted">
+              始终可用，在运行页点「运行」即发起
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** 触发配置：事件触发入口指向源卡，定时 / Webhook 留在本处 */
 export function TriggerConfigGroup({ onOpenSourceDrawer }: { onOpenSourceDrawer?: () => void }) {
@@ -78,7 +189,8 @@ export function TriggerConfigGroup({ onOpenSourceDrawer }: { onOpenSourceDrawer?
       <div className="pipeline-advanced__notice">
         <InfoCircleOutlined className="pipeline-advanced__notice-icon" />
         <span>
-          代码提交、合并请求、标签等事件触发，需在
+          自动触发的事件挂在源上：代码提交、合并请求、标签、制品更新、上游流水线完成，
+          都在
           {onOpenSourceDrawer ? (
             <button type="button" className="pipeline-advanced__notice-link" onClick={onOpenSourceDrawer}>
               源配置
@@ -86,29 +198,35 @@ export function TriggerConfigGroup({ onOpenSourceDrawer }: { onOpenSourceDrawer?
           ) : (
             '源配置'
           )}
-          中开启。
+          里勾选，勾了才算数。
         </span>
       </div>
     </div>
   );
 }
 
-/** 触发方式：定时与 Webhook（与事件触发同页，构成完整的「什么时候跑」） */
+/**
+ * 定时与接口调用：与源级自动触发并列的第二类触发入口。
+ *
+ * 归在本页是因为它不挂在任何源上——定时策略到点就跑、外部系统拿地址就能调，
+ * 与「哪个仓库推了代码」无关。三条触发链路（自动 / 定时 / 接口）各自独立开关，
+ * 可以同时生效，因此不做互斥单选。
+ */
 export function TriggerScheduleGroup() {
   return (
     <div className="pipeline-config__group">
-      <h4 className="pipeline-config__group-title">定时与外部触发</h4>
+      <h4 className="pipeline-config__group-title">定时与接口调用</h4>
       <Form.Item
-        label="定时触发"
+        label="定时策略"
         name="cron"
-        tooltip="按 Cron 表达式周期性触发构建，留空表示不定时触发"
+        tooltip="按 Cron 表达式周期性触发构建，留空表示不定时触发；定时运行没有提交人，分支取默认分支"
       >
         <Input placeholder="0 2 * * *" allowClear />
       </Form.Item>
       <Form.Item
-        label="Webhook 触发"
+        label="接口调用地址"
         name="webhookUrl"
-        tooltip="平台生成的回调地址，外部系统调用即可触发构建；清空后不再接受 Webhook 触发"
+        tooltip="平台生成的地址，外部系统 POST 该地址或用访问令牌调接口即可触发；清空后不再接受接口触发"
       >
         <Input placeholder="https://pipe.example.com/webhook/xxx" allowClear />
       </Form.Item>

@@ -4,8 +4,10 @@ import { DeleteOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-desig
 import {
   PIPELINE_VARIABLE_OPTION_SOURCE_OPTIONS,
   createDefaultApiOptionsConfig,
+  createEmptyVariableHeader,
   createEmptyVariableOption,
   type PipelineGlobalVariable,
+  type PipelineVariableApiHeader,
   type PipelineVariableApiOptionsConfig,
   type PipelineVariableOption,
   type PipelineVariableOptionSource,
@@ -43,11 +45,10 @@ function buildDraft(variable: PipelineGlobalVariable): OptionsDraft {
       variable.options && variable.options.length > 0
         ? variable.options.map((opt) => ({ ...opt }))
         : [createEmptyVariableOption()],
-    apiOptions: {
-      ...createDefaultApiOptionsConfig(),
+    apiOptions: createDefaultApiOptionsConfig({
       ...variable.apiOptions,
       fetchedOptions: variable.apiOptions?.fetchedOptions?.map((opt) => ({ ...opt })),
-    },
+    }),
   };
 }
 
@@ -184,6 +185,37 @@ export function PipelineGlobalVariableOptionsModal({
         apiOptions: { ...prev.apiOptions, ...patch },
       };
     });
+  };
+
+  /**
+   * 请求头增删改。
+   * 改请求头等于改请求内容，已拉到的选项就不再可信，所以一并清掉并收起调试结果区——
+   * 否则用户会拿着「旧请求头拉回来的选项」去保存，看不出这次改动还没生效。
+   */
+  const patchHeaders = (next: PipelineVariableApiHeader[]) => {
+    resetDebugPanel();
+    setDraft((prev) =>
+      prev ? { ...prev, apiOptions: { ...prev.apiOptions, headers: next, fetchedOptions: undefined } } : prev,
+    );
+  };
+
+  const addHeader = () => {
+    if (!draft) return;
+    patchHeaders([...(draft.apiOptions.headers ?? []), createEmptyVariableHeader()]);
+  };
+
+  const updateHeader = (index: number, patch: Partial<PipelineVariableApiHeader>) => {
+    if (!draft) return;
+    patchHeaders(
+      (draft.apiOptions.headers ?? []).map((header, i) =>
+        i === index ? { ...header, ...patch } : header,
+      ),
+    );
+  };
+
+  const removeHeader = (index: number) => {
+    if (!draft) return;
+    patchHeaders((draft.apiOptions.headers ?? []).filter((_, i) => i !== index));
   };
 
   const handleFetch = async () => {
@@ -336,6 +368,48 @@ export function PipelineGlobalVariableOptionsModal({
                   patchApiOptions({ url: e.target.value, fetchedOptions: undefined })
                 }
               />
+            </div>
+
+            {/* iPipe-16644：接口取选项支持填写请求头（内网网关 / 开放平台鉴权）。
+                值可用 ${参数名} 引用本流水线的全局参数，令牌不必写死在配置里。 */}
+            <div className="pipeline-global-var-options-modal__field pipeline-global-var-options-modal__field--stack">
+              <span className="pipeline-global-var-options-modal__label">
+                请求头
+                <Tooltip title="可配置鉴权头等自定义请求头，支持通过 ${} 引用本流水线的全局参数，如 Authorization: Bearer ${DEPLOY_TOKEN}；名称为空的行不会被发出">
+                  <QuestionCircleOutlined className="pipeline-global-var-options-modal__help" />
+                </Tooltip>
+              </span>
+              <div className="pipeline-global-var-options-modal__headers">
+                {(draft.apiOptions.headers ?? []).length === 0 && (
+                  <p className="pipeline-global-var-options-modal__headers-empty">
+                    暂无请求头。若接口在内网网关后需要鉴权，请点击下方按钮添加
+                  </p>
+                )}
+                {(draft.apiOptions.headers ?? []).map((header, index) => (
+                  <div key={index} className="pipeline-global-var-options-modal__header-row">
+                    <Input
+                      value={header.key}
+                      placeholder="Header 名称，如 Authorization"
+                      onChange={(e) => updateHeader(index, { key: e.target.value })}
+                    />
+                    <Input
+                      value={header.value}
+                      placeholder="Header 值，可用 ${参数名}"
+                      onChange={(e) => updateHeader(index, { value: e.target.value })}
+                    />
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() => removeHeader(index)}
+                      aria-label="删除请求头"
+                    />
+                  </div>
+                ))}
+                <Button type="dashed" icon={<PlusOutlined />} onClick={addHeader} block>
+                  添加请求头
+                </Button>
+              </div>
             </div>
 
             <div className="pipeline-global-var-options-modal__field pipeline-global-var-options-modal__field--stack">

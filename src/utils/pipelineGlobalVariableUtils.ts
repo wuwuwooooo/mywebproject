@@ -4,17 +4,59 @@ import {
   createEmptyVariableOption,
   type PipelineGlobalVariable,
   type PipelineGlobalVariableType,
+  type PipelineVariableApiHeader,
   type PipelineVariableApiOptionsConfig,
   type PipelineVariableOption,
   type PipelineVariableOptionSource,
 } from '../data/mockPipelineGlobalVariables';
+
+/**
+ * 实际随请求发出的请求头。
+ *
+ * 只发「名称非空」的行：用户点了「添加请求头」但没填名字的空行直接丢掉，
+ * 否则会向服务端发一个空 header 名，服务端会 400。
+ * 值允许为空（有些鉴权头只靠名称），名称与值都去掉首尾空白。
+ */
+export function activeVariableHeaders(
+  config: PipelineVariableApiOptionsConfig,
+): PipelineVariableApiHeader[] {
+  return (config.headers ?? [])
+    .map((header) => ({ key: header.key.trim(), value: header.value.trim() }))
+    .filter((header) => header.key !== '');
+}
+
+/**
+ * 请求里是否带了鉴权头。
+ * 判定与「内网接口需要鉴权」这条演示逻辑配套：名称里含 authorization / token / api-key / x-api-key
+ * 任一即视为已鉴权，大小写不敏感。
+ */
+export function hasAuthHeader(config: PipelineVariableApiOptionsConfig): boolean {
+  return activeVariableHeaders(config).some((header) =>
+    /authorization|token|api[-_]?key/i.test(header.key),
+  );
+}
 
 /** 是否为选择类参数（单选 / 多选） */
 export function isSelectVariableType(type: PipelineGlobalVariableType): boolean {
   return type === 'select' || type === 'multiSelect';
 }
 
-/** 支持加密的参数类型 */
+/**
+ * 是否为凭证类参数。
+ *
+ * 凭证参数与文本参数的根本差别不在控件，而在「值是什么」：
+ * 文本参数存的是值本身，凭证参数存的是指向凭证中心的一条引用。
+ * 因此它不参与加密（凭证本身已由凭证中心加密托管），也不允许存明文。
+ */
+export function isCredentialVariableType(type: PipelineGlobalVariableType): boolean {
+  return type === 'credential';
+}
+
+/**
+ * 支持加密的参数类型。
+ * 凭证参数刻意排除：凭证内容已由凭证中心加密存储，参数里只存引用，
+ * 再叠一个加密开关会让人以为这里还有一份密钥要管。
+ */
 export function supportsVariableEncryption(type: PipelineGlobalVariableType): boolean {
   return type === 'text' || type === 'textarea';
 }
@@ -72,7 +114,6 @@ export function normalizeVariableEncryption(
     }
     return next;
   }
-
   const optionSource: PipelineVariableOptionSource = next.optionSource ?? 'manual';
   const options =
     optionSource === 'manual'
@@ -133,6 +174,34 @@ export function sanitizeDefaultValueForOptions(
   return values.has(defaultValue) ? defaultValue : '';
 }
 
+/* ── 凭证类参数 ── */
+
+/**
+ * 凭证参数在任务里的引用写法。
+ *
+ * 参数里存的是凭证标识（CREDEN_xxx），任务里仍然写 `${参数名}`——
+ * 不直接写凭证标识，是为了让「参数名」这层成为稳定的间接引用：
+ * 换凭证只改参数默认值，脚本一行都不用动。
+ */
+export function formatCredentialVariableRef(variableName: string): string {
+  return `\${${variableName}}`;
+}
+
+/** 取凭证参数当前指向的凭证标识（空表示未配置） */
+export function getCredentialRefValue(variable: PipelineGlobalVariable): string {
+  return isCredentialVariableType(variable.type) ? variable.defaultValue.trim() : '';
+}
+
+/**
+ * 凭证参数是否已配置到一条真实存在的凭证上。
+ *
+ * 只做「有没有值」的判断，不校验该凭证在这条流水线里是否可见——
+ * 可见性依赖当前登录人与分组授权，属于执行期校验，配置期给假通过更糟。
+ */
+export function isCredentialVariableConfigured(variable: PipelineGlobalVariable): boolean {
+  return getCredentialRefValue(variable) !== '';
+}
+
 /** 原型：调试接口并返回响应体与解析后的选项 */
 export interface PipelineVariableApiDebugResult {
   /** 解析出的选项（解析失败时为空） */
@@ -158,6 +227,16 @@ function buildMockResponsePayload(
   return {
     code: 0,
     message: 'ok',
+    /**
+     * 回显本次请求实际发出的内容（含请求头）。
+     * 原型里没有真实请求，靠这段让「请求头到底带上没有」可以被看见——
+     * 否则用户填了 Header 也无从判断生效与否。
+     */
+    request: {
+      method: 'GET',
+      url: config.url.trim(),
+      headers: activeVariableHeaders(config),
+    },
     data: {
       list,
       total: list.length,
@@ -230,6 +309,34 @@ export async function fetchVariableOptionsFromApi(
         2,
       ),
       errorMessage: '请先填写接口地址',
+    };
+  }
+
+  /**
+   * 演示「请求头是用来鉴权的」：
+   * 地址里带 auth / secure / private 字样的接口视为内网受保护接口，
+   * 没带鉴权头就直接 401，并在响应里回显实际发出的请求头，
+   * 让用户一眼看出「是缺了 Authorization 才被拒」，而不是接口地址写错了。
+   */
+  if (/auth|secure|private/i.test(url) && !hasAuthHeader(config)) {
+    return {
+      ok: false,
+      options: [],
+      responseBody: JSON.stringify(
+        {
+          code: 401,
+          message: 'Unauthorized',
+          error: '该接口需要鉴权。请在「请求头」中补充 Authorization / X-Api-Key 等鉴权头',
+          request: {
+            method: 'GET',
+            url,
+            headers: activeVariableHeaders(config),
+          },
+        },
+        null,
+        2,
+      ),
+      errorMessage: '接口返回 401：缺少鉴权请求头',
     };
   }
 

@@ -4,6 +4,7 @@ import type { MenuProps } from 'antd';
 import {
   BranchesOutlined,
   CheckCircleFilled,
+  ClockCircleOutlined,
   CloseCircleFilled,
   CloudUploadOutlined,
   EditOutlined,
@@ -19,6 +20,7 @@ import {
   type PipelineRunStatus,
 } from '../../data/mockPipelines';
 import { getPipelineTag } from '../../data/mockPipelineTags';
+import { triggerSourceLabel } from '../../data/mockPipelineGlobalVariables';
 import { PipelineTagChip } from '../Shared/PipelineTagChip';
 import { PipelineRunStageIcons } from './PipelineRunStageIcons';
 
@@ -57,15 +59,33 @@ const STATUS_STYLE: Record<
   },
 };
 
-/** 触发方式 → 图标与色（彩色只作语义信号：手动灰 / 代码推送绿 / Webhook 紫） */
+/**
+ * 触发方式 → 图标与色。列表这一列位宽只有 80px，只放「谁把我叫起来的」这一层
+ * （自动触发 / 手动运行 / 定时触发 / 接口调用）；具体是代码提交还是合并请求，
+ * 属于源级事件的细分，留给运行详情的因果链去讲。
+ * 彩色只作语义信号：自动触发绿 / 接口调用紫 / 手动与定时中性。
+ *
+ * 文案取自 `triggerSourceLabel()`，不在这里写死 —— 这四个词是全平台共用口径，
+ * 各写一份必然出现「列表叫代码推送、详情叫自动触发」这种对不上的情况。
+ */
+const TRIGGER_VISUAL: Record<string, { icon: React.ReactNode; tone: 'success' | 'primary' | 'plain' }> = {
+  [triggerSourceLabel('AUTO')]: { icon: <CloudUploadOutlined />, tone: 'success' },
+  [triggerSourceLabel('TIMER')]: { icon: <ClockCircleOutlined />, tone: 'plain' },
+  [triggerSourceLabel('WEBHOOK')]: { icon: <ThunderboltOutlined />, tone: 'primary' },
+  [triggerSourceLabel('MANUAL')]: { icon: <PlayCircleOutlined />, tone: 'plain' },
+};
+
 function triggerVisual(info: string) {
-  if (info.includes('Webhook') || info.includes('webhook')) {
-    return { icon: <ThunderboltOutlined />, label: 'Webhook', tone: 'primary' as const };
-  }
-  if (info.includes('代码') || info.includes('推送')) {
-    return { icon: <CloudUploadOutlined />, label: '代码推送', tone: 'success' as const };
-  }
-  return { icon: <PlayCircleOutlined />, label: '手动', tone: 'plain' as const };
+  // 历史数据里可能还留着旧写法（代码推送 / Webhook / 手动触发），按包含关系兜底识别
+  const label =
+    info.startsWith(triggerSourceLabel('AUTO')) || info.includes('代码推送')
+      ? triggerSourceLabel('AUTO')
+      : info.startsWith(triggerSourceLabel('TIMER'))
+        ? triggerSourceLabel('TIMER')
+        : info.startsWith(triggerSourceLabel('WEBHOOK')) || /webhook/i.test(info)
+          ? triggerSourceLabel('WEBHOOK')
+          : triggerSourceLabel('MANUAL');
+  return { ...TRIGGER_VISUAL[label], label };
 }
 
 /** 首字母头像色板（家族 AvatarIcon 同源，同一个人多行同色） */
@@ -97,6 +117,8 @@ interface PipelineListTableProps {
   onEdit: (pipeline: PipelineItem) => void;
   onRun: (pipeline: PipelineItem) => void;
   onOpenRun: (pipeline: PipelineItem) => void;
+  /** 打开版本记录：配置历史与「有没有跑过」无关，未运行过的流水线同样可回看与回滚 */
+  onOpenVersions: (pipeline: PipelineItem) => void;
   /** 点标签 → 以该标签筛选列表（标签在列表上是分类入口，不只是装饰） */
   onTagClick?: (tagId: string) => void;
 }
@@ -112,6 +134,7 @@ export function PipelineListTable({
   onEdit,
   onRun,
   onOpenRun,
+  onOpenVersions,
   onTagClick,
 }: PipelineListTableProps) {
   const handleMoreMenuClick = (record: PipelineItem, key: string) => {
@@ -124,7 +147,7 @@ export function PipelineListTable({
         }
         break;
       case 'viewVersion':
-        message.info(`查看「${record.name}」的版本记录（仅原型）`);
+        onOpenVersions(record);
         break;
       case 'favorite':
         message.success(record.isFavorite ? '已取消收藏' : '已收藏');

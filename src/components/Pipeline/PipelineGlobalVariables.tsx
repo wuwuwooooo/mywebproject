@@ -8,6 +8,8 @@ import {
 } from '@ant-design/icons';
 import {
   ENCRYPTED_VALUE_MASK,
+  PIPELINE_BUILTIN_GROUP_LABELS,
+  PIPELINE_BUILTIN_GROUP_ORDER,
   PIPELINE_BUILTIN_VARIABLES,
   PIPELINE_GLOBAL_VARIABLE_TYPE_OPTIONS,
   createPipelineGlobalVariable,
@@ -20,6 +22,7 @@ import {
 } from '../../data/pipelineResourceRefs';
 import {
   getVariableDisplayValue,
+  isCredentialVariableType,
   isSelectVariableType,
   normalizeVariableEncryption,
   parseMultiSelectDefaultValue,
@@ -29,6 +32,8 @@ import {
 } from '../../utils/pipelineGlobalVariableUtils';
 import { PipelineGlobalVariableOptionsModal } from './PipelineGlobalVariableOptionsModal';
 import { CredentialDemoPanel } from './CredentialDemoPanel';
+import { PipelineTriggerParamDoc } from './PipelineTriggerParamDoc';
+import { CredentialVariableSelect } from './CredentialVariableSelect';
 
 /**
  * 参数分三类，各自来源不同，所以分页签而不是挤在一页：
@@ -78,6 +83,22 @@ export function PipelineGlobalVariables({
   };
 
   const handleTypeChange = (id: string, type: PipelineGlobalVariableType) => {
+    if (isCredentialVariableType(type)) {
+      /**
+       * 切到凭证：默认值换成凭证标识，加密开关必须关掉。
+       * 原默认值（比如一段脚本）不能留——留着会让任务引用到一个既不是凭证、
+       * 也不是脚本的怪值，比清空更难排查。
+       */
+      updateVariable(id, {
+        type,
+        defaultValue: '',
+        encrypted: false,
+        optionSource: undefined,
+        options: undefined,
+        apiOptions: undefined,
+      });
+      return;
+    }
     if (isSelectVariableType(type)) {
       updateVariable(id, {
         type,
@@ -108,6 +129,17 @@ export function PipelineGlobalVariables({
     resolveVariableOptions(variable).length;
 
   const renderDefaultValue = (variable: PipelineGlobalVariable) => {
+    /* 凭证参数：值是指向凭证中心的一条引用，不是自由文本 */
+    if (isCredentialVariableType(variable.type)) {
+      return (
+        <CredentialVariableSelect
+          value={variable.defaultValue}
+          disabled={readOnly}
+          onChange={(next) => updateVariable(variable.id, { defaultValue: next })}
+        />
+      );
+    }
+
     if (isSelectVariableType(variable.type)) {
       const selectOptions = resolveVariableOptions(variable).map((opt) => ({
         value: opt.value,
@@ -340,20 +372,40 @@ export function PipelineGlobalVariables({
           <span>说明</span>
           <span>示例值</span>
         </div>
-        {PIPELINE_BUILTIN_VARIABLES.map((item) => (
-          <div
-            key={item.name}
-            className="pipeline-param-design__table-row pipeline-param-design__table-row--builtin"
-          >
-            <span className="mono pipeline-param-design__cell-name">{item.name}</span>
-            <span className="pipeline-param-design__cell-desc">{item.description}</span>
-            <span className="mono pipeline-param-design__cell-example">{item.example}</span>
-          </div>
-        ))}
+        {PIPELINE_BUILTIN_GROUP_ORDER.map((group) => {
+          const items = PIPELINE_BUILTIN_VARIABLES.filter((item) => item.group === group);
+          if (items.length === 0) return null;
+          return (
+            <div key={group} className="pipeline-param-design__group">
+              {/* 分组标题独占一行：参数一多，靠分组比靠排序更容易找到目标 */}
+              <div className="pipeline-param-design__group-title">
+                {PIPELINE_BUILTIN_GROUP_LABELS[group]}
+                <span className="pipeline-param-design__group-count">{items.length}</span>
+              </div>
+              {items.map((item) => (
+                <div
+                  key={item.name}
+                  className="pipeline-param-design__table-row pipeline-param-design__table-row--builtin"
+                >
+                  <span className="mono pipeline-param-design__cell-name">
+                    {item.name}
+                    {item.isNew && (
+                      <span className="pipeline-param-design__new-badge">本期新增</span>
+                    )}
+                  </span>
+                  <span className="pipeline-param-design__cell-desc">{item.description}</span>
+                  <span className="mono pipeline-param-design__cell-example">{item.example}</span>
+                </div>
+              ))}
+            </div>
+          );
+        })}
       </div>
       <p className="pipeline-param-design__hint">
         内置参数由平台在每次构建时注入，不可修改或删除。若自定义参数与内置参数同名，运行时以自定义参数为准。
       </p>
+      {/* 触发方式与触发事件是枚举型参数：表里只给一行，取值清单单独展开讲 */}
+      <PipelineTriggerParamDoc />
     </div>
   );
 

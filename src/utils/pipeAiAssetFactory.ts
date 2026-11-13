@@ -33,7 +33,7 @@ export function buildPipelineItemFromBlueprint(
     sourceInfo: sourceInfo || '-',
     stages,
     stageRunStatuses: [],
-    triggerInfo: '手动触发',
+    triggerInfo: '手动运行',
     lastRunStatus: 'idle',
     lastRunTime: '-',
     endInfo: '-',

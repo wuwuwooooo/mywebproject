@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Drawer, Dropdown, Empty, Segmented, Space, Table, Tabs, Tag, Tooltip, message } from 'antd';
+import { Button, Drawer, Dropdown, Empty, Popover, Segmented, Space, Table, Tabs, Tag, Tooltip, message } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -7,18 +7,33 @@ import {
   CheckCircleFilled,
   ClockCircleOutlined,
   CloseCircleFilled,
+  DeploymentUnitOutlined,
   DownOutlined,
   FileTextOutlined,
+  HistoryOutlined,
   LoadingOutlined,
   MinusCircleFilled,
+  PullRequestOutlined,
   RightOutlined,
+  SolutionOutlined,
   SyncOutlined,
+  ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { PipelineItem, PipelineRunStatus } from '../../data/mockPipelines';
 import { PIPELINE_RUN_STATUS_LABELS } from '../../data/mockPipelines';
-import { buildPipelineRunDetail, findJobRun, getFailedJobs, type PipelineJobRun } from '../../data/mockPipelineRunDetail';
+import {
+  buildPipelineRunDetail,
+  describeTrigger,
+  findJobRun,
+  getFailedJobs,
+  isExternalTrigger,
+  PIPELINE_TRIGGER_MODE_LABELS,
+  type PipelineJobRun,
+  type PipelineRunTrigger,
+  type RunTriggerSourceKind,
+} from '../../data/mockPipelineRunDetail';
 import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
 import { PipelineRunGraphView } from './PipelineRunGraphView';
 import { PipelineRunDevtoolPanel } from './PipelineRunDevtoolPanel';
@@ -38,7 +53,6 @@ interface PipelineVisualRunPageProps {
 
 type RunSubTab = 'latest' | 'history';
 type StatsDrawerKey = 'params' | 'artifacts' | 'reports';
-type RunTriggerKind = 'manual' | 'schedule' | 'push';
 type HistoryFilter = 'all' | 'success' | 'failed' | 'cancelled';
 
 /** 运行历史一行：只留「这次是谁、怎么触发、什么时候、跑了多久、成没成」，结束信息放 tooltip */
@@ -46,9 +60,10 @@ interface RunHistoryRow {
   key: string;
   no: number;
   status: PipelineRunStatus;
-  triggerKind: RunTriggerKind;
-  triggerLabel: string;
-  triggerUser: string;
+  /** 触发源与触发事件（手动触发时 fields 为空） */
+  trigger: PipelineRunTrigger;
+  /** 仅手动运行时展示的触发人；外部触发的人已在事件明细里，这里不重复挂 chip */
+  triggerUser?: string;
   start: string;
   duration: string;
   endInfo: string;
@@ -71,6 +86,44 @@ const MOCK_REPORTS = [
   { id: 'rpt-scan', name: '代码扫描报告', desc: '静态扫描 · 新增问题 3 个' },
 ];
 
+/** 触发渠道 → 图标；口径与数据层的 RunTriggerSourceKind 一一对应。
+    pr 与 push 分开给图标：PR 门禁与直推构建是两条不同流程，图标一样会读成同一件事。 */
+const TRIGGER_ICON: Record<RunTriggerSourceKind, React.ReactNode> = {
+  manual: <UserOutlined />,
+  schedule: <ClockCircleOutlined />,
+  push: <BranchesOutlined />,
+  pr: <PullRequestOutlined />,
+  webhook: <ThunderboltOutlined />,
+  // 与源配置面板里 Gerrit 源的图标保持同一个（SolutionOutlined），别让人认两遍
+  gerrit: <SolutionOutlined />,
+  upstream: <DeploymentUnitOutlined />,
+};
+
+/**
+ * 触发链路明细（Popover 内容）：页头 meta 行与运行历史的「触发来源」列共用，
+ *  保证两处展开看到的是同一套结构，不各写一份。
+ *  首行是「方式 · 渠道」（自动触发 · Gitee 代码库），次要信息才是明细字段。 */
+function renderTriggerEventDetail(trigger: PipelineRunTrigger): React.ReactNode {
+  const modeLabel = PIPELINE_TRIGGER_MODE_LABELS[trigger.mode];
+  return (
+    <div className="pipeline-visual-run__trigger-detail">
+      <p className="pipeline-visual-run__trigger-detail-lead">
+        {trigger.mode === 'source' ? modeLabel : `${modeLabel}`}
+        {trigger.sourceName ? ` · ${trigger.sourceName}` : ''}
+        {trigger.sourceRef ? ` · ${trigger.sourceRef}` : ''}
+      </p>
+      <dl className="pipeline-visual-run__trigger-fields">
+        {(trigger.fields ?? []).map((field) => (
+          <div key={field.label} className="pipeline-visual-run__trigger-field">
+            <dt>{field.label}</dt>
+            <dd className={field.mono ? 'is-mono' : undefined}>{field.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function PipelineVisualRunPage({
   pipeline,
   onBack,
@@ -84,7 +137,8 @@ export function PipelineVisualRunPage({
    * - 本次运行固化的版本（runVersion）—— meta 行 `配置 v5` 指的就是它
    * - 在线配置是否已经领先（hasUnrunSave）—— updatedAt 晚于 lastRunTime，
    *   说明保存过但还没被任何运行带走；领先的那部分就是当前版本的改动条数。
-   * 只有领先时才有必要提示，也才有必要区分两个运行按钮。
+   * 两者现在只用于 meta 行的版本跳转与「运行」成功后的配置说明，
+   * 不再撑起任何常驻提示条。
    */
   const configDrift = useMemo(() => {
     const versions = getPipelineVersions(pipeline);
@@ -110,8 +164,8 @@ export function PipelineVisualRunPage({
   const [showAiAnalysis, setShowAiAnalysis] = useState(Boolean(defaultFailedJob));
   const [statsDrawer, setStatsDrawer] = useState<StatsDrawerKey | null>(null);
 
-  /** 记下是哪个按钮在跑，两个运行按钮各自 loading，互不联动 */
-  const [runningSource, setRunningSource] = useState<'online' | 'original' | null>(null);
+  /** 「运行」按钮是否在执行中；「重试」是即时演示，不占这个状态 */
+  const [running, setRunning] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
 
   const selectedJob = selectedJobId ? findJobRun(runDetail, selectedJobId) : undefined;
@@ -131,29 +185,32 @@ export function PipelineVisualRunPage({
   };
 
   /**
-   * 发起一次运行。`configSource` 决定这次用哪份配置：
-   * - online：用当前在线配置手动执行（会带上已保存但还没跑过的改动）
-   * - original：沿用最新那次运行关联的配置，即复现它当时用的那份快照
-   * 两个动作都会起一次新运行，差别只在配置快照，因此共用一个模拟器。
+   * 发起一次全新运行，用当前在线配置（会带上已保存但还没跑过的改动）。
+   * 与「重试」是两个动作：重试补跑本次运行失败 / 跳过的内容，这里另起一次运行。
    */
-  const handleRun = async (configSource: 'online' | 'original') => {
-    setRunningSource(configSource);
+  const handleRun = async () => {
+    setRunning(true);
     try {
       const result = await simulatePipelineRunAsync(pipeline, undefined, undefined);
-      const configNote =
-        configSource === 'online'
-          ? configDrift.hasUnrunSave
-            ? `按在线配置（含保存于 ${configDrift.savedAt.slice(5, 16)} 的 ${configDrift.pendingChangeCount} 项改动）`
-            : '按在线配置'
-          : `沿用配置 ${usedVersion?.version ?? ''}`;
+      const configNote = configDrift.hasUnrunSave
+        ? `按在线配置（含保存于 ${configDrift.savedAt.slice(5, 16)} 的 ${configDrift.pendingChangeCount} 项改动）`
+        : '按在线配置';
       if (result.status === 'success') {
         message.success(`流水线「${pipeline.name}」运行成功 #${result.runNumber} · ${configNote}`);
       } else {
         message.error(`流水线「${pipeline.name}」运行失败 #${result.runNumber} · ${configNote}`);
       }
     } finally {
-      setRunningSource(null);
+      setRunning(false);
     }
+  };
+
+  /**
+   * 重试本次运行：只补跑本次运行中失败 / 被跳过的阶段与任务，沿用本次运行号，
+   * 不另起一次全新运行。
+   */
+  const handleRetryRun = () => {
+    message.success(`已重试本次运行 #${runDetail.runNumber}：仅重跑失败 / 被跳过的阶段与任务`);
   };
 
   /**
@@ -162,6 +219,19 @@ export function PipelineVisualRunPage({
    * 避免删除这类不可逆操作在页面上常驻成一个可误点的按钮。
    */
   const moreMenuItems: MenuProps['items'] = [
+    /*
+     * 版本记录排在配置组第一位：它只读、无副作用，是这一组里最安全的入口。
+     * 自查「这次跑的是哪版配置、上次改了什么」时，用户的第一反应是来这里找，
+     * 而不是先点「编辑」再找页头按钮——多一步跳转就多一次离开当前运行现场的成本。
+     */
+    {
+      key: 'versions',
+      label: '版本记录',
+      icon: <HistoryOutlined />,
+      disabled: !onOpenVersions,
+      onClick: () => onOpenVersions?.(),
+    },
+    { type: 'divider' },
     {
       key: 'copy',
       label: '复制流水线',
@@ -191,14 +261,20 @@ export function PipelineVisualRunPage({
   /* 运行历史：当前运行 + 既往 mock 记录（按时间倒序，序号与时间必须同向） */
   const historyRows = useMemo<RunHistoryRow[]>(() => {
     const n = runDetail.runNumber;
+    const repo = pipeline.sourceRepo || 'core-service';
+    const branch = pipeline.sourceBranch || 'develop';
     return [
       {
         key: 'current',
         no: n,
         status: pipeline.lastRunStatus,
-        triggerKind: pipeline.triggerInfo.includes('定时') ? 'schedule' : 'manual',
-        triggerLabel: pipeline.triggerInfo,
-        triggerUser: runDetail.triggeredBy,
+        /*
+         * 当前运行这一行的触发方式改用推导出的触发源，不再靠 triggerInfo 里有没有「定时」二选一。
+         * 原写法会把所有非定时流水线的当前运行都写成「手动触发」——
+         * 一条代码推送触发的流水线，它的最新一次运行在历史里显示成人工点的，是错的。
+         */
+        trigger: runDetail.trigger,
+        triggerUser: runDetail.trigger.mode === 'manual' ? runDetail.triggeredBy : undefined,
         start: runDetail.triggeredAt,
         duration: runDetail.duration,
         endInfo: pipeline.endInfo,
@@ -208,8 +284,7 @@ export function PipelineVisualRunPage({
         key: 'h1',
         no: Math.max(n - 1, 1),
         status: 'success',
-        triggerKind: 'manual',
-        triggerLabel: '手动触发',
+        trigger: { mode: 'manual', kind: 'manual', sourceName: '手动运行' },
         triggerUser: 'osc-admin',
         start: '2026-06-27 16:12:33',
         duration: '21m 47s',
@@ -219,9 +294,16 @@ export function PipelineVisualRunPage({
         key: 'h2',
         no: Math.max(n - 2, 1),
         status: 'success',
-        triggerKind: 'schedule',
-        triggerLabel: '定时触发',
-        triggerUser: '系统调度',
+        trigger: {
+          mode: 'schedule',
+          kind: 'schedule',
+          sourceName: '定时任务',
+          summary: '按计划 0 2 * * * 到点触发',
+          fields: [
+            { label: '计划', value: '0 2 * * *', mono: true },
+            { label: '触发时间', value: '2026-06-27 02:00:05' },
+          ],
+        },
         start: '2026-06-27 02:00:05',
         duration: '20m 55s',
         endInfo: '定时任务在 2026-06-27 02:21:00 运行成功',
@@ -230,8 +312,7 @@ export function PipelineVisualRunPage({
         key: 'h3',
         no: Math.max(n - 3, 1),
         status: 'failed',
-        triggerKind: 'manual',
-        triggerLabel: '手动触发',
+        trigger: { mode: 'manual', kind: 'manual', sourceName: '手动运行' },
         triggerUser: 'osc-admin',
         start: '2026-06-26 15:41:10',
         duration: '8m 12s',
@@ -241,22 +322,26 @@ export function PipelineVisualRunPage({
         key: 'h4',
         no: Math.max(n - 4, 1),
         status: 'cancelled',
-        triggerKind: 'push',
-        triggerLabel: '代码推送触发',
-        triggerUser: 'osc-admin',
+        trigger: {
+          mode: 'source',
+          event: '创建/更新PR',
+          kind: 'pr',
+          sourceName: 'Gitee 代码库',
+          sourceRef: repo,
+          summary: `osc-admin 向 ${branch} 提交了合并请求`,
+          fields: [
+            { label: '合并请求', value: '!1287', mono: true },
+            { label: '源分支', value: 'feature/order-split', mono: true },
+            { label: '目标分支', value: branch, mono: true },
+            { label: '提交人', value: 'osc-admin' },
+          ],
+        },
         start: '2026-06-25 11:02:41',
         duration: '3m 06s',
         endInfo: 'osc-admin 在 2026-06-25 11:05:47 取消运行',
       },
     ];
   }, [pipeline, runDetail]);
-
-  /** 触发方式 → 图标（手动 / 定时 / 代码推送三种口径） */
-  const TRIGGER_ICON: Record<RunTriggerKind, React.ReactNode> = {
-    manual: <UserOutlined />,
-    schedule: <ClockCircleOutlined />,
-    push: <BranchesOutlined />,
-  };
 
   /** 时长文案（21m 47s / 12s）→ 秒，用于算平均 */
   const parseDuration = (text: string): number => {
@@ -322,19 +407,50 @@ export function PipelineVisualRunPage({
     },
     {
       title: '触发来源',
-      dataIndex: 'triggerLabel',
-      width: 190,
-      render: (_: string, row) => (
-        <div className="pipeline-run-history__trigger">
-          <span className={`pipeline-run-history__trigger-icon pipeline-run-history__trigger-icon--${row.triggerKind}`}>
-            {TRIGGER_ICON[row.triggerKind]}
-          </span>
-          <span className="pipeline-run-history__trigger-text">
-            <span className="pipeline-run-history__trigger-label">{row.triggerLabel}</span>
-            <span className="pipeline-run-history__trigger-user">{row.triggerUser}</span>
-          </span>
-        </div>
-      ),
+      dataIndex: 'trigger',
+      width: 250,
+      render: (_: PipelineRunTrigger, row) => {
+        const { trigger } = row;
+        return (
+          <div className="pipeline-run-history__trigger">
+            <span className={`pipeline-run-history__trigger-icon pipeline-run-history__trigger-icon--${trigger.kind}`}>
+              {TRIGGER_ICON[trigger.kind]}
+            </span>
+            {isExternalTrigger(trigger) ? (
+              /*
+               * 外部事件触发：方式 + 渠道 + 事件摘要，点开看明细。
+               * 方式是主标签（「自动触发」「定时触发」「接口调用」），渠道与摘要作为副行 ——
+               * 先答「哪种方式」，再答「哪条渠道、带了什么」。
+               */
+              <Popover
+                trigger="click"
+                placement="bottomLeft"
+                title="触发链路"
+                content={renderTriggerEventDetail(trigger)}
+              >
+                <button
+                  type="button"
+                  className={`pipeline-run-history__trigger-source pipeline-run-history__trigger-source--${trigger.kind}`}
+                >
+                  <span className="pipeline-run-history__trigger-source-name">
+                    {describeTrigger(trigger)}
+                  </span>
+                  {trigger.summary && (
+                    <span className="pipeline-run-history__trigger-summary">{trigger.summary}</span>
+                  )}
+                </button>
+              </Popover>
+            ) : (
+              <span className="pipeline-run-history__trigger-text">
+                <span className="pipeline-run-history__trigger-label">
+                  {PIPELINE_TRIGGER_MODE_LABELS[trigger.mode]}
+                </span>
+                {row.triggerUser && <span className="pipeline-run-history__trigger-user">{row.triggerUser}</span>}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: '开始时间',
@@ -366,10 +482,10 @@ export function PipelineVisualRunPage({
           </a>
           <a
             className="pipeline-run-history__action"
-            /* 历史行的「重新运行」是复现那一行当时的配置，不是按当前在线配置跑 */
-            onClick={() => row.isCurrent ? void handleRun('original') : handleRetryDemo(`重新运行 #${row.no}`)}
+            /* 当前行是「重试」（补跑本次失败 / 跳过），历史行是「重新运行」（复现那一行当时的配置） */
+            onClick={() => (row.isCurrent ? handleRetryRun() : handleRetryDemo(`重新运行 #${row.no}`))}
           >
-            重新运行
+            {row.isCurrent ? '重试' : '重新运行'}
           </a>
         </Space>
       ),
@@ -415,7 +531,7 @@ export function PipelineVisualRunPage({
           </div>
           {/*
             平铺四个控件，按「作用对象」分组，不按「谁更常用」重排：
-            编辑 / 更多 动的是流水线配置本身，重新运行 / 运行 动的是执行。
+            编辑 / 更多 动的是流水线配置本身，重试 / 运行 动的是执行。
             运行类用 primary 且放最右，是这页唯一强调的动作。
           */}
           <div className="pipeline-visual-run__header-right">
@@ -435,25 +551,23 @@ export function PipelineVisualRunPage({
             </Dropdown>
             <span className="pipeline-visual-run__header-divider" aria-hidden />
             {/*
-              两个运行按钮的差别只在「用哪份配置」：
-              重新运行 = 沿用最新那次运行关联的配置（复现当时的快照）
-              运行     = 用当前在线配置（会带上已保存还没跑过的改动）
+              两个运行类动作的差别：
+              重试 = 补跑本次运行中失败 / 被跳过的内容（沿用本次运行号）
+              运行 = 用当前在线配置起一次全新运行
             */}
             <Button
               size="small"
-              onClick={() => void handleRun('original')}
-              loading={runningSource === 'original'}
-              disabled={runningSource === 'online'}
+              onClick={handleRetryRun}
+              disabled={running}
               className="pipeline-visual-run__rerun-btn"
             >
-              重新运行
+              重试
             </Button>
             <Button
               size="small"
               type="primary"
-              onClick={() => void handleRun('online')}
-              loading={runningSource === 'online'}
-              disabled={runningSource === 'original'}
+              onClick={() => void handleRun()}
+              loading={running}
               className="pipeline-visual-run__run-btn"
             >
               运行
@@ -470,8 +584,46 @@ export function PipelineVisualRunPage({
           <i className="pipeline-visual-run__meta-dot" aria-hidden />
           <span className="pipeline-visual-run__meta-item">
             <span className="pipeline-visual-run__meta-key">触发</span>
-            {pipeline.triggerInfo}
-            {triggerBy && <span className="pipeline-visual-run__meta-user">{triggerBy}</span>}
+            {/*
+              外部事件触发（推送 / Webhook / 定时 / Gerrit 补丁集 / 上游流水线）与手动触发
+              要分开表达：
+              - 手动：一句话说清「谁点的」就够了，没有外部事件可看；
+              - 外部：先标出**触发源**（哪条渠道把运行推起来的），再把**触发事件**挂在
+                同一个入口上。出问题时第一个要回答的是「这次是谁把代码推进来的」，
+                所以事件不能只写成一句摘要，得能展开看明细（提交号、分支、变更号、补丁集）。
+                触发人不再单独挂一枚 chip：外部触发时它在事件明细里（提交人），
+                而 triggerUser 往往是「系统（流水线）」，挂在旁边只是噪音。
+            */}
+            {isExternalTrigger(runDetail.trigger) ? (
+              <Popover
+                trigger="click"
+                placement="bottomLeft"
+                title="触发链路"
+                content={renderTriggerEventDetail(runDetail.trigger)}
+              >
+                <button
+                  type="button"
+                  className={`pipeline-visual-run__trigger-source pipeline-visual-run__trigger-source--${runDetail.trigger.kind}`}
+                >
+                  <span className="pipeline-visual-run__trigger-source-icon" aria-hidden>
+                    {TRIGGER_ICON[runDetail.trigger.kind]}
+                  </span>
+                  <span className="pipeline-visual-run__trigger-source-name">
+                    {describeTrigger(runDetail.trigger)}
+                  </span>
+                  {runDetail.trigger.summary && (
+                    <span className="pipeline-visual-run__trigger-summary">
+                      {runDetail.trigger.summary}
+                    </span>
+                  )}
+                </button>
+              </Popover>
+            ) : (
+              <>
+                {PIPELINE_TRIGGER_MODE_LABELS[runDetail.trigger.mode]}
+                {triggerBy && <span className="pipeline-visual-run__meta-user">{triggerBy}</span>}
+              </>
+            )}
           </span>
           <i className="pipeline-visual-run__meta-dot" aria-hidden />
           <span className="pipeline-visual-run__meta-item">
@@ -508,38 +660,6 @@ export function PipelineVisualRunPage({
             </>
           )}
         </div>
-
-        {/*
-          D：配置漂移提示。只在「上次运行之后又保存过配置」时出现，
-          平时不占位置、不影响页头高度；出现时由文案自己解释这条提示的来由。
-          文案直接点名两个按钮的差别，不另立第三种运行方式。
-        */}
-        {configDrift.hasUnrunSave && (
-          <div className="pipeline-visual-run__drift" role="status">
-            <span className="pipeline-visual-run__drift-icon" aria-hidden>
-              !
-            </span>
-            <div className="pipeline-visual-run__drift-body">
-              <span className="pipeline-visual-run__drift-title">
-                在线配置比本次运行更新
-              </span>
-              <span className="pipeline-visual-run__drift-desc">
-                {configDrift.savedAt.slice(0, 16)} 保存的 {configDrift.pendingChangeCount} 项改动尚未被任何运行带走。
-                「重新运行」会沿用配置 {usedVersion?.version ?? ''} 复现这次运行，不含这些改动；
-                想用新配置请点「运行」。
-              </span>
-            </div>
-            <button
-              type="button"
-              className="pipeline-visual-run__drift-action"
-              onClick={() => void handleRun('online')}
-              disabled={runningSource !== null}
-            >
-              用在线配置运行
-              <RightOutlined className="pipeline-visual-run__drift-action-arrow" />
-            </button>
-          </div>
-        )}
       </div>
 
       <Tabs

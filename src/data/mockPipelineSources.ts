@@ -202,6 +202,13 @@ export type TriggerEventKey =
 export interface TriggerEventDef {
   key: TriggerEventKey;
   label: string;
+  /**
+   * 写进构建上下文 `AGILE_TRIGGER_EVENT` 的取值。
+   * 与 label 分开是因为界面文案要读得通（「创建/更新合并请求」），
+   * 而取值要让脚本里写 case 时更短（`创建/更新PR`）。改取值等于改对外契约，
+   * 因此必须显式写在这里，不能靠 label 拼接。
+   */
+  triggerValue: string;
   tip?: string;
   rules: TriggerRuleDef[];
 }
@@ -229,6 +236,8 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
     {
       key: 'codeCommit',
       label: '代码提交',
+      triggerValue: 'CODE_COMMIT',
+      tip: '命中分支匹配规则、提交文件/目录匹配规则或提交信息匹配规则时触发',
       rules: [
         {
           key: 'branchMatchRules',
@@ -254,6 +263,8 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
     {
       key: 'createUpdatePR',
       label: '创建/更新合并请求',
+      triggerValue: 'CREATE_UPDATE_PR',
+      tip: '往命中的目标分支创建或更新合并请求时触发',
       rules: [
         {
           key: 'prTargetBranchRules',
@@ -273,6 +284,8 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
     {
       key: 'createTag',
       label: '创建标签',
+      triggerValue: 'CREATE_TAG',
+      tip: '创建命中标签匹配规则的标签时触发',
       rules: [
         {
           key: 'tagMatchRules',
@@ -287,7 +300,8 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
     {
       key: 'artifactPush',
       label: '制品更新',
-      tip: '制品库中有新版本上传时触发',
+      triggerValue: 'ARTIFACT_UPDATE',
+      tip: '命中路径的制品有新版本上传、移动、复制、删除或属性变更时触发',
       rules: [
         {
           key: 'artifactPathMatchRules',
@@ -302,13 +316,14 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
   pipeline: [
     {
       key: 'pipelineSucceeded',
-      label: '子流水线完成',
-      tip: '被引用的流水线跑完后触发当前流水线',
+      label: '上游流水线完成',
+      triggerValue: 'UPSTREAM_PIPELINE_DONE',
+      tip: '被引用的上游流水线跑完（含失败）时触发当前流水线',
       rules: [
         {
           key: 'childBranchMatchRules',
           label: '分支匹配规则',
-          tip: '子流水线在命中分支上运行完成才触发，留空表示任意分支',
+          tip: '上游流水线在命中分支上运行完成才触发，留空表示任意分支',
           placeholder: '请输入分支名或通配规则',
         },
       ],
@@ -318,7 +333,8 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
     {
       key: 'deliveryChanged',
       label: '交付单变更',
-      tip: '集成交付单状态变化时触发',
+      triggerValue: 'DELIVERY_ORDER_CHANGED',
+      tip: '集成交付单状态变化且命中环境匹配规则时触发',
       rules: [
         {
           key: 'deliveryEnvMatchRules',
@@ -336,6 +352,7 @@ const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
   {
     key: 'patchsetUpload',
     label: '补丁集上传',
+    triggerValue: 'PATCHSET_UPLOAD',
     tip: '上传新的变更或给已有变更追加补丁集时触发，用于合入前门禁验证',
     rules: [
       {
@@ -368,7 +385,8 @@ const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
   {
     key: 'changeMerged',
     label: '变更合入',
-    tip: '变更合入目标分支后触发，用于合入后的正式构建与制品产出',
+    triggerValue: 'CHANGE_MERGED',
+    tip: '变更合入目标分支后触发，用于合入后的正式构建',
     rules: [
       {
         key: 'gMergedBranchRules',
@@ -381,7 +399,8 @@ const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
   {
     key: 'branchPush',
     label: '分支直推',
-    tip: '未经评审直接推送分支时触发；与「变更合入」分开配置，避免绕过评审的推送被当作合规合入',
+    triggerValue: 'BRANCH_PUSH',
+    tip: '未经评审直接推送分支时触发，与「变更合入」分开配置',
     rules: [
       {
         key: 'gPushBranchRules',
@@ -394,6 +413,7 @@ const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
   {
     key: 'createTag',
     label: '创建标签',
+    triggerValue: 'CREATE_TAG',
     rules: [
       {
         key: 'tagMatchRules',
@@ -420,6 +440,104 @@ export const TRIGGER_EVENTS_BY_KIND: Record<PipelineSourceKind, TriggerEventDef[
 /** 取某类型源可用的触发事件 */
 export function getTriggerEvents(kind: PipelineSourceKind): TriggerEventDef[] {
   return TRIGGER_EVENTS_BY_KIND[kind] ?? [];
+}
+
+/**
+ * 某事件「出自哪几类源」—— 用一句话写清楚，给参数文档的「出自哪类源」列用。
+ *
+ * 从 TRIGGER_EVENTS_BY_KIND 反查而不是手写，是因为同一个事件可能被多类源共享
+ * （代码提交同时出现在代码库 / GitLab / SVN），手写一份清单迟早和源卡对不上。
+ * 名字取自 PIPELINE_SOURCE_KIND_META 的 label，与源卡上的叫法天然一致。
+ */
+export function describeEventSourceKinds(triggerValue: string): string {
+  const kinds = (Object.keys(TRIGGER_EVENTS_BY_KIND) as PipelineSourceKind[]).filter(
+    (kind) =>
+      !PARAM_DOC_HIDDEN_KINDS.includes(kind) &&
+      TRIGGER_EVENTS_BY_KIND[kind].some((event) => event.triggerValue === triggerValue),
+  );
+  return kinds.map((kind) => PIPELINE_SOURCE_KIND_META[kind].label).join(' / ');
+}
+
+/**
+ * 参数文档里不展示的事件所出自的源。
+ *
+ * Gerrit 目前不在参数文档的取值表里露出：它的「补丁集上传 / 变更合入 / 分支直推」
+ * 是评审流程内部的概念，列进枚举会让只用代码库的用户去判断一堆用不上的分支。
+ * 注意这**只是文档展示口径**，`TRIGGER_EVENTS_BY_KIND` 里 Gerrit 的事件照旧存在 ——
+ * Gerrit 源卡片上仍然要能勾选，删掉会直接让这类源配不了自动触发。
+ */
+const PARAM_DOC_HIDDEN_KINDS: PipelineSourceKind[] = ['gerrit'];
+
+/**
+ * 触发事件取值清单（`AGILE_TRIGGER_EVENT` 的枚举）。
+ *
+ * 直接从源的事件定义派生：清单就是各类源上能勾选的事件，
+ * 两边各写一份必然漂移（改了一处忘了另一处，参数文档就会教用户勾一个不存在的选项）。
+ * 用 triggerValue 去重 —— Gerrit 和代码库都有「创建标签」，对外是同一个取值。
+ */
+export interface PipelineTriggerEventValueDef {
+  value: string;
+  label: string;
+  sourceLabel: string;
+  description: string;
+}
+
+export const PIPELINE_TRIGGER_EVENT_VALUES: PipelineTriggerEventValueDef[] = (() => {
+  const seen = new Set<string>();
+  const out: PipelineTriggerEventValueDef[] = [];
+  for (const kind of Object.keys(TRIGGER_EVENTS_BY_KIND) as PipelineSourceKind[]) {
+    if (PARAM_DOC_HIDDEN_KINDS.includes(kind)) continue;
+    for (const event of TRIGGER_EVENTS_BY_KIND[kind]) {
+      if (seen.has(event.triggerValue)) continue;
+      seen.add(event.triggerValue);
+      out.push({
+        value: event.triggerValue,
+        label: event.label,
+        sourceLabel: describeEventSourceKinds(event.triggerValue),
+        description: event.tip ?? '',
+      });
+    }
+  }
+  return out;
+})();
+
+/**
+ * 按 key 取事件取值（`AGILE_TRIGGER_EVENT` 的对外字符串）。
+ *
+ * 运行记录里要写「这次是代码提交还是 PR 触发的」，写字符串很容易和源上的 label 漂移；
+ * 这里给一份 key → triggerValue 的索引，运行侧取的都是同一份定义。
+ */
+export function getTriggerValue(key: TriggerEventKey): string {
+  for (const kind of Object.keys(TRIGGER_EVENTS_BY_KIND) as PipelineSourceKind[]) {
+    const hit = TRIGGER_EVENTS_BY_KIND[kind].find((event) => event.key === key);
+    if (hit) return hit.triggerValue;
+  }
+  return '';
+}
+
+/**
+ * 按**取值**取事件展示名。
+ *
+ * `AGILE_TRIGGER_EVENT` 的取值已经改成英文常量（`CODE_COMMIT` 这类），
+ * 界面上不能直接甩给用户看，展示前要用这个翻回中文。
+ * 查的是 `TRIGGER_EVENTS_BY_KIND` 全量定义而不是参数文档清单 ——
+ * 后者为 Gerrit 做了过滤，用它会导致 Gerrit 运行记录的触发事件显示成英文常量。
+ */
+export function getTriggerEventLabelByValue(triggerValue: string): string {
+  for (const kind of Object.keys(TRIGGER_EVENTS_BY_KIND) as PipelineSourceKind[]) {
+    const hit = TRIGGER_EVENTS_BY_KIND[kind].find((event) => event.triggerValue === triggerValue);
+    if (hit) return hit.label;
+  }
+  return triggerValue;
+}
+
+/** 按 key 取事件展示名（「创建/更新合并请求」这类读得通的写法） */
+export function getTriggerEventLabel(key: TriggerEventKey): string {
+  for (const kind of Object.keys(TRIGGER_EVENTS_BY_KIND) as PipelineSourceKind[]) {
+    const hit = TRIGGER_EVENTS_BY_KIND[kind].find((event) => event.key === key);
+    if (hit) return hit.label;
+  }
+  return '';
 }
 
 /** 是否 Gerrit 源（决定是否展示投票回写配置） */

@@ -3,11 +3,15 @@ import type {
   OrchestrationStage,
   OrchestrationTask,
   StageExecutionMode,
+  StageParam,
+  StageRunPolicy,
+  StageTriggerPolicy,
   TaskAdvancedConfig,
   TaskArch,
   TaskCacheConfig,
   TaskResourceSpec,
 } from '../data/mockPipelineOrchestration';
+import { DEFAULT_STAGE_TRIGGER } from '../data/mockPipelineOrchestration';
 import type {
   PipelinePostCall,
   PipelineStageSummary,
@@ -33,6 +37,22 @@ const STAGE_MODE_KEY = 'executionMode';
 
 /** 阶段与前一个阶段的关系（并行时写入；串行是默认值，不写） */
 const STAGE_LINK_MODE_KEY = 'stageLinkMode';
+
+/**
+ * 阶段参数段名。
+ * 与 name / jobs 平级，作用于本阶段内的任务；与流水线级的 `variables`
+ * 以及参数设计页的 `x-pipe-parameters` 都不在一层，互不干扰。
+ */
+const STAGE_PARAMS_KEY = 'parameters';
+
+/** 阶段触发策略段名（auto / manual 两个布尔） */
+const STAGE_TRIGGER_KEY = 'trigger';
+
+/** 阶段跳过开关（true 时写入） */
+const STAGE_SKIP_KEY = 'skip';
+
+/** 阶段执行条件表达式 */
+const STAGE_RUN_CONDITION_KEY = 'runCondition';
 
 /** 后置调用在 YAML 中的段名：与 stages / sources 平级，因为它作用于整条流水线 */
 const POST_CALLS_KEY = 'postCalls';
@@ -214,7 +234,47 @@ export function buildYamlFromOrchestration(
       jobs[sanitizeId(task.id)] = job;
     });
 
-    const stageDoc: Record<string, unknown> = { name: stage.name, jobs };
+    /*
+     * 阶段自身的配置（名称 / 参数 / 触发 / 运行策略）排在 jobs 之前。
+     * jobs 往往有几十行，夹在中间会把「这个阶段叫什么、怎么跑」和它的任务列表隔开，
+     * 读的人得来回翻；同时保持 name → jobs → executionMode 的既有相对顺序不变，
+     * 免得版本记录里的 YAML 差异因为改序而多出一堆噪声。
+     */
+    const stageDoc: Record<string, unknown> = { name: stage.name };
+
+    /*
+     * 阶段参数：名称为空的行不写 —— 抽屉里新加一行还没填时会在状态里留一条空记录，
+     * 落进 YAML 就变成 `"": ""` 这种噪声，还可能被下游当成合法变量名。
+     */
+    if (stage.params && stage.params.length > 0) {
+      const paramsDoc: Record<string, string> = {};
+      for (const param of stage.params) {
+        const key = param.key.trim();
+        if (key) paramsDoc[key] = param.value;
+      }
+      if (Object.keys(paramsDoc).length > 0) stageDoc[STAGE_PARAMS_KEY] = paramsDoc;
+    }
+
+    /*
+     * 触发策略：两个开关都等于默认值（自动触发开、手动触发关）时不写，
+     * 与 executionMode / stageLinkMode 同一套「只落非默认值」的取舍，
+     * 避免每个阶段都拖一段 `trigger: {auto: true, manual: false}` 的样板。
+     */
+    if (
+      stage.trigger &&
+      (stage.trigger.auto !== DEFAULT_STAGE_TRIGGER.auto ||
+        stage.trigger.manual !== DEFAULT_STAGE_TRIGGER.manual)
+    ) {
+      stageDoc[STAGE_TRIGGER_KEY] = { auto: stage.trigger.auto, manual: stage.trigger.manual };
+    }
+
+    // 运行策略：跳过与执行条件彼此独立，可以同时配
+    if (stage.run?.skipped) stageDoc[STAGE_SKIP_KEY] = true;
+    if (stage.run?.runCondition?.trim()) {
+      stageDoc[STAGE_RUN_CONDITION_KEY] = stage.run.runCondition.trim();
+    }
+
+    stageDoc.jobs = jobs;
     stageDoc[STAGE_MODE_KEY] = stage.mode;
     // 与前一个阶段的串行关系是默认值，不写；只有并行才显式声明，避免 YAML 冗余
     if (stage.linkMode === 'parallel') stageDoc[STAGE_LINK_MODE_KEY] = 'parallel';
@@ -267,6 +327,59 @@ function buildTaskAdvancedFromJob(job: Record<string, unknown>): TaskAdvancedCon
   return Object.keys(advanced).length > 0 ? advanced : undefined;
 }
 
+/**
+ * 阶段 `parameters` 段 → 阶段参数列表。
+ *
+ * 与写入侧对应：写入时按「参数名 → 参数值」的映射落盘，回读时按同一顺序还原。
+ * id 只在画布内部用于列表 key 与增删定位，带阶段前缀保证跨阶段唯一。
+ */
+function buildStageParamsFromDoc(
+  stageId: string,
+  raw: unknown,
+): StageParam[] | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length === 0) return undefined;
+  return entries.map(([key, value], index) => ({
+    id: `stage-param-${stageId}-${index + 1}`,
+    key,
+    value: String(value ?? ''),
+  }));
+}
+
+/**
+ * 阶段 `trigger` 段 → 触发策略。
+ *
+ * 只在脚本里显式写了 trigger 段时才返回对象：
+ * 没写代表「用平台默认」，抽屉里如果凭空补出一个对象，保存时又会把默认值写回 YAML，
+ * 表现为「打开一次配置，脚本就多出一段」。
+ * 段内缺哪个开关就按默认补哪个，容忍手写的残缺配置。
+ */
+function buildStageTriggerFromDoc(raw: unknown): StageTriggerPolicy | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const doc = raw as Record<string, unknown>;
+  return {
+    auto: typeof doc.auto === 'boolean' ? doc.auto : DEFAULT_STAGE_TRIGGER.auto,
+    manual: typeof doc.manual === 'boolean' ? doc.manual : DEFAULT_STAGE_TRIGGER.manual,
+  };
+}
+
+/**
+ * 阶段 `skip` / `runCondition` → 运行策略。
+ * 两者都没有时返回 undefined，避免给每个阶段挂一个空对象。
+ */
+function buildStageRunFromDoc(
+  skipRaw: unknown,
+  conditionRaw: unknown,
+): StageRunPolicy | undefined {
+  const run: StageRunPolicy = {};
+  if (skipRaw === true) run.skipped = true;
+  if (typeof conditionRaw === 'string' && conditionRaw.trim()) {
+    run.runCondition = conditionRaw.trim();
+  }
+  return Object.keys(run).length > 0 ? run : undefined;
+}
+
 /** YAML 文本 → 编排画布（阶段顺序与 dependsOn 反推编排方式） */
 export function parseOrchestrationFromYaml(yamlText: string): OrchestrationStage[] {
   try {
@@ -279,6 +392,10 @@ export function parseOrchestrationFromYaml(yamlText: string): OrchestrationStage
           executionMode?: string;
           stageLinkMode?: string;
           approval?: string;
+          parameters?: unknown;
+          trigger?: unknown;
+          skip?: unknown;
+          runCondition?: unknown;
         }
       >;
     };
@@ -353,6 +470,9 @@ export function parseOrchestrationFromYaml(yamlText: string): OrchestrationStage
         mode,
         linkMode: stage?.stageLinkMode === 'parallel' ? 'parallel' : 'serial',
         needsApproval: stage?.approval === 'required',
+        params: buildStageParamsFromDoc(stageId, stage?.parameters),
+        trigger: buildStageTriggerFromDoc(stage?.trigger),
+        run: buildStageRunFromDoc(stage?.skip, stage?.runCondition),
         tasks,
       };
     });

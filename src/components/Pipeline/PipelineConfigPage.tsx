@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Drawer, Form, Input, InputNumber, Segmented, Select, Tooltip, Modal } from 'antd';
+import {
+  App,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Popover,
+  Segmented,
+  Select,
+  Tooltip,
+  Modal,
+} from 'antd';
 import {
   ApartmentOutlined,
   ArrowLeftOutlined,
   CodeOutlined,
-  HistoryOutlined,
+  InfoCircleOutlined,
   LockOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
   RightOutlined,
-  RobotOutlined,
 } from '@ant-design/icons';
+import { AiSparkIcon } from '../Shared/AiSparkIcon';
 import {
   DEFAULT_YAML_PIPELINE_TEMPLATE,
   type PipelineConfigMode,
@@ -24,6 +36,7 @@ import {
   RuntimeConfigGroup,
   TemplateSyncGroup,
   TriggerConfigGroup,
+  TriggerOverviewGroup,
   TriggerScheduleGroup,
 } from './PipelineAdvancedConfigPanel';
 import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
@@ -38,6 +51,13 @@ import {
   readVariablesFromYaml,
   writeVariablesToYaml,
 } from '../../utils/pipelineVariablesYaml';
+import {
+  FULL_CONFIG_SECTIONS,
+  mergeFullConfigIntoYaml,
+  readMetaFromYaml,
+  readNotifyRulesFromYaml,
+  readRuntimeFromYaml,
+} from '../../utils/pipelineFullConfigYaml';
 import {
   checkSwitchToVisual,
   diffDefaultsAddedByCanvas,
@@ -55,7 +75,6 @@ import { PipelineYamlEditor } from './PipelineYamlEditor';
 import { PipelinePluginPanel } from './PipelinePluginPanel';
 import type { PipelinePluginCatalogItem } from '../../data/mockPipelinePluginCatalog';
 import { parse, stringify } from 'yaml';
-import { PipelineGraphPreviewModal } from './PipelineGraphPreviewModal';
 import { PipelineGlobalVariables } from './PipelineGlobalVariables';
 import { PipelineRunModal } from './PipelineRunModal';
 import type { RunConfirmPayload } from './PipelineRunModal';
@@ -100,8 +119,11 @@ type ConfigView = 'config' | 'assistant' | 'versions';
  *
  * 「参数设计」保持独立页签：它是一张全宽多维表格，与画布上下摞在一起时两边都伸不开
  * （参数多要滚、画布矮到看不见泳道），拆开各自都能吃满高度。
- * 配置方式（图形化 / YAML）的切换放在「流程编排」页内，YAML 下参数页转为只读，
- * 参数以 YAML 的 variables 段为准。
+ *
+ * 配置方式（图形化 / YAML）的切换器在**视图栏右端**，不在页签行里：
+ * 图形化能配的每一项在 YAML 中都有对应段（含基础信息、触发运行、通知、后置调用），
+ * 所以它决定的是「这五个页签出不出来」，而不是「流程编排页长什么样」。
+ * 切到 YAML 后页签整体让位，整页交给一份脚本。
  */
 const CONFIG_TABS: { key: ConfigTab; label: string }[] = [
   { key: 'basic', label: '基础配置' },
@@ -111,10 +133,15 @@ const CONFIG_TABS: { key: ConfigTab; label: string }[] = [
   { key: 'notify', label: '通知及高级配置' },
 ];
 
+/** 仅保存的快捷键：菜单提示要跟着平台走，否则 Windows 用户会照着 ⌘ 去按 */
+const SAVE_SHORTCUT_LABEL =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ? '⌘S'
+    : 'Ctrl+S';
+
 interface PipelineConfigPageProps {
   pipeline?: PipelineItem;
   configMode: PipelineConfigMode;
-  isNew: boolean;
   aiCreateMode?: boolean;
   autoOpenAssistant?: boolean;
   /** 来自「帮我修复」的修复上下文：进入即按步骤发起一轮修复 */
@@ -257,7 +284,6 @@ function buildInitialSources(pipeline: PipelineItem | undefined, yamlText: strin
 export function PipelineConfigPage({
   pipeline,
   configMode: initialMode,
-  isNew,
   aiCreateMode,
   autoOpenAssistant,
   fixRequest,
@@ -287,7 +313,6 @@ export function PipelineConfigPage({
   );
   const [yamlText, setYamlText] = useState(() => buildInitialYaml(pipeline, createSeed));
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [sourceDrawerOpen, setSourceDrawerOpen] = useState(false);
   const [createFlowDone, setCreateFlowDone] = useState(false);
   const [assistantSession, setAssistantSession] = useState<PipelineAiAssistantSession>(() =>
@@ -315,6 +340,17 @@ export function PipelineConfigPage({
    */
   const [orchestrationStages, setOrchestrationStages] = useState<OrchestrationStage[]>(() => {
     if (createSeed) return createSeed.stages;
+    /*
+     * 优先按 yamlContent 反推画布，而不是按 pipeline.stages 摘要。
+     *
+     * 摘要只有 id / name / jobs 三项，阶段级的编排方式、审批、以及本次新增的
+     * 阶段参数 / 触发策略 / 运行策略都不在里面 —— 拿它初始化，等于「保存过的东西
+     * 再打开就没了」，而这些配置在 YAML 里明明都写着。
+     * yamlContent 缺失或解析不出阶段时，才退回摘要。
+     */
+    const fromYaml = pipeline?.yamlContent ? parseOrchestrationFromYaml(pipeline.yamlContent) : [];
+    if (fromYaml.length > 0) return fromYaml;
+
     const fromPipeline = pipeline ? buildOrchestrationFromStages(pipeline.stages) : [];
     return fromPipeline.length > 0
       ? fromPipeline
@@ -322,6 +358,23 @@ export function PipelineConfigPage({
   });
   /** 画布有未保存改动（保存后复位） */
   const [orchestrationDirty, setOrchestrationDirty] = useState(false);
+  /**
+   * 表单侧改动标脏。
+   *
+   * 已核对 @rc-component/form（rc-field-form）实现：onValuesChange 只在 updateValue
+   * ——也就是用户输入——里调用；setFieldsValue 走的是 notifyObservers + notifyWatch，
+   * **不会**回触发 onValuesChange。
+   * 所以载入流水线数据、YAML 转图形化时回填表单、AI 生成后回写名称都不会误标脏，
+   * 不需要额外的「程序化回填」闸门。升级 antd 时若这条行为变了，需要重新确认。
+   */
+  const markDirtyFromForm = useCallback(() => {
+    setOrchestrationDirty(true);
+  }, []);
+  /** 参数设计改动标脏：该组件不走 Form，得单独接管 */
+  const handleGlobalVariablesChange = useCallback((next: typeof globalVariables) => {
+    setGlobalVariables(next);
+    setOrchestrationDirty(true);
+  }, []);
   /**
    * 后置调用：流水线末端向外发起的接口调用。
    * 与「通知配置」分开管 —— 通知发给⼈，后置调用交给系统，配置对象与时机都不同。
@@ -491,10 +544,15 @@ export function PipelineConfigPage({
   /**
    * 切换配置方式：双向同步 + 切换前告知。
    *
+   * 配置方式管辖**整页配置**，不是只管编排页：图形化能填的每一项（基础信息、
+   * 参数、代码源与事件触发、触发与运行、通知、阶段与任务、后置调用），YAML 里
+   * 都有对应写法。所以切换时不是「只搬 stages」，而是把两侧配置整体对齐。
+   *
    * 图形化 → YAML：
-   *   写 stages / postCalls / variables 三段，并补上画布隐含的默认声明
-   *   （executionMode、approval、plugin 兜底等），这些是用户没写过但会出现在
-   *   YAML 里的内容，必须提前说明，否则会以为是系统改错了。
+   *   写 stages / postCalls / variables / sources / x-pipe-meta / x-pipe-trigger /
+   *   x-pipe-notify 七段，并补上画布隐含的默认声明（executionMode、approval、
+   *   plugin 兜底等），这些是用户没写过但会出现在 YAML 里的内容，必须提前说明，
+   *   否则会以为是系统改错了。
    *
    * YAML → 图形化：
    *   1) YAML 校验不通过 → 直接阻断，不允许切换（错误定位留在编辑器里）；
@@ -507,12 +565,30 @@ export function PipelineConfigPage({
       if (next === orchestrationMode) return;
 
       if (next === 'yaml') {
-        const name = basicForm.getFieldValue('name') ?? pipeline?.name;
+        const basicValues = basicForm.getFieldsValue();
+        const advancedValues = advancedForm.getFieldsValue(true);
         // 先把参数写进 YAML，再合并画布结构（合并会保留已有 variables 段）
         const withVariables = writeVariablesToYaml(yamlText, globalVariables);
-        const nextYaml = mergeOrchestrationIntoYaml(withVariables, orchestrationStages, {
-          pipelineName: name,
+        const withStages = mergeOrchestrationIntoYaml(withVariables, orchestrationStages, {
+          pipelineName: basicValues.name ?? pipeline?.name,
           postCalls,
+          sources: buildSourcesDoc(sources),
+        });
+        // 表单侧的其余三块（基础信息 / 触发与运行 / 通知）同样落进同一份脚本
+        const nextYaml = mergeFullConfigIntoYaml(withStages, {
+          meta: {
+            groupName: basicValues.groupName,
+            tags: basicValues.tags,
+            securityClassification: basicValues.securityClassification,
+            confidentialityPeriod: basicValues.confidentialityPeriod,
+          },
+          runtime: {
+            cron: advancedValues.cron,
+            webhookUrl: advancedValues.webhookUrl,
+            concurrency: advancedValues.concurrency,
+            timeoutMinutes: advancedValues.timeoutMinutes,
+          },
+          notify: advancedValues.notifyRules ?? [],
         });
         const defaults = diffDefaultsAddedByCanvas(orchestrationStages);
         setYamlText(nextYaml);
@@ -536,14 +612,15 @@ export function PipelineConfigPage({
                   ))}
                 </ul>
                 <p className="pipeline-config__switch-modal-note">
-                  流程与参数已按当前图形化配置写入，可直接编辑；切回图形化时会重新按画布解析。
+                  图形化里的全部配置（基础信息 / 参数 / 代码源 / 触发与运行 / 通知 / 阶段与任务 / 后置调用）
+                  已写入同一份脚本，可直接编辑；切回图形化时会重新解析回表单与画布。
                 </p>
               </div>
             ),
             okText: '知道了',
           });
         } else {
-          message.success('已调整图形化流水线流程及参数，并写入 YAML');
+          message.success('已把图形化的全部配置写入 YAML');
         }
         return;
       }
@@ -600,8 +677,37 @@ export function PipelineConfigPage({
         const restored = readVariablesFromYaml(sourceYaml);
         if (restored.length > 0) setGlobalVariables(restored);
 
+        // 基础信息 / 触发与运行 / 通知：脚本里写了的就回填，没写的保持表单原值
+        // （回填走 setFieldsValue，不回触发 onValuesChange，因此不会误标脏）
+        const meta = readMetaFromYaml(sourceYaml);
+        if (meta) {
+          basicForm.setFieldsValue({
+            ...(meta.groupName ? { groupName: meta.groupName } : {}),
+            ...(meta.tags ? { tags: meta.tags } : {}),
+            ...(meta.securityClassification
+              ? { securityClassification: meta.securityClassification }
+              : {}),
+            ...(meta.confidentialityPeriod !== undefined
+              ? { confidentialityPeriod: meta.confidentialityPeriod }
+              : {}),
+          });
+        }
+        const runtime = readRuntimeFromYaml(sourceYaml);
+        if (runtime) {
+          advancedForm.setFieldsValue({
+            ...(runtime.cron !== undefined ? { cron: runtime.cron } : {}),
+            ...(runtime.webhookUrl !== undefined ? { webhookUrl: runtime.webhookUrl } : {}),
+            ...(runtime.concurrency !== undefined ? { concurrency: runtime.concurrency } : {}),
+            ...(runtime.timeoutMinutes !== undefined
+              ? { timeoutMinutes: runtime.timeoutMinutes }
+              : {}),
+          });
+        }
+        const notifyRules = readNotifyRulesFromYaml(sourceYaml);
+        if (notifyRules) advancedForm.setFieldsValue({ notifyRules });
+
         setOrchestrationMode('visual');
-        message.success('已调整 YAML 流程与参数，并转为图形化流水线');
+        message.success('已把 YAML 中的配置回填到图形化各页签');
       };
 
       // 2) 有画布承载不了的内容：逐条列出，用户确认后才丢弃
@@ -651,7 +757,9 @@ export function PipelineConfigPage({
       yamlText,
       orchestrationStages,
       postCalls,
+      sources,
       basicForm,
+      advancedForm,
       pipeline?.name,
       globalVariables,
       validationErrors,
@@ -685,17 +793,44 @@ export function PipelineConfigPage({
       ? readVariablesFromYaml(yamlText)
       : globalVariables;
 
-    // 图形化模式：画布是唯一数据源，保存时把画布结构与后置调用写回同一份 YAML，
-    // 这样切到 YAML 视图时看到的就是画布当前状态
+    /**
+     * YAML 模式：脚本是唯一数据源，基础信息 / 触发与运行 / 通知一律从脚本回读，
+     * 不能继续用表单里的值 —— 否则用户在 YAML 中改了密级或通知，保存后又被旧的
+     * 表单值盖回去，等于「改了不生效」。
+     */
+    const yamlMeta = isYamlMode ? readMetaFromYaml(yamlText) : undefined;
+    const yamlRuntime = isYamlMode ? readRuntimeFromYaml(yamlText) : undefined;
+    /** 脚本里没写 `x-pipe-notify` 段时返回 undefined：视为「这份 YAML 不管通知」，保留原值 */
+    const yamlNotify = isYamlMode ? readNotifyRulesFromYaml(yamlText) : undefined;
+
+    // 图形化模式：表单与画布是唯一数据源，保存时把整套配置写回同一份 YAML，
+    // 这样切到 YAML 视图时看到的就是图形化里的当前状态
     const visualYaml =
       !isYamlMode
-        ? mergeOrchestrationIntoYaml(
-            writeVariablesToYaml(yamlText, globalVariables),
-            orchestrationStages,
+        ? mergeFullConfigIntoYaml(
+            mergeOrchestrationIntoYaml(
+              writeVariablesToYaml(yamlText, globalVariables),
+              orchestrationStages,
+              {
+                pipelineName: basicValues.name,
+                postCalls,
+                sources: buildSourcesDoc(sources),
+              },
+            ),
             {
-              pipelineName: basicValues.name,
-              postCalls,
-              sources: buildSourcesDoc(sources),
+              meta: {
+                groupName: basicValues.groupName,
+                tags: basicValues.tags,
+                securityClassification: basicValues.securityClassification,
+                confidentialityPeriod: basicValues.confidentialityPeriod,
+              },
+              runtime: {
+                cron: advancedValues.cron,
+                webhookUrl: advancedValues.webhookUrl,
+                concurrency: advancedValues.concurrency,
+                timeoutMinutes: advancedValues.timeoutMinutes,
+              },
+              notify: advancedValues.notifyRules ?? [],
             },
           )
         : yamlText;
@@ -711,14 +846,24 @@ export function PipelineConfigPage({
     onSave({
       configMode: orchestrationMode,
       name: isYamlMode ? (parsePipelineName(yamlText) ?? basicValues.name) : basicValues.name,
-      groupName: basicValues.groupName,
-      tags: basicValues.tags,
-      securityClassification: basicValues.securityClassification,
-      confidentialityPeriod: basicValues.confidentialityPeriod,
+      groupName: yamlMeta?.groupName ?? basicValues.groupName,
+      tags: yamlMeta?.tags ?? basicValues.tags,
+      securityClassification: yamlMeta?.securityClassification ?? basicValues.securityClassification,
+      confidentialityPeriod:
+        yamlMeta?.confidentialityPeriod !== undefined
+          ? yamlMeta.confidentialityPeriod
+          : basicValues.confidentialityPeriod,
       // templateAutoSync 随「模板同步配置」回到本页签，取值来源改回 advancedValues
       advancedConfig: {
         ...DEFAULT_PIPELINE_ADVANCED_CONFIG,
         ...advancedValues,
+        ...(yamlRuntime?.cron !== undefined ? { cron: yamlRuntime.cron } : {}),
+        ...(yamlRuntime?.webhookUrl !== undefined ? { webhookUrl: yamlRuntime.webhookUrl } : {}),
+        ...(yamlRuntime?.concurrency !== undefined ? { concurrency: yamlRuntime.concurrency } : {}),
+        ...(yamlRuntime?.timeoutMinutes !== undefined
+          ? { timeoutMinutes: yamlRuntime.timeoutMinutes }
+          : {}),
+        ...(yamlNotify ? { notifyRules: yamlNotify } : {}),
         // 模板引用是流水线的既有归属，不在本页编辑，保存时原样保留
         templateId: pipeline?.advancedConfig?.templateId,
         templateAutoSync: !!advancedValues.templateAutoSync,
@@ -766,6 +911,62 @@ export function PipelineConfigPage({
     setRunModalOpen(true);
   };
 
+  /**
+   * ⌘S / Ctrl+S = 仅保存。
+   *
+   * 「仅保存」收进 split 下拉后不能变成两次点击 —— 天天按保存的人会立刻骂回来。
+   * 只在本页配置态生效：切到 AI 助手 / 版本记录时让位给那些页面自己的快捷键语义，
+   * 也避免在运行确认弹窗里误触保存。
+   */
+  useEffect(() => {
+    if (view !== 'config' || runModalOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
+      // 拦住浏览器「保存网页」：这是用户按 ⌘S 时唯一想做的事
+      event.preventDefault();
+      handleSave();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSave, view, runModalOpen]);
+
+  /**
+   * 带未保存改动离开本页时的确认。
+   *
+   * 本页是整页 YAML 编辑器，返回列表会直接卸载组件、丢掉编辑缓冲区 ——
+   * 而「YAML 转图形化会有损」这种事反而做了逐条确认，说明团队认可这类拦截的必要性。
+   * 所以返回按钮与面包屑统一走这里，别让最常见的丢改动路径没有保护。
+   */
+  const confirmLeaveIfDirty = (proceed: () => void) => {
+    if (!orchestrationDirty) {
+      proceed();
+      return;
+    }
+    modal.confirm({
+      title: '有未保存的改动',
+      content: '离开本页后这些改动会丢失，未保存的内容不会带回流水线列表。',
+      okText: '放弃改动并离开',
+      okButtonProps: { danger: true },
+      cancelText: '留在本页',
+      onOk: proceed,
+    });
+  };
+
+  /**
+   * 关标签 / 刷新的兜底：浏览器只给一次原生确认，文案无法自定义，
+   * 但这是唯一能拦住「直接关掉页面」的手段，有胜于无。
+   */
+  useEffect(() => {
+    if (!orchestrationDirty) return undefined;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // 部分浏览器仍要求写 returnValue 才会拦截
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [orchestrationDirty]);
+
   const handleRunConfirm = ({ overrides, patchset }: RunConfirmPayload) => {
     setRunModalOpen(false);
     const count = Object.keys(overrides).length;
@@ -800,17 +1001,21 @@ export function PipelineConfigPage({
    * 为什么不能跟着 switch 分支走：切到「参数设计 / 流程编排」时 Form 会脱离 DOM，
    * 此时点保存，getFieldsValue() 只能拿到空对象 —— 基础配置与通知会被静默写空；
    * 同时 useForm 实例脱离 Form 会抛 "not connected to any Form element" 告警。
+   *
+   * 配置方式为 YAML 时整页由脚本承载，这些面板同样只是隐藏而不卸载，
+   * 否则 YAML 下保存时读不到「模板同步」这类不进脚本的平台侧设置。
    */
   const renderFormPanels = () => (
     <>
       <div
         className="pipeline-config__tab-panel pipeline-config__tab-panel--form"
-        hidden={activeTab !== 'basic'}
+        hidden={isYamlMode || activeTab !== 'basic'}
       >
         <Form
           form={basicForm}
           layout="vertical"
           className="pipeline-config__form"
+          onValuesChange={markDirtyFromForm}
         >
           <div className="pipeline-config__group">
             <h4 className="pipeline-config__group-title">基础信息</h4>
@@ -895,7 +1100,7 @@ export function PipelineConfigPage({
       */}
       <div
         className="pipeline-config__tab-panel pipeline-config__tab-panel--form"
-        hidden={activeTab !== 'trigger' && activeTab !== 'notify'}
+        hidden={isYamlMode || (activeTab !== 'trigger' && activeTab !== 'notify')}
       >
         <Form
           form={advancedForm}
@@ -906,9 +1111,23 @@ export function PipelineConfigPage({
             if ('templateAutoSync' in changed) {
               setTemplateAutoSync(!!changed.templateAutoSync);
             }
+            // 触发与运行 / 通知的字段改动此前不标脏，页头看不到「有未保存的改动」
+            markDirtyFromForm();
           }}
         >
           <div hidden={activeTab !== 'trigger'}>
+            {/*
+              触发能力按归属分层，不合并成一个方式列表：
+              顶端「触发方式一览」只读汇总源级自动触发 + 本页的定时 / 接口调用 + 常驻的手动运行，
+              让人一眼读完「有哪些入口能把它叫起来」；改值仍回各自入口（源卡 / 下方字段）。
+            */}
+            <TriggerOverviewGroup
+              sources={sources}
+              onOpenSourceDrawer={() => {
+                setSourceDrawerSourceId(undefined);
+                setSourceDrawerOpen(true);
+              }}
+            />
             <TriggerConfigGroup
               onOpenSourceDrawer={() => {
                 setSourceDrawerSourceId(undefined);
@@ -937,116 +1156,129 @@ export function PipelineConfigPage({
       case 'notify':
         return null;
 
-      /**
-       * 参数设计：全宽表格，独立页签各吃满高度。
-       * YAML 方式下参数以脚本 variables 段为准，这里转只读并说明原因，
-       * 不做「能改但保存后消失」的欺骗性交互。
-       */
+      /** 参数设计：全宽表格，独立页签各吃满高度 */
       case 'parameters':
         return (
           <div className="pipeline-config__tab-panel pipeline-config__tab-panel--wide">
-            <PipelineGlobalVariables
-              value={isYamlMode ? readVariablesFromYaml(yamlText) : globalVariables}
-              onChange={setGlobalVariables}
-              readOnly={isYamlMode}
-            />
+            <PipelineGlobalVariables value={globalVariables} onChange={handleGlobalVariablesChange} />
           </div>
         );
 
+      /**
+       * 流程编排：图形化模式下只给画布。
+       * 配置方式的切换器已上移到页头 —— 它管的是整页配置，不再只决定本页长相。
+       */
       case 'orchestration':
-        /**
-         * 配置方式只管本页：图形化给画布，YAML 给编辑器。
-         * 参数已挪回独立页签，画布因此能占满整页高度。
-         */
         return (
           <div className="pipeline-config__orchestration-split">
-            <div className="pipeline-config__mode-bar">
-              <span className="pipeline-config__mode-bar-label">配置方式</span>
-              <Segmented<PipelineConfigMode>
-                value={orchestrationMode}
-                onChange={handleModeChange}
-                options={[
-                  {
-                    value: 'visual',
-                    label: (
-                      <span className="pipeline-config__mode-option">
-                        <ApartmentOutlined />
-                        图形化
-                      </span>
-                    ),
-                  },
-                  {
-                    value: 'yaml',
-                    label: (
-                      <span className="pipeline-config__mode-option">
-                        <CodeOutlined />
-                        YAML
-                      </span>
-                    ),
-                  },
-                ]}
-              />
-              <span className="pipeline-config__mode-bar-hint">
-                {isYamlMode
-                  ? '流程在 YAML 中定义，参数见「参数设计」页，保存前会校验格式'
-                  : '画布编排流程；参数见「参数设计」页，内容实时写入 YAML'}
-              </span>
-            </div>
-
             <div className="pipeline-config__orchestration-main">
-              {isYamlMode ? (
-                <div className="pipeline-config__editor-pane">
-                  <PipelineYamlEditor
-                    value={yamlText}
-                    errors={validationErrors}
-                    onChange={setYamlText}
-                    onPreview={() => setPreviewOpen(true)}
-                  />
-                </div>
-              ) : (
-                <div className="pipeline-config__orchestration-visual">
-                  <PipelineVisualPlaceholder
-                      stages={orchestrationStages}
-                      sources={sources}
-                      dirty={orchestrationDirty}
-                      onOpenSourceDrawer={(sourceId) => {
-                        setSourceDrawerSourceId(sourceId);
-                        setSourceDrawerOpen(true);
-                      }}
-                      onStagesChange={(next) => {
-                        setOrchestrationStages(next);
-                        setOrchestrationDirty(true);
-                      }}
-                      postCalls={postCalls}
-                      onPostCallsChange={(next) => {
-                        setPostCalls(next);
-                        setOrchestrationDirty(true);
-                      }}
-                    />
-                </div>
-              )}
+              <div className="pipeline-config__orchestration-visual">
+                <PipelineVisualPlaceholder
+                  stages={orchestrationStages}
+                  sources={sources}
+                  dirty={orchestrationDirty}
+                  /*
+                   * 阶段配置抽屉要拿流水线级参数名来判定阶段参数是「覆盖」还是「新增」。
+                   * 用当前表单里的参数（而非流水线记录里的），保证刚在「参数设计」页
+                   * 改过名字就立刻反映到阶段参数的判定上。
+                   */
+                  pipelineVariableNames={globalVariables.map((item) => item.name)}
+                  onOpenSourceDrawer={(sourceId) => {
+                    setSourceDrawerSourceId(sourceId);
+                    setSourceDrawerOpen(true);
+                  }}
+                  onStagesChange={(next) => {
+                    setOrchestrationStages(next);
+                    setOrchestrationDirty(true);
+                  }}
+                  postCalls={postCalls}
+                  onPostCallsChange={(next) => {
+                    setPostCalls(next);
+                    setOrchestrationDirty(true);
+                  }}
+                />
+              </div>
             </div>
-            {/*
-              YAML 方式下的「任务」入口：这里没有画布，插件只能以 YAML 片段的形式插入。
-              图形化方式下由画布自己弹出选择面板（选中即建任务），不经过这里。
-            */}
-            {isYamlMode && (
-              <PipelinePluginPanel
-                open={pluginPanelOpen}
-                onClose={() => setPluginPanelOpen(false)}
-                onSelectPlugin={(plugin) => {
-                  setYamlText(appendPluginSnippetToYaml(yamlText, plugin));
-                  setPluginPanelOpen(false);
-                  message.success(`已插入「${plugin.name}」任务配置`);
-                }}
-              />
-            )}
           </div>
         );
       default:
         return null;
     }
   };
+
+  /**
+   * YAML 模式：整页由脚本承载。
+   *
+   * 图形化里的每一项配置在 YAML 中都有对应段，所以切到 YAML 后页签会整体让位 ——
+   * 保留页签却让每个页签都只读，会让人以为「还有一半配置改不了」；
+   * 直接给一整页编辑器，才是「这条流水线完全由脚本定义」的样子。
+   *
+   * 段落对照走 Popover 而不是平铺一行：八个段名横排要 1200px 以上，挤在一行会
+   * 溢出、折两行又会把编辑器往下推。收进弹出层后，常态只留一句说明。
+   */
+  const renderYamlMode = () => (
+    <div className="pipeline-config__yaml-mode">
+      <div className="pipeline-config__yaml-hint">
+        <span className="pipeline-config__yaml-hint-text">
+          本页脚本定义整条流水线，图形化里的全部配置都在这里
+        </span>
+        <span className="pipeline-config__yaml-hint-actions">
+          {/*
+           * 「插入任务」原本是右侧贴边的竖排悬浮球（position: fixed; right: 0; top: 50%），
+           * 常驻压住编辑器右边缘和滚动条。但它是个**插入动作** —— 该待的地方是编辑器
+           * 自己的工具条，而不是浮在内容上；收进这一行后，插入点离光标所在区域也更近。
+           */}
+          <button
+            type="button"
+            className="pipeline-config__yaml-hint-link"
+            onClick={() => setPluginPanelOpen(true)}
+          >
+            <PlusOutlined />
+            插入任务
+          </button>
+          <Popover
+            trigger="click"
+            placement="bottomLeft"
+            title="配置在脚本里的位置"
+            content={
+              <ul className="pipeline-config__yaml-section-list">
+                {FULL_CONFIG_SECTIONS.map((section) => (
+                  <li key={section.key}>
+                    <code>{section.key}</code>
+                    <span>{section.label}</span>
+                  </li>
+                ))}
+              </ul>
+            }
+          >
+            <button type="button" className="pipeline-config__yaml-hint-link">
+              <InfoCircleOutlined />
+              段落对照
+            </button>
+          </Popover>
+        </span>
+      </div>
+      <div className="pipeline-config__yaml-editor">
+        <PipelineYamlEditor
+          value={yamlText}
+          errors={validationErrors}
+          onChange={(next) => {
+            setYamlText(next);
+            setOrchestrationDirty(true);
+          }}
+        />
+      </div>
+      <PipelinePluginPanel
+        open={pluginPanelOpen}
+        onClose={() => setPluginPanelOpen(false)}
+        onSelectPlugin={(plugin) => {
+          setYamlText(appendPluginSnippetToYaml(yamlText, plugin));
+          setPluginPanelOpen(false);
+          message.success(`已插入「${plugin.name}」任务配置`);
+        }}
+      />
+    </div>
+  );
 
   if (view === 'assistant' && isYamlMode) {
     return (
@@ -1082,7 +1314,12 @@ export function PipelineConfigPage({
           pipeline={pipeline}
           focusVersionLabel={initialVersionsView?.versionLabel}
           onBack={() => setView('config')}
-          onBackToList={onBack}
+          /*
+           * 「返回列表」也要走脏检查：版本记录是子视图，本组件的编辑态还在内存里
+           * （yamlText 等仍挂在 state 上），从这里直达列表同样会丢掉未保存的改动 ——
+           * 和页头返回按钮是同一条丢数据的路径，不能只拦一个。
+           */
+          onBackToList={() => confirmLeaveIfDirty(onBack)}
         />
       </div>
     );
@@ -1096,14 +1333,18 @@ export function PipelineConfigPage({
             <button
               type="button"
               className="pipeline-config__back-btn"
-              onClick={onBack}
+              onClick={() => confirmLeaveIfDirty(onBack)}
               aria-label="返回流水线列表"
             >
               <ArrowLeftOutlined />
             </button>
             {pipeline?.groupName && (
               <>
-                <button type="button" className="pipeline-config__crumb" onClick={onBack}>
+                <button
+                  type="button"
+                  className="pipeline-config__crumb"
+                  onClick={() => confirmLeaveIfDirty(onBack)}
+                >
                   {pipeline.groupName}
                 </button>
                 <RightOutlined className="pipeline-config__crumb-sep" />
@@ -1119,76 +1360,144 @@ export function PipelineConfigPage({
           </div>
           <div className="pipeline-config__header-right">
             {/*
-             * 左侧是「跳出编辑上下文」的入口（版本记录 / AI 助手），右侧是「提交」。
-             * 这两类动作后果完全不同——前者会离开当前未保存的编辑态、后者才保存——
-             * 混排成同样式按钮很容易误点丢改动，因此中间用分隔线切开。
+             * 两个按钮，一行放得下 —— 上方那行的「2×2 密集块」是切换器还挤在页头时的问题，
+             * 它下移到视图栏、AI 助手移出页头之后，这里已经没有拥挤可言，
+             * 不必再为了省一个控件把保存塞进下拉。
+             *
+             * 主次：保存并运行占主按钮位（一次点击走完「存下当前配置 → 发起运行」），
+             * 保存作为次级常显。低频动作藏进下拉的代价是「保存」这个编辑期最高频的操作
+             * 要多点一次或用快捷键，而快捷键对鼠标优先的用户几乎不存在。
+             * 现在它常显，⌘S / Ctrl+S 退化成加速手段而不是唯一入口。
              */}
             <div className="pipeline-config__header-actions">
-              {!isNew && pipeline && (
-                <Tooltip title="查看历史版本、对比两个版本的配置差异，改坏了可一键回滚">
-                  <Button icon={<HistoryOutlined />} onClick={() => setView('versions')}>
-                    版本记录
+              {/*
+               * 无改动时「保存」是空操作，如实置灰；保存并运行不受此限制 ——
+               * 不改任何配置直接跑一趟是合理诉求，它对着的是「运行」而不是「保存」。
+               */}
+              <Tooltip
+                title={
+                  orchestrationDirty
+                    ? `保存当前改动（${SAVE_SHORTCUT_LABEL}）`
+                    : '当前没有未保存的改动'
+                }
+              >
+                {/* 禁用态不派发鼠标事件，Tooltip 需要一层包裹元素才收得到 hover */}
+                <span className="pipeline-config__save-wrap">
+                  <Button disabled={!orchestrationDirty} onClick={() => handleSave()}>
+                    保存
                   </Button>
-                </Tooltip>
-              )}
-              {isYamlMode && (
-                <Button icon={<RobotOutlined />} onClick={() => setView('assistant')}>
-                  AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
+                </span>
+              </Tooltip>
+              <Tooltip title="保存当前改动并发起运行">
+                <Button type="primary" onClick={handleSaveAndRun}>
+                  保存并运行
                 </Button>
-              )}
-            </div>
-            <span className="pipeline-config__header-divider" aria-hidden />
-            <div className="pipeline-config__header-actions">
-              <Button onClick={() => handleSave()}>保存</Button>
-              <Button type="primary" onClick={handleSaveAndRun}>
-                保存并运行
-              </Button>
+              </Tooltip>
             </div>
           </div>
         </div>
 
-        <nav className="pipeline-config__nav-tabs">
-          {CONFIG_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              className={`pipeline-config__nav-tab${activeTab === tab.key ? ' pipeline-config__nav-tab--active' : ''}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+        {/*
+         * 视图栏：左边「先定用什么方式配」，右边「跳到 AI 助手」，中间是本页的页签。
+         *
+         * 配置方式从页头挪下来的理由：
+         * 1. 页头原本五件东西同排、同字号、同高度，切换器的视觉重量和
+         *    「保存并运行」几乎打平，主按钮反而没了主角感；
+         * 2. 它管的是内容区长什么样，放在内容区正上方才是它该待的位置；
+         * 3. YAML 下页签整体让位，但这一行仍然保留 —— 否则切换器会跳回页头，
+         *    来回切换时位置左右横跳，用户每次都要重新找它。
+         *
+         * 切换器左置而不是右置：它决定的是「这几个页签出不出来」，
+         * 读序上必须先于页签。放在右端会变成「先读到结果、最后才读到原因」。
+         * 但它**不进 nav** —— 进了就要坐在页签基座上（1px 下边框 + 活动项下划线），
+         * 被读成第一个页签；窄屏下还会跟着页签一起被横向滚走。
+         * 所以留在 nav 外，只用一条分隔线脱钩。
+         *
+         * AI 助手是 `view='assistant'` 的整页视图，收成导航项、贴住右端：
+         * 它在 YAML 下才存在，与五个配置页签互斥，两者不会同排出现。
+         */}
+        <div className="pipeline-config__viewbar">
+          <div className="pipeline-config__viewbar-mode">
+            <Segmented<PipelineConfigMode>
+              className="pipeline-config__mode-switch"
+              value={orchestrationMode}
+              onChange={handleModeChange}
+              options={[
+                {
+                  value: 'visual',
+                  label: (
+                    <span className="pipeline-config__mode-option">
+                      <ApartmentOutlined />
+                      图形化
+                    </span>
+                  ),
+                },
+                {
+                  value: 'yaml',
+                  label: (
+                    <span className="pipeline-config__mode-option">
+                      <CodeOutlined />
+                      YAML
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            {/*
+             * 分隔线只在后面真有页签时才画：YAML 下页签整体让位，
+             * 再留一条悬空的竖线就成了没有下文的装饰。
+             */}
+            {!isYamlMode && <span className="pipeline-config__viewbar-divider" aria-hidden />}
+          </div>
+          <nav className="pipeline-config__nav-tabs">
+            {!isYamlMode &&
+              CONFIG_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={`pipeline-config__nav-tab${activeTab === tab.key ? ' pipeline-config__nav-tab--active' : ''}`}
+                  onClick={() => setActiveTab(tab.key)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+          </nav>
+          {/*
+           * AI 助手在两种模式下都露出：它是「用自然语言生成/修改流水线」的门面，
+           * 只在 YAML 下出现等于让图形化用户永远发现不了它。
+           * 靠 margin-left:auto 贴住右端，和配置页签拉开距离。
+           */}
+          <button
+            type="button"
+            className="pipeline-config__nav-tab pipeline-config__nav-tab--aux"
+            onClick={() => {
+              /*
+               * 助手改的就是 YAML，图形化下先落到 YAML 再进助手 ——
+               * 否则 view='assistant' 会被下面的 isYamlMode 守卫挡掉，点了没反应。
+               * handleModeChange('yaml') 会把图形化的整套配置合并进同一份脚本，
+               * 所以这一步不丢画布上的改动。
+               */
+              if (!isYamlMode) handleModeChange('yaml');
+              setView('assistant');
+            }}
+          >
+            <AiSparkIcon size={15} />
+            AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
+          </button>
+        </div>
       </div>
 
       <div className="pipeline-config__content">
         {/* 表单面板常驻挂载（按页签 hidden），保证任何页签下保存都能读到完整字段 */}
         {renderFormPanels()}
-        {renderTabContent()}
+        {isYamlMode ? renderYamlMode() : renderTabContent()}
       </div>
-
-      {isYamlMode && activeTab === 'orchestration' && !pluginPanelOpen && (
-        <button
-          type="button"
-          className="pipeline-config__task-tab"
-          onClick={() => setPluginPanelOpen(true)}
-        >
-          <PlusOutlined />
-          <span>任务</span>
-        </button>
-      )}
 
       <Tooltip title="帮助文档">
         <button type="button" className="pipeline-config__help-fab">
           <QuestionCircleOutlined />
         </button>
       </Tooltip>
-
-      <PipelineGraphPreviewModal
-        open={previewOpen}
-        yamlText={yamlText}
-        onClose={() => setPreviewOpen(false)}
-      />
 
       {/* 保存并运行：先把当前编辑中的参数带入运行确认弹窗 */}
       <PipelineRunModal

@@ -15,6 +15,7 @@ import {
 } from '@ant-design/icons';
 import {
   DEMO_ORCHESTRATION_STAGES,
+  resolveStageTriggerState,
   type OrchestrationStage,
   type OrchestrationTask,
   type TaskIconKey,
@@ -28,6 +29,7 @@ import {
 } from '../../data/mockPipelineSources';
 import { SOURCE_ICONS } from './pipelineSourceIcons';
 import { PipelineTaskInspector } from './PipelineTaskInspector';
+import { PipelineStageInspector } from './PipelineStageInspector';
 import { PipelinePluginPanel } from './PipelinePluginPanel';
 import { buildInitialFormValues, type PluginFormValues } from './PluginFormRenderer';
 import {
@@ -62,6 +64,12 @@ interface PipelineVisualPlaceholderProps {
   /** 后置调用：流水线末端挂的回调配置 */
   postCalls?: PipelinePostCall[];
   onPostCallsChange?: (next: PipelinePostCall[]) => void;
+  /**
+   * 流水线级参数名列表。
+   * 阶段配置抽屉据此判定某个阶段参数是「覆盖」还是「新增」——
+   * 同名即覆盖，判定权在参数名上，不需要用户再选一次。
+   */
+  pipelineVariableNames?: string[];
 }
 
 /** 任务类型 → 图标 */
@@ -124,8 +132,69 @@ function applyPluginVersion(
 /** 任务卡副标题：分类 · 插件标识@版本（如「编译·JAVA_MAVEN_BUILD@v1.0.0」） */
 function taskSummary(task: OrchestrationTask): string {
   const pluginTag = task.pluginVersion ? `${task.plugin}@${task.pluginVersion}` : task.plugin;
-  if (!pluginTag) return task.category || '未配置插件';
-  return task.category ? `${task.category}·${pluginTag}` : pluginTag;
+  const base = !pluginTag
+    ? task.category || '未配置插件'
+    : task.category
+      ? `${task.category}·${pluginTag}`
+      : pluginTag;
+
+  /**
+   * iPipe-16645：触发流水线任务在卡上直接给出「触发几条子流水线、传了几个参数」。
+   * 这条任务的价值全在「它拉起了谁、带过去什么」，不点进抽屉也该看得见；
+   * 一条都没选时明确报出来，避免保存了一条空触发的流水线还看不出来。
+   */
+  if (task.plugin === 'TRIGGER_PIPELINE') {
+    const values = task.pluginFormValues ?? {};
+    const pipelineCount = Array.isArray(values.pipelines) ? values.pipelines.length : 0;
+    const paramCount = Array.isArray(values.triggerParams)
+      ? (values.triggerParams as { key?: string }[]).filter(
+          (row) => row && typeof row === 'object' && String(row.key ?? '').trim(),
+        ).length
+      : 0;
+
+    const parts = [
+      pipelineCount > 0 ? `触发 ${pipelineCount} 条子流水线` : '未选择被触发流水线',
+    ];
+    if (paramCount > 0) parts.push(`传递 ${paramCount} 个参数`);
+    return `${base} · ${parts.join(' · ')}`;
+  }
+
+  return base;
+}
+
+/**
+ * 阶段头副标题：任务数 + 最要紧的阶段策略。
+ *
+ * 阶段箭头块只有 240px 宽、两行高度，装不下全部策略项，所以按
+ * 「会不会影响这次跑不跑」排序，短文案最多摘两条：已跳过 > 触发方式（非默认时）
+ * > 执行条件 > 阶段参数。完整内容放在 title 里，配置抽屉中再逐项展开。
+ */
+function summarizeStage(stage: OrchestrationStage): {
+  short: string;
+  full: string;
+  configured: boolean;
+} {
+  const flags: string[] = [];
+
+  // 已跳过排第一：它是唯一「这次根本不跑」的状态，其余都只是怎么跑
+  if (stage.run?.skipped) flags.push('已跳过');
+
+  const triggerState = resolveStageTriggerState(stage.trigger);
+  if (triggerState === 'manualOnly') flags.push('仅能单独运行');
+  if (triggerState === 'never') flags.push('无法启动');
+  if (triggerState === 'autoAndManual') flags.push('可单独运行');
+
+  if (stage.run?.runCondition?.trim()) flags.push('按条件执行');
+
+  const paramCount = stage.params?.length ?? 0;
+  if (paramCount > 0) flags.push(`${paramCount} 个参数`);
+
+  const head = `${stage.tasks.length} 个任务`;
+  return {
+    short: [head, ...flags.slice(0, 2)].join(' · '),
+    full: [head, ...flags].join(' · '),
+    configured: flags.length > 0,
+  };
 }
 
 /** 源类型 → 图标（与源配置抽屉共用一份） */
@@ -278,7 +347,8 @@ function OrchestrationTaskCard({
  *
  * 布局与「最新运行」页（PipelineRunGraphView）保持一致 —— 泳道式横向流水：
  *   源卡 → 连接线 → [阶段箭头 + 任务卡] → 连接线 → … → 结束
- * - 阶段箭头块：左圆角、右尖角，右侧挂阶段操作（hover 才现）
+ * - 阶段箭头块：左圆角、右尖角，右侧挂阶段操作（hover 才现）；
+ *   整块可点，点击即打开右侧阶段配置抽屉（阶段参数 / 触发与运行策略）
  * - 任务卡：白底两行（首行图标 + 名称 + 复制/删除，次行分类 · 插件标识@版本）；
  *   整卡可点，点击即打开右侧任务配置抽屉
  * - 阶段之间用带圆点的水平连接线串联
@@ -296,12 +366,15 @@ export function PipelineVisualPlaceholder({
   dirty,
   postCalls,
   onPostCallsChange,
+  pipelineVariableNames,
 }: PipelineVisualPlaceholderProps) {
   const [innerStages, setInnerStages] = useState<OrchestrationStage[]>(
     () => controlledStages ?? DEMO_ORCHESTRATION_STAGES,
   );
   /** 当前打开配置抽屉的任务 */
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  /** 当前打开配置抽屉的阶段（点击阶段箭头块进入） */
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
   /** 正在重命名的阶段 id（阶段头原地切换为输入框） */
   const [renamingStageId, setRenamingStageId] = useState<string | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
@@ -336,6 +409,17 @@ export function PipelineVisualPlaceholder({
   }, [stages, editingTaskId]);
 
   /**
+   * 抽屉里显示的是阶段配置的实时快照。
+   * 不能把选中的阶段对象存进 state：改一个参数就会换出一份新对象，
+   * 存下来的旧对象会让抽屉里显示的还是改动前的内容。
+   * 这里按 id 从当前 stages 重新取，受控与非受控两种模式都成立。
+   */
+  const editingStage = useMemo(
+    () => stages.find((stage) => stage.id === editingStageId) ?? null,
+    [stages, editingStageId],
+  );
+
+  /**
    * 非受控模式下才需要把内部状态同步给父级。
    * 受控模式下父级本来就是数据源（onStagesChange 由它自己的 setState 驱动），
    * 在这里再上报一次会在每次父级重渲染时回调 —— 父级把「收到回调」当成用户改动，
@@ -362,6 +446,11 @@ export function PipelineVisualPlaceholder({
         tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, ...patch } : t)),
       })),
     );
+  };
+
+  /** 阶段级配置（参数 / 触发策略 / 运行策略）的统一写回入口 */
+  const updateStage = (stageId: string, patch: Partial<OrchestrationStage>) => {
+    commitStages(stages.map((s) => (s.id === stageId ? { ...s, ...patch } : s)));
   };
 
   /** 复制任务：在同阶段内插入一份副本 */
@@ -524,87 +613,124 @@ export function PipelineVisualPlaceholder({
           </div>
 
           {/* ── 阶段泳道 ── */}
-          {stages.map((stage) => (
-            <Fragment key={stage.id}>
-              {/* 阶段间连接线只表达「先后顺序」，串行 / 并行由 YAML 声明，画布不做语义区分 */}
-              <div className="pipeline-orch__link" aria-hidden />
+          {stages.map((stage) => {
+            const summary = summarizeStage(stage);
+            const stageEditing = editingStageId === stage.id;
 
-              <div className="pipeline-orch__lane">
-                {/* 阶段箭头块 */}
-                <div className="pipeline-orch__stage">
-                  {renamingStageId === stage.id ? (
-                    <input
-                      className="pipeline-orch__stage-name-input"
-                      value={renamingValue}
-                      autoFocus
-                      onChange={(e) => setRenamingValue(e.target.value)}
-                      onBlur={submitRename}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') submitRename();
-                        if (e.key === 'Escape') setRenamingStageId(null);
-                      }}
-                    />
-                  ) : (
-                    <div className="pipeline-orch__stage-name">{stage.name}</div>
-                  )}
-                  <div className="pipeline-orch__stage-sub">{stage.tasks.length} 个任务</div>
+            return (
+              <Fragment key={stage.id}>
+                {/* 阶段间连接线只表达「先后顺序」，串行 / 并行由 YAML 声明，画布不做语义区分 */}
+                <div className="pipeline-orch__link" aria-hidden />
 
-                  <span className="pipeline-orch__stage-tools">
-                    <Tooltip title="重命名阶段">
-                      <button
-                        type="button"
-                        className="pipeline-orch__icon-btn"
-                        onClick={() => startRename(stage)}
-                      >
-                        <EditOutlined />
-                      </button>
-                    </Tooltip>
-                    <Tooltip title="复制阶段">
-                      <button
-                        type="button"
-                        className="pipeline-orch__icon-btn"
-                        onClick={() => copyStage(stage.id)}
-                      >
-                        <CopyOutlined />
-                      </button>
-                    </Tooltip>
-                    <Tooltip title="删除阶段">
-                      <button
-                        type="button"
-                        className="pipeline-orch__icon-btn is-danger"
-                        onClick={() => deleteStage(stage.id)}
-                      >
-                        <DeleteOutlined />
-                      </button>
-                    </Tooltip>
-                  </span>
-                </div>
-
-                {/* 任务泳道：任务是并列铺开的，阶段内并行与否由 YAML 声明 */}
-                <div className="pipeline-orch__track">
-                  {stage.tasks.map((task) => (
-                    <OrchestrationTaskCard
-                      key={task.id}
-                      task={task}
-                      onOpen={() => setEditingTaskId(task.id)}
-                      onCopy={() => copyTask(task.id)}
-                      onDelete={() => deleteTask(task.id)}
-                    />
-                  ))}
-
-                  {/* 新建任务入口：先选插件，再用该插件初始化任务 */}
-                  <button
-                    type="button"
-                    className="pipeline-orch__add"
-                    onClick={() => setAddingToStageId(stage.id)}
+                <div className="pipeline-orch__lane">
+                  {/*
+                    阶段箭头块：整块可点，点开即阶段配置抽屉。
+                    与任务卡「点卡片进配置」保持同一套交互；块内的重命名输入框
+                    与三个就地操作图标都拦掉冒泡，点它们不会顺带打开抽屉。
+                  */}
+                  <div
+                    className={`pipeline-orch__stage pipeline-orch__stage--clickable${
+                      stageEditing ? ' pipeline-orch__stage--active' : ''
+                    }`}
+                    role="button"
+                    tabIndex={0}
+                    title="点击配置阶段参数与触发运行策略"
+                    onClick={() => setEditingStageId(stage.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setEditingStageId(stage.id);
+                      }
+                    }}
                   >
-                    <PlusOutlined />
-                    <span>新建任务</span>
-                  </button>
+                    {renamingStageId === stage.id ? (
+                      <input
+                        className="pipeline-orch__stage-name-input"
+                        value={renamingValue}
+                        autoFocus
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setRenamingValue(e.target.value)}
+                        onBlur={submitRename}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') submitRename();
+                          if (e.key === 'Escape') setRenamingStageId(null);
+                        }}
+                      />
+                    ) : (
+                      <div className="pipeline-orch__stage-name">
+                        {/* 配过阶段策略的阶段在名字前点一个小圆点：一眼看出哪些阶段被单独调过 */}
+                        {summary.configured && (
+                          <Tooltip title={`已配置阶段策略：${summary.full}`}>
+                            <span className="pipeline-orch__stage-flag" aria-hidden />
+                          </Tooltip>
+                        )}
+                        {stage.name}
+                      </div>
+                    )}
+                    <div className="pipeline-orch__stage-sub" title={summary.full}>
+                      {summary.short}
+                    </div>
+
+                    <span
+                      className="pipeline-orch__stage-tools"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Tooltip title="重命名阶段">
+                        <button
+                          type="button"
+                          className="pipeline-orch__icon-btn"
+                          onClick={() => startRename(stage)}
+                        >
+                          <EditOutlined />
+                        </button>
+                      </Tooltip>
+                      <Tooltip title="复制阶段">
+                        <button
+                          type="button"
+                          className="pipeline-orch__icon-btn"
+                          onClick={() => copyStage(stage.id)}
+                        >
+                          <CopyOutlined />
+                        </button>
+                      </Tooltip>
+                      <Tooltip title="删除阶段">
+                        <button
+                          type="button"
+                          className="pipeline-orch__icon-btn is-danger"
+                          onClick={() => deleteStage(stage.id)}
+                        >
+                          <DeleteOutlined />
+                        </button>
+                      </Tooltip>
+                    </span>
+                  </div>
+
+                  {/* 任务泳道：任务是并列铺开的，阶段内并行与否由 YAML 声明 */}
+                  <div className="pipeline-orch__track">
+                    {stage.tasks.map((task) => (
+                      <OrchestrationTaskCard
+                        key={task.id}
+                        task={task}
+                        onOpen={() => setEditingTaskId(task.id)}
+                        onCopy={() => copyTask(task.id)}
+                        onDelete={() => deleteTask(task.id)}
+                      />
+                    ))}
+
+                    {/* 新建任务入口：先选插件，再用该插件初始化任务 */}
+                    <button
+                      type="button"
+                      className="pipeline-orch__add"
+                      onClick={() => setAddingToStageId(stage.id)}
+                    >
+                      <PlusOutlined />
+                      <span>新建任务</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </Fragment>
-          ))}
+              </Fragment>
+            );
+          })}
 
           {/*
             ── 末尾：新增阶段（结构操作）→ 后置调用（出口节点） ──
@@ -664,6 +790,28 @@ export function PipelineVisualPlaceholder({
               if (next) updateTask(editing.task.id, next);
             }}
             onChange={(patch) => updateTask(editing.task.id, patch)}
+          />
+        )}
+      </Drawer>
+
+      {/*
+        阶段配置抽屉：点击阶段箭头块打开。
+        与任务配置抽屉同为 480 宽、同为右侧抽屉 —— 两者是同一层级的配置对象，
+        视觉规格不一致会让人以为阶段配置是「另一类东西」。
+      */}
+      <Drawer
+        open={Boolean(editingStage)}
+        onClose={() => setEditingStageId(null)}
+        title={editingStage ? `阶段配置 — ${editingStage.name}` : '阶段配置'}
+        placement="right"
+        width={480}
+        destroyOnHidden
+      >
+        {editingStage && (
+          <PipelineStageInspector
+            stage={editingStage}
+            pipelineVariableNames={pipelineVariableNames}
+            onChange={(patch) => updateStage(editingStage.id, patch)}
           />
         )}
       </Drawer>

@@ -8,6 +8,8 @@
  * 该模型是画布的唯一数据源，保存时转换为 PipelineStageSummary 回写到流水线。
  */
 
+import type { PluginFormValues } from './mockPluginDevConfig';
+
 /** 阶段内任务 / 阶段间关系的编排方式 */
 export type StageExecutionMode = 'serial' | 'parallel';
 
@@ -52,8 +54,10 @@ export interface OrchestrationTask {
    * 插件表单的填写值。
    * key 是插件开发者定义的字段 name，value 是使用者填的内容；
    * 生成 YAML 时落到该 job 的 with 段。
+   * 值的形态由组件类型决定：输入类为字符串、多选为字符串数组、开关为布尔、
+   * 参数键值对（iPipe-16645 触发参数）为 `{key,value}` 数组。
    */
-  pluginFormValues?: Record<string, string | string[] | boolean>;
+  pluginFormValues?: PluginFormValues;
 
   /* ── 右侧任务配置面板字段 ── */
   /** 任务类型 */
@@ -166,6 +170,88 @@ export const TASK_CACHE_SCOPE_OPTIONS: {
   { value: 'global', label: '全空间共享', desc: '所有分支共享缓存，命中率最高；需注意依赖污染' },
 ];
 
+/**
+ * 阶段参数：在本阶段内生效的变量。
+ *
+ * 与「参数设计」页签里的流水线级参数（globalVariables）是两回事：
+ * 流水线级参数对每个阶段都可见，阶段参数只作用于本阶段内的任务。
+ *
+ * 是否需要「覆盖流水线变量」不是一个独立开关，而是由**参数名**决定的：
+ * 参数名与某个流水线级参数同名即覆盖它，不同名则是本阶段新增的局部参数。
+ * 这样模型里不必再存一个可能和事实矛盾的 override 标记 —— 同名就是覆盖，
+ * 改个名字就不再覆盖，不会出现「标了覆盖却没有同名变量」这种配不上的状态。
+ */
+export interface StageParam {
+  id: string;
+  /** 参数名（与流水线级参数同名时覆盖它） */
+  key: string;
+  /** 参数值 */
+  value: string;
+}
+
+/**
+ * 阶段触发策略（**阶段级**，别和流水线的触发方式混为一谈）。
+ *
+ * 流水线的触发方式回答「谁把整条流水线叫起来」（自动 / 手动 / 定时 / 接口调用）；
+ * 这里回答「流水线已经在跑了，这个阶段什么时候开始」。两者作用层级不同：
+ * 一条被定时触发的流水线，它的阶段照样可以是「随上游自动执行」。
+ *
+ * 两个开关不是二选一的互斥项，而是各管一件事：
+ * - auto：上游阶段完成后自动开始（关掉就只能等人点）
+ * - manual：允许在运行页单独触发本阶段（不改变自动开始的行为）
+ *
+ * 组合后的实际行为见 STAGE_TRIGGER_STATE_* 常量对应的判定函数。
+ */
+export interface StageTriggerPolicy {
+  /** 自动触发：上游阶段完成后自动开始 */
+  auto: boolean;
+  /** 允许手动触发：可在运行页单独触发本阶段 */
+  manual: boolean;
+}
+
+/** 阶段运行（跳过）策略 */
+export interface StageRunPolicy {
+  /**
+   * 跳过本阶段：本次运行不执行，结果标记为「已跳过」，不影响流水线整体成败。
+   * 与任务级 skip 同义，只是作用范围是整个阶段。
+   */
+  skipped?: boolean;
+  /** 执行条件表达式，如 $CI_COMMIT_BRANCH == 'main'；留空表示总是执行 */
+  runCondition?: string;
+}
+
+/** 触发策略默认值：自动触发开、手动触发关（即「随上游自动执行」这一常见形态） */
+export const DEFAULT_STAGE_TRIGGER: StageTriggerPolicy = { auto: true, manual: false };
+
+/** 触发策略的四种组合，用于在画布与抽屉里给出「实际会怎么跑」的一句话结论 */
+export type StageTriggerState = 'autoOnly' | 'autoAndManual' | 'manualOnly' | 'never';
+
+/** 由两个开关推导实际行为（画布徽标与抽屉提示共用同一份判定，避免两处口径不一致） */
+export function resolveStageTriggerState(trigger?: StageTriggerPolicy): StageTriggerState {
+  const auto = trigger?.auto ?? DEFAULT_STAGE_TRIGGER.auto;
+  const manual = trigger?.manual ?? DEFAULT_STAGE_TRIGGER.manual;
+  if (auto && manual) return 'autoAndManual';
+  if (auto) return 'autoOnly';
+  if (manual) return 'manualOnly';
+  return 'never';
+}
+
+/** 触发策略实际行为的文案 */
+export const STAGE_TRIGGER_STATE_LABELS: Record<StageTriggerState, string> = {
+  autoOnly: '随上游自动开始',
+  autoAndManual: '随上游自动开始 · 可单独运行',
+  manualOnly: '仅能单独运行',
+  never: '无法启动',
+};
+
+/** 触发策略实际行为的说明（抽屉内提示，讲清「这次会怎么跑」） */
+export const STAGE_TRIGGER_STATE_HINTS: Record<StageTriggerState, string> = {
+  autoOnly: '上游阶段全部完成后自动开始，不需要人工介入。',
+  autoAndManual: '上游阶段全部完成后自动开始；也可以在运行页单独运行本阶段。',
+  manualOnly: '不会随上游自动开始，必须在运行页单独运行本阶段后才执行。',
+  never: '既不会自动开始，也没有单独运行的入口 —— 本阶段永远不会执行，请至少打开一个开关。',
+};
+
 /** 编排画布上的一个阶段 */
 export interface OrchestrationStage {
   id: string;
@@ -180,6 +266,12 @@ export interface OrchestrationStage {
   linkMode?: StageExecutionMode;
   /** 该阶段是否需要审批才能通过（阶段头展示「需审批」标签） */
   needsApproval?: boolean;
+  /** 阶段参数：本阶段内新增 / 覆盖的变量 */
+  params?: StageParam[];
+  /** 触发策略：自动触发 / 允许手动触发 */
+  trigger?: StageTriggerPolicy;
+  /** 运行策略：跳过本阶段、执行条件 */
+  run?: StageRunPolicy;
   tasks: OrchestrationTask[];
 }
 
@@ -232,6 +324,8 @@ export const DEMO_ORCHESTRATION_STAGES: OrchestrationStage[] = [
     id: 'stage-1',
     name: '未命名',
     mode: 'parallel',
+    // 演示阶段参数：本阶段内覆盖流水线级的构建 JDK 版本
+    params: [{ id: 'param-stage-1-jdk', key: 'JDK_VERSION', value: '17' }],
     tasks: [
       {
         id: 'job-build',
@@ -267,6 +361,9 @@ export const DEMO_ORCHESTRATION_STAGES: OrchestrationStage[] = [
     id: 'stage-2',
     name: '发布',
     mode: 'serial',
+    // 演示触发策略：发布阶段不随上游自动开始，必须人工触发（生产发布的常见约束）
+    trigger: { auto: false, manual: true },
+    params: [{ id: 'param-stage-2-env', key: 'DEPLOY_ENV', value: 'prod' }],
     tasks: [
       {
         id: 'job-deploy',
@@ -286,3 +383,13 @@ export const DEMO_ORCHESTRATION_STAGES: OrchestrationStage[] = [
     ],
   },
 ];
+
+/**
+ * 新建一条阶段参数。
+ * 参数名与参数值默认留空，由使用者在阶段配置抽屉里填 —— 预填一个假名字
+ * 会被当成真实配置存进 YAML，留空才能让「还没填」这件事在保存校验里显露出来。
+ */
+export function createStageParam(): StageParam {
+  return { id: `stage-param-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, key: '', value: '' };
+}
+

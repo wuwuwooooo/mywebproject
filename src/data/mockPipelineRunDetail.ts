@@ -1,4 +1,6 @@
 import type { PipelineItem, PipelineRunStatus, StageRunStatus } from './mockPipelines';
+import { getTriggerEventLabelByValue, getTriggerValue } from './mockPipelineSources';
+import { triggerSourceLabel } from './mockPipelineGlobalVariables';
 
 export type JobRunStatus = 'success' | 'failed' | 'running' | 'pending' | 'skipped' | 'cancelled';
 
@@ -24,6 +26,106 @@ export interface PipelineRunAttempt {
   status: PipelineRunStatus;
 }
 
+/**
+ * 触发源类型。
+ *
+ * `manual` 之外都算「外部事件触发」——运行不是人在平台上点出来的，而是被某件事推起来的。
+ * 这类运行光看「谁触发」不够用：出问题时第一个要回答的是「这次到底是谁把代码推进来的」，
+ * 所以外部触发必须把事件本身一起留下来。
+ *
+ * 这个字段**只用于展示**（图标与配色：代码推送和 Gerrit 补丁集不该长一个样）。
+ * 判断流程走哪条分支要用 `PipelineTriggerMode`，不要拿 kind 反推 ——
+ * kind 里混了「源类型」（push / gerrit）和「非源入口」（schedule / webhook），
+ * 直接当方式用会让「上游流水线触发的 mode 是什么」这种问题没有干净答案。
+ */
+export type RunTriggerSourceKind =
+  | 'manual' // 平台内人工点击运行
+  | 'push' // 代码库源：代码提交 / 创建标签等
+  | 'pr' // 代码库源：创建或更新合并请求
+  | 'webhook' // 通用 Webhook：外部系统直接投递事件
+  | 'schedule' // 定时任务到点
+  | 'gerrit' // Gerrit：某个变更的某个补丁集提交
+  | 'upstream'; // 上游流水线（流水线源上的「上游流水线完成」事件）
+
+/**
+ * 触发方式：谁把它叫起来的。
+ *
+ * 只有四类，与 AGILE_TRIGGER_MODE 的四个取值一一对应。
+ * 与 `PipelineRunTrigger.kind` 的区别是**语义层级**：mode 回答入口类别，
+ * kind 回答具体是哪条渠道（同为 source，可能是代码推送，也可能是上游流水线）。
+ * 流程里要按「定时还是 PR」分支，判断的是 `mode === 'source' && event === '创建/更新PR'`，
+ * 两个字段各答一半，不互相猜。
+ */
+export type PipelineTriggerMode =
+  | 'source' // 源级自动触发（事件见 event 字段）
+  | 'schedule' // 定时任务
+  | 'manual' // 平台内人工运行
+  | 'api'; // 外部系统调接口 / Webhook
+
+/**
+ * 触发方式 → 界面文案。
+ *
+ * 文案取自 `PIPELINE_TRIGGER_SOURCE_VALUES`（`AGILE_TRIGGER_MODE` 的枚举定义），
+ * 不在这里另写一份 —— 参数文档里叫「接口调用」、运行详情里叫「Webhook 触发」
+ * 这种口径分裂，用户会以为是两个不同的东西。
+ * 两边的键不同（记录侧用 source，枚举侧用 AUTO），因此显式映射一次。
+ */
+export const PIPELINE_TRIGGER_MODE_LABELS: Record<PipelineTriggerMode, string> = {
+  source: triggerSourceLabel('AUTO'),
+  schedule: triggerSourceLabel('TIMER'),
+  manual: triggerSourceLabel('MANUAL'),
+  api: triggerSourceLabel('WEBHOOK'),
+};
+
+/** 触发事件的一条明细（照抄类字段用等宽，便于核对 sha / 编号 / 表达式） */
+export interface RunTriggerEventField {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+
+/** 这次运行为什么被跑起来 */
+export interface PipelineRunTrigger {
+  /** 触发方式：谁把它叫起来的。流程分支一律判断这一条 */
+  mode: PipelineTriggerMode;
+  /**
+   * 触发事件：自动触发内部的具体事件（代码提交 / 创建·更新PR / 上游流水线完成…）。
+   * 只有 mode='source' 时有值，其余方式留空 —— 定时没有事件，人工点的也没有。
+   */
+  event?: string;
+  /** 展示用的渠道类型（决定图标与配色），不参与流程判断 */
+  kind: RunTriggerSourceKind;
+  /** 触发源名称，如「Gitee 代码库」「Gerrit 代码评审」 */
+  sourceName: string;
+  /** 触发源对象：仓库名 / 上游流水线名；手动触发时为空 */
+  sourceRef?: string;
+  /** 一句话事件摘要；手动触发时为空 */
+  summary?: string;
+  /**
+   * 事件明细；手动触发时为空 ——
+   * 没有外部事件就不该伪造一份出来，页面上也就不该出现「查看事件」这个入口。
+   */
+  fields?: RunTriggerEventField[];
+}
+
+/** 是否外部事件触发：决定要不要在运行页标注触发源并展示事件 */
+export function isExternalTrigger(trigger: PipelineRunTrigger): boolean {
+  return trigger.mode !== 'manual';
+}
+
+/**
+ * 历史列表那一列的一句话文案：方式在前、事件在后，中间用中点分隔。
+ * 例：`代码提交 · feat/x → master` / `定时触发` / `手动运行 · 张三`。
+ * 不写成「Gitee 代码库 · 代码提交」——用户先要判断的是「哪种方式跑起来的」。
+ */
+export function describeTrigger(trigger: PipelineRunTrigger): string {
+  if (trigger.mode === 'source' && trigger.event) {
+    // event 存的是 AGILE_TRIGGER_EVENT 的英文取值，界面上要翻回中文再显示
+    return `${PIPELINE_TRIGGER_MODE_LABELS.source} · ${getTriggerEventLabelByValue(trigger.event)}`;
+  }
+  return PIPELINE_TRIGGER_MODE_LABELS[trigger.mode];
+}
+
 export interface PipelineRunDetail {
   pipelineId: string;
   runNumber: number;
@@ -31,6 +133,8 @@ export interface PipelineRunDetail {
   duration: string;
   triggeredAt: string;
   triggeredBy: string;
+  /** 本次运行的触发源与触发事件（手动触发时 kind='manual'，无事件明细） */
+  trigger: PipelineRunTrigger;
   jobs: PipelineJobRun[];
   failedJobId?: string;
   /** 0904迭代：执行尝试列表（含重试） */
@@ -111,6 +215,168 @@ function mapStageStatusToJobs(
   return stage.jobs.map(() => 'pending' as const);
 }
 
+/* ------------------------------------------------------------------ *
+ * 触发源与触发事件
+ * ------------------------------------------------------------------ */
+
+/**
+ * 原型不接真实 Git，提交号由「流水线 + 运行序号」派生。
+ * 必须是纯函数：同一个运行每次渲染都要得到同一个 sha，否则刷新页面编号会变。
+ */
+function deriveShortSha(seed: string): string {
+  let h = 2166136261;
+  for (const ch of seed) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0').slice(0, 7);
+}
+
+const COMMIT_SUBJECTS = [
+  '修复登录态过期后重复跳转',
+  '补充订单导出接口的参数校验',
+  '调整重试次数与超时时间',
+  '升级依赖版本并清理无用引用',
+];
+
+function pickCommitSubject(seed: string): string {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COMMIT_SUBJECTS[h % COMMIT_SUBJECTS.length];
+}
+
+/**
+ * 推导本次运行的触发方式、触发事件与触发源。
+ *
+ * 三段各答一个问题，互不推导：
+ * - mode：谁叫起来的（源级自动 / 定时 / 手动 / 接口）——流程分支只看这一条；
+ * - event：自动触发时具体是哪个事件（代码提交 / 创建·更新PR / 上游流水线完成…）；
+ * - kind：展示用渠道类型（决定图标配色），不参与判断。
+ *
+ * 判定顺序有讲究：**先分「是不是外部事件」，再分是哪种外部事件**。
+ * 理由是 Gerrit 源同样会收到「代码提交」这种描述，但如果这次是人在平台上点着跑的，
+ * 它就不是补丁集事件；反过来先按源类型判 gerrit，就会给手动运行硬编一个变更号出来。
+ *
+ * 数据来源只取流水线上已有的字段（触发描述 / 源类型 / 源仓库 / 分支 / 高级配置），
+ * 不额外引入需要人工维护的 mock 字段 —— 这样 12 条流水线都能自洽地展示，
+ * 以后接真实运行记录时，把这里换成后端字段即可，UI 契约不用动。
+ */
+export function resolveRunTrigger(pipeline: PipelineItem): PipelineRunTrigger {
+  const info = pipeline.triggerInfo ?? '';
+  const branch = pipeline.sourceBranch || 'master';
+  const actor = pipeline.triggerUser || pipeline.creator || '系统';
+  /**
+   * 自动触发时 triggerUser 常被写成「系统（流水线）」——那是平台侧的记录口径，
+   * 拿来当「提交人」会读成「系统提交了代码」。这种时候退回创建者，
+   * 保证事件明细里出现的是一个人。
+   */
+  const submitter = /系统|流水线|调度/.test(actor) ? pipeline.creator || actor : actor;
+  const runNumber = pipeline.lastRunNumber ?? 1;
+  const seed = `${pipeline.id}#${runNumber}`;
+  const sha = deriveShortSha(seed);
+
+  /** 外部事件的关键词：命中才说明这次不是人点的 */
+  const isExternal = /代码|推送|提交|Webhook|webhook|定时|Cron|cron|补丁集|变更|上游|API/.test(info);
+
+  if (!isExternal) {
+    // 手动触发：没有外部事件，也就不提供事件明细
+    return { mode: 'manual', kind: 'manual', sourceName: PIPELINE_TRIGGER_MODE_LABELS.manual };
+  }
+
+  // 定时：没有事件、没有提交人，只有「哪个计划到点了」。mode 与 kind 重合，不是源级
+  if (/定时|Cron|cron/.test(info)) {
+    const cron = pipeline.advancedConfig?.cron || '0 2 * * *';
+    return {
+      mode: 'schedule',
+      kind: 'schedule',
+      sourceName: '定时任务',
+      summary: `按计划 ${cron} 到点触发`,
+      fields: [
+        { label: '计划', value: cron, mono: true },
+        { label: '触发时间', value: pipeline.lastRunTime },
+      ],
+    };
+  }
+
+  // 上游流水线：属于流水线源上的「上游流水线完成」事件，因此 mode 仍是 source
+  if (/上游/.test(info)) {
+    return {
+      mode: 'source',
+      event: getTriggerValue('pipelineSucceeded'),
+      kind: 'upstream',
+      sourceName: '流水线源',
+      sourceRef: 'Pipe_Maven_编译构建-Release',
+      summary: '上游流水线运行成功，触发当前流水线',
+      fields: [
+        { label: '上游流水线', value: 'Pipe_Maven_编译构建-Release' },
+        { label: '上游运行', value: `#${Math.max(runNumber - 3, 1)}`, mono: true },
+        { label: '事件', value: getTriggerValue('pipelineSucceeded'), mono: true },
+      ],
+    };
+  }
+
+  // 通用 Webhook：外部系统直接投递事件，来源不在本平台内，要标出来
+  if (/Webhook|webhook|API/.test(info)) {
+    return {
+      mode: 'api',
+      kind: 'webhook',
+      sourceName: PIPELINE_TRIGGER_MODE_LABELS.api,
+      sourceRef: pipeline.sourceRepo,
+      summary: `外部系统调用接口，${branch} 分支更新`,
+      fields: [
+        { label: '事件', value: 'push', mono: true },
+        { label: '分支', value: branch, mono: true },
+        { label: '提交', value: sha, mono: true },
+        { label: '来源', value: '外部系统调用' },
+      ],
+    };
+  }
+
+  // Gerrit 的「代码提交」实际是一次补丁集推送，必须带上变更号与补丁集序号
+  if (pipeline.sourceKind === 'gerrit') {
+    const changeNo = 43000 + runNumber * 13;
+    const patchSet = (runNumber % 4) + 1;
+    return {
+      mode: 'source',
+      event: getTriggerValue('patchsetUpload'),
+      kind: 'gerrit',
+      sourceName: 'Gerrit 代码评审',
+      sourceRef: pipeline.sourceRepo,
+      summary: `变更 #${changeNo} 的第 ${patchSet} 个补丁集提交，触发验证`,
+      fields: [
+        { label: '变更', value: `#${changeNo}`, mono: true },
+        { label: '补丁集', value: `第 ${patchSet} 个`, mono: true },
+        { label: '提交人', value: submitter },
+        { label: '目标分支', value: branch, mono: true },
+        { label: '提交信息', value: pickCommitSubject(seed) },
+      ],
+    };
+  }
+
+  /**
+   * 代码库源的自动触发。
+   * 触发描述里带「合并请求 / PR」的按 PR 事件记 —— 这一处区分直接决定
+   * pre-merge 流程会不会被走到（PR 有源分支与目标分支，直推只有目标分支）。
+   */
+  const isPr = /合并请求|PR|pr/.test(info);
+  return {
+    mode: 'source',
+    event: getTriggerValue(isPr ? 'createUpdatePR' : 'codeCommit'),
+    kind: isPr ? 'pr' : 'push',
+    sourceName: 'Gitee 代码库',
+    sourceRef: pipeline.sourceRepo,
+    summary: isPr
+      ? `${submitter} 提交了合并请求到 ${branch}`
+      : `${submitter} 推送提交到 ${branch}`,
+    fields: [
+      { label: '分支', value: branch, mono: true },
+      { label: '提交', value: sha, mono: true },
+      { label: '提交人', value: submitter },
+      { label: '提交信息', value: pickCommitSubject(seed) },
+    ],
+  };
+}
+
 export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetail {
   const jobs: PipelineJobRun[] = [];
   let failedJobId: string | undefined;
@@ -171,6 +437,7 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
     duration: pipeline.lastRunDuration ?? '-',
     triggeredAt: pipeline.lastRunTime,
     triggeredBy: pipeline.triggerUser,
+    trigger: resolveRunTrigger(pipeline),
     jobs,
     failedJobId,
     attempts,

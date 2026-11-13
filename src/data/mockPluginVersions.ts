@@ -178,6 +178,21 @@ export const PLUGIN_VERSIONS: Record<string, PluginVersionItem[]> = {
       templateRefCount: 0,
     },
   ],
+  /* iPipe-16645：触发流水线。内置插件，正式版已发布，编排侧可直接选用 */
+  p18: [
+    {
+      id: 'v18-1',
+      pluginId: 'p18',
+      version: '1.0.0',
+      description: '触发指定流水线并传递触发参数；参数值支持引用本流水线变量',
+      runtime: 'serverless',
+      status: 'published',
+      updatedAt: '2026-11-11 10:00:00',
+      updatedBy: 'osc-admin',
+      pipelineRefCount: 2,
+      templateRefCount: 0,
+    },
+  ],
 };
 
 /** 获取插件版本列表，无 Mock 时返回默认初始版本 */

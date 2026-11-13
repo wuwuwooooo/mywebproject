@@ -41,11 +41,8 @@ export function composeCredentialType(
   return category === 'generic' ? (form ?? 'ssh_key') : category;
 }
 
-/** 凭证状态：由有效期推算 */
-export type CredentialStatus = 'valid' | 'expiring' | 'expired';
-
-/** 可见范围：仅空间级 / 企业级有意义 */
-export type CredentialVisibility = 'all' | 'partial';
+/** 可见范围：所有流水线 / 指定分组。仅空间级、企业级有意义（个人凭证恒为仅本人） */
+export type CredentialVisibility = 'all' | 'groups';
 
 export interface Credential {
   id: string;
@@ -59,21 +56,15 @@ export interface Credential {
   name: string;
   type: CredentialType;
   scope: CredentialScope;
-  status: CredentialStatus;
-  /** 到期时间（YYYY-MM-DD），为空表示长期有效 */
-  expiresAt?: string;
   description: string;
-  /** 被多少条流水线引用 */
-  usageCount: number;
-  lastUsedAt?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
   /** 已配置的内容字段名。明文不落前端，仅用于展示「已配置」态 */
   secretFields: string[];
   visibility: CredentialVisibility;
-  /** visibility=partial 时有值 */
-  visibleTo?: string[];
+  /** visibility=groups 时有值，存流水线分组 id */
+  visibleGroups?: string[];
 }
 
 export interface CredentialInput {
@@ -83,9 +74,8 @@ export interface CredentialInput {
   type: CredentialType;
   scope: CredentialScope;
   description: string;
-  expiresAt?: string;
   visibility: CredentialVisibility;
-  visibleTo?: string[];
+  visibleGroups?: string[];
   /** 本次新输入的内容字段；空值表示沿用已有配置（编辑态） */
   secrets: Record<string, string>;
 }
@@ -107,9 +97,9 @@ export const CREDENTIAL_SCOPE_DESC: Record<CredentialScope, string> = {
   personal:
     '仅你本人可见与引用，可在你有权访问的任意流水线中使用；任何人（包括空间管理员）都无法查看其内容。',
   space:
-    '空间内成员可见与引用，由空间管理员统一维护；适合测试环境账号、团队共用的部署密钥。',
+    '由空间管理员统一维护，可授权给本空间的流水线分组使用；适合测试环境账号、团队共用的部署密钥。',
   enterprise:
-    '企业内全部成员可见与引用，由企业管理员统一维护；适合生产环境、统一制品库等不受空间边界限制的凭证。',
+    '由企业管理员统一维护，可授权给任意空间的流水线分组使用；适合生产环境、统一制品库等不受空间边界限制的凭证。',
 };
 
 export const CREDENTIAL_SCOPE_OWNER: Record<CredentialScope, string> = {
@@ -207,19 +197,9 @@ export const CREDENTIAL_TYPE_FILTER_GROUPS = [
   },
 ];
 
-export const CREDENTIAL_STATUS_LABEL: Record<CredentialStatus, string> = {
-  valid: '有效',
-  expiring: '即将过期',
-  expired: '已过期',
-};
-
-export const CREDENTIAL_STATUS_OPTIONS = (
-  Object.entries(CREDENTIAL_STATUS_LABEL) as [CredentialStatus, string][]
-).map(([value, label]) => ({ value, label }));
-
 export const CREDENTIAL_VISIBILITY_LABEL: Record<CredentialVisibility, string> = {
-  all: '全员可见',
-  partial: '指定成员可见',
+  all: '所有流水线',
+  groups: '指定分组',
 };
 
 /* ========================================================================== *
@@ -402,79 +382,22 @@ export const CREDENTIAL_TYPE_FIELDS: Record<CredentialType, CredentialFieldDef[]
   ],
 };
 
-/** 「指定成员可见」的候选成员 */
-export const CREDENTIAL_MEMBER_OPTIONS = [
-  { value: 'zhangsan', label: '张三' },
-  { value: 'lisi', label: '李四' },
-  { value: 'wangwu', label: '王五' },
-  { value: 'zhaoliu', label: '赵六' },
-  { value: 'sunqi', label: '孙七' },
-  { value: 'zhouba', label: '周八' },
+/**
+ * 「指定分组」的候选流水线分组。
+ * 与流水线分组管理页（PIPELINE_GROUPS）保持同名，原型内取一份扁平清单即可。
+ */
+export const CREDENTIAL_GROUP_OPTIONS = [
+  { value: 'grp-pipe', label: 'Pipe项目' },
+  { value: 'grp-walkthrough', label: 'pipe产品走查_备用空间' },
+  { value: 'grp-osc', label: 'osc全局_共享' },
+  { value: 'grp-yaml', label: 'YAML' },
+  { value: 'grp-dev', label: '研发一组' },
+  { value: 'grp-ops', label: '运维组' },
 ];
 
-/* ========================================================================== *
- *  引用关系（凭证被哪些流水线使用）                                            *
- * ========================================================================== */
-
-export interface CredentialReference {
-  pipelineId: string;
-  pipelineName: string;
-  groupName: string;
-  /** 在 YAML 中的挂载位置 */
-  mountPoint: string;
-  lastRunAt?: string;
-}
-
-const REFERENCE_POOL: CredentialReference[] = [
-  {
-    pipelineId: 'pl-1001',
-    pipelineName: 'java-maven-pipe-repo · PR 门禁',
-    groupName: '代码托管 / pipe_sit_0813',
-    mountPoint: '代码源凭证',
-    lastRunAt: '2026-11-05 09:12:00',
-  },
-  {
-    pipelineId: 'pl-1002',
-    pipelineName: '前端门户 · 测试环境发布',
-    groupName: '前端中心',
-    mountPoint: '代码源凭证',
-    lastRunAt: '2026-11-05 08:40:00',
-  },
-  {
-    pipelineId: 'pl-1003',
-    pipelineName: '制品上传 · Maven 私服',
-    groupName: '基础服务',
-    mountPoint: '插件参数 · 制品库凭证',
-    lastRunAt: '2026-11-04 21:18:00',
-  },
-  {
-    pipelineId: 'pl-1004',
-    pipelineName: '生产环境一键发布',
-    groupName: '运维中心',
-    mountPoint: '插件参数 · 部署凭证',
-    lastRunAt: '2026-11-04 17:05:00',
-  },
-  {
-    pipelineId: 'pl-1005',
-    pipelineName: '镜像构建与推送',
-    groupName: '中间件',
-    mountPoint: '插件参数 · 镜像仓库',
-    lastRunAt: '2026-11-03 15:32:00',
-  },
-  {
-    pipelineId: 'pl-1006',
-    pipelineName: '镜像同步 · 灾备仓库',
-    groupName: '运维中心',
-    mountPoint: '制品库凭证',
-    lastRunAt: '2026-11-02 11:47:00',
-  },
-];
-
-export function listCredentialReferences(id: string): CredentialReference[] {
-  const credential = credentialsStore.find((item) => item.id === id);
-  if (!credential || credential.usageCount === 0) return [];
-  // 原型：按引用数截取候选池，超出部分只在计数上体现
-  return REFERENCE_POOL.slice(0, Math.min(credential.usageCount, REFERENCE_POOL.length));
+/** 分组 id → 名称，用于列表与详情回显 */
+export function groupNameOf(id: string): string {
+  return CREDENTIAL_GROUP_OPTIONS.find((item) => item.value === id)?.label ?? id;
 }
 
 /* ========================================================================== *
@@ -489,10 +412,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: 'Gitee Code 平台令牌',
     type: 'access_token',
     scope: 'enterprise',
-    status: 'valid',
     description: '用于读取企业内全部仓库信息、回写 PR 检查结论',
-    usageCount: 6,
-    lastUsedAt: '2026-11-05 09:12:00',
     createdBy: 'osc-admin',
     createdAt: '2026-06-12 10:20:00',
     updatedAt: '2026-09-28 14:02:00',
@@ -505,10 +425,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: 'JFrog 制品库账号',
     type: 'username_password',
     scope: 'enterprise',
-    status: 'valid',
     description: '企业统一 Maven / NPM 私服账号，制品拉取与上传共用',
-    usageCount: 4,
-    lastUsedAt: '2026-11-04 21:18:00',
     createdBy: 'osc-admin',
     createdAt: '2026-05-08 09:34:00',
     updatedAt: '2026-08-19 11:15:00',
@@ -521,17 +438,13 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '生产环境部署私钥',
     type: 'ssh_key',
     scope: 'enterprise',
-    status: 'expiring',
-    expiresAt: '2026-12-01',
-    description: '生产集群免密部署，到期前需轮换',
-    usageCount: 3,
-    lastUsedAt: '2026-11-04 17:05:00',
+    description: '生产集群免密部署，按安全要求定期轮换',
     createdBy: 'zhaoliu',
     createdAt: '2026-01-15 16:40:00',
     updatedAt: '2026-10-30 09:26:00',
     secretFields: ['username', 'privateKey'],
-    visibility: 'partial',
-    visibleTo: ['zhangsan', 'lisi', 'zhaoliu'],
+    visibility: 'groups',
+    visibleGroups: ['grp-ops', 'grp-dev'],
   },
   {
     id: 'cred-ent-04',
@@ -539,11 +452,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '对象存储 AK（归档）',
     type: 'ak_sk',
     scope: 'enterprise',
-    status: 'expired',
-    expiresAt: '2026-10-20',
-    description: '构建产物归档到对象存储，已过期待轮换',
-    usageCount: 0,
-    lastUsedAt: '2026-10-18 03:20:00',
+    description: '构建产物归档到对象存储，key 已停用待替换',
     createdBy: 'wangwu',
     createdAt: '2025-12-04 13:52:00',
     updatedAt: '2026-10-20 00:05:00',
@@ -557,10 +466,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: 'Gerrit 评审仓账号',
     type: 'gerrit',
     scope: 'enterprise',
-    status: 'valid',
     description: '评审仓代码拉取，历史流水线沿用',
-    usageCount: 2,
-    lastUsedAt: '2026-11-04 20:36:00',
     createdBy: 'osc-admin',
     createdAt: '2026-02-19 10:12:00',
     updatedAt: '2026-08-06 15:48:00',
@@ -575,10 +481,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '测试环境 SSH 密钥',
     type: 'ssh_key',
     scope: 'space',
-    status: 'valid',
     description: '测试集群部署与日志拉取',
-    usageCount: 5,
-    lastUsedAt: '2026-11-05 08:40:00',
     createdBy: 'zhangsan',
     createdAt: '2026-07-02 10:08:00',
     updatedAt: '2026-09-14 15:33:00',
@@ -591,10 +494,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '镜像仓库账号（SWR）',
     type: 'username_password',
     scope: 'space',
-    status: 'valid',
     description: '镜像构建后推送至空间专属镜像仓',
-    usageCount: 2,
-    lastUsedAt: '2026-11-03 15:32:00',
     createdBy: 'lisi',
     createdAt: '2026-07-18 14:22:00',
     updatedAt: '2026-10-09 10:11:00',
@@ -607,17 +507,13 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '飞书机器人签名证书',
     type: 'certificate',
     scope: 'space',
-    status: 'expiring',
-    expiresAt: '2026-11-28',
     description: '流水线结果通知推送的签名校验',
-    usageCount: 1,
-    lastUsedAt: '2026-11-02 19:44:00',
     createdBy: 'wangwu',
     createdAt: '2026-08-21 09:15:00',
     updatedAt: '2026-10-28 16:20:00',
     secretFields: ['certContent', 'privateKey'],
-    visibility: 'partial',
-    visibleTo: ['wangwu', 'sunqi'],
+    visibility: 'groups',
+    visibleGroups: ['grp-yaml'],
   },
   {
     id: 'cred-spc-04',
@@ -625,10 +521,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '旧版 GitLab 令牌',
     type: 'gitlab',
     scope: 'space',
-    status: 'expired',
-    expiresAt: '2026-09-30',
     description: '历史仓库迁移遗留，待确认后可删除',
-    usageCount: 0,
     createdBy: 'sunqi',
     createdAt: '2026-03-11 11:02:00',
     updatedAt: '2026-09-30 00:03:00',
@@ -641,10 +534,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: 'SVN 主干检出账号',
     type: 'svn',
     scope: 'space',
-    status: 'valid',
     description: '老项目 SVN 仓库代码拉取，仍在日常运行',
-    usageCount: 3,
-    lastUsedAt: '2026-11-05 07:20:00',
     createdBy: 'lisi',
     createdAt: '2025-11-26 09:44:00',
     updatedAt: '2026-07-30 14:08:00',
@@ -659,10 +549,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '我的调试密钥',
     type: 'ssh_key',
     scope: 'personal',
-    status: 'valid',
     description: '本地联调用，仅个人验证流水线时使用',
-    usageCount: 1,
-    lastUsedAt: '2026-11-05 10:02:00',
     createdBy: 'osc-admin',
     createdAt: '2026-09-02 17:26:00',
     updatedAt: '2026-10-22 09:40:00',
@@ -675,10 +562,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '个人 Gitee 令牌',
     type: 'access_token',
     scope: 'personal',
-    status: 'valid',
     description: '临时验证私有仓库拉取',
-    usageCount: 0,
-    lastUsedAt: '2026-10-30 14:12:00',
     createdBy: 'osc-admin',
     createdAt: '2026-10-12 10:30:00',
     updatedAt: '2026-10-12 10:30:00',
@@ -691,10 +575,7 @@ const INITIAL_CREDENTIALS: Credential[] = [
     name: '临时测试账号',
     type: 'username_password',
     scope: 'personal',
-    status: 'expiring',
-    expiresAt: '2026-11-15',
-    description: '上游测试环境临时账号，到期后由对方回收',
-    usageCount: 0,
+    description: '上游测试环境临时账号，由对方统一维护',
     createdBy: 'osc-admin',
     createdAt: '2026-11-01 09:08:00',
     updatedAt: '2026-11-01 09:08:00',
@@ -714,29 +595,6 @@ function nowText(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-/** 按到期时间推算状态：30 天内算即将过期 */
-export function resolveStatus(expiresAt?: string): CredentialStatus {
-  if (!expiresAt) return 'valid';
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${expiresAt}T00:00:00`);
-  if (Number.isNaN(target.getTime())) return 'valid';
-  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
-  if (diffDays < 0) return 'expired';
-  if (diffDays <= 30) return 'expiring';
-  return 'valid';
-}
-
-/** 剩余天数（用于状态展示） */
-export function getRemainDays(expiresAt?: string): number | null {
-  if (!expiresAt) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${expiresAt}T00:00:00`);
-  if (Number.isNaN(target.getTime())) return null;
-  return Math.round((target.getTime() - today.getTime()) / 86400000);
 }
 
 export function listCredentials(): Credential[] {
@@ -784,16 +642,15 @@ export function addCredential(input: CredentialInput): Credential {
     name,
     type: input.type,
     scope: input.scope,
-    status: resolveStatus(input.expiresAt),
-    expiresAt: input.expiresAt,
     description: input.description.trim(),
-    usageCount: 0,
     createdBy: 'osc-admin',
     createdAt: nowText(),
     updatedAt: nowText(),
     secretFields: collectSecretFields(input),
+    // 个人凭证恒为「仅本人」，不参与分组授权
     visibility: input.scope === 'personal' ? 'all' : input.visibility,
-    visibleTo: input.visibility === 'partial' ? input.visibleTo : undefined,
+    visibleGroups:
+      input.scope !== 'personal' && input.visibility === 'groups' ? input.visibleGroups : undefined,
   };
   credentialsStore = [created, ...credentialsStore];
   return { ...created };
@@ -813,14 +670,14 @@ export function updateCredential(id: string, input: CredentialInput): Credential
     // key 不可改：它是流水线里的引用锚点，改了会静默断开已有引用
     name,
     scope: input.scope,
-    status: resolveStatus(input.expiresAt),
-    expiresAt: input.expiresAt,
     description: input.description.trim(),
     updatedAt: nowText(),
     // 内容留空表示沿用原配置
     secretFields: nextSecrets.length > 0 ? nextSecrets : current.secretFields,
+    // 个人凭证恒为「仅本人」，不参与分组授权
     visibility: input.scope === 'personal' ? 'all' : input.visibility,
-    visibleTo: input.visibility === 'partial' ? input.visibleTo : undefined,
+    visibleGroups:
+      input.scope !== 'personal' && input.visibility === 'groups' ? input.visibleGroups : undefined,
   };
   credentialsStore = [
     ...credentialsStore.slice(0, index),

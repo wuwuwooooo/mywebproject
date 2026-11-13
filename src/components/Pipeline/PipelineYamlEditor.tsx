@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Button, List } from 'antd';
-import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
+import { AiSparkIcon } from '../Shared/AiSparkIcon';
 import { getCompletionItems } from '../../utils/pipelineYamlCompletion';
 import { highlightYamlLine } from '../../utils/pipelineYamlHighlight';
 import type { YamlValidationError } from '../../utils/pipelineYamlValidator';
@@ -9,7 +9,6 @@ interface PipelineYamlEditorProps {
   value: string;
   errors: YamlValidationError[];
   onChange: (value: string) => void;
-  onPreview: () => void;
   aiAssistOpen?: boolean;
   onAiAssistToggle?: () => void;
 }
@@ -20,7 +19,6 @@ export function PipelineYamlEditor({
   value,
   errors,
   onChange,
-  onPreview,
   aiAssistOpen,
   onAiAssistToggle,
 }: PipelineYamlEditorProps) {
@@ -72,17 +70,18 @@ export function PipelineYamlEditor({
 
   return (
     <div className="pipeline-yaml">
-      {/* 编辑器工具条：文件标识 + 右侧动作，不再浮在代码首行之上 */}
+      {/* 编辑器工具条：文件标识 + 右侧动作，不再浮在代码首行之上
+          图形化效果改由页头的配置方式切换器承担，这里不再重复提供预览入口 */}
       <div className="pipeline-yaml__toolbar">
         <span className="pipeline-yaml__file">
           <span className="pipeline-yaml__file-dot" />
           .gitee-pipe.yml
         </span>
-        <div className="pipeline-yaml__toolbar-actions">
-          {onAiAssistToggle && (
+        {onAiAssistToggle && (
+          <div className="pipeline-yaml__toolbar-actions">
             <Button
               size="small"
-              icon={<RobotOutlined />}
+              icon={<AiSparkIcon size={15} />}
               className={`pipeline-yaml__ai-btn${
                 aiAssistOpen ? ' pipeline-yaml__ai-btn--active' : ''
               }`}
@@ -90,11 +89,8 @@ export function PipelineYamlEditor({
             >
               AI 助手
             </Button>
-          )}
-          <Button size="small" icon={<EyeOutlined />} onClick={onPreview}>
-            图形化预览
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
 
       {errors.length > 0 && (

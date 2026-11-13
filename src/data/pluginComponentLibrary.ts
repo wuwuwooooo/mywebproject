@@ -11,6 +11,7 @@ export type PluginComponentType =
   | 'checkbox'
   | 'switch'
   | 'autoList'
+  | 'keyValue'
   | 'credential'
   | 'artifactUpload'
   | 'privateRepo'
@@ -58,6 +59,12 @@ export const PLUGIN_COMPONENT_TYPES: PluginComponentTypeItem[] = [
   { type: 'checkbox', label: '复选框', category: 'basic', pages: ['config'] },
   { type: 'switch', label: '开关', category: 'basic', pages: ['config'] },
   { type: 'autoList', label: '自增列表', category: 'basic', pages: ['config'] },
+  /**
+   * iPipe-16645：参数键值对。
+   * 「触发流水线」插件的「触发参数」就是这种形态：一行一个 key=value，
+   * value 允许写 `${变量}`，用来把父流水线的运行上下文（如本次分支）传给下游。
+   */
+  { type: 'keyValue', label: '参数键值对', category: 'basic', pages: ['config'] },
   { type: 'credential', label: '选择凭证', category: 'business', pages: ['config'] },
   { type: 'artifactUpload', label: '产物上传', category: 'business', pages: ['config'] },
   { type: 'approval', label: '人工审批', category: 'business', pages: ['config'] },

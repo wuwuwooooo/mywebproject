@@ -263,7 +263,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       sourceInfo: '-',
       stages: [{ id: 'stage1', name: 'stage1', jobs: [] }],
       stageRunStatuses: [],
-      triggerInfo: '手动触发',
+      triggerInfo: '手动运行',
       lastRunStatus: 'idle',
       lastRunTime: '-',
       endInfo: '-',
@@ -306,7 +306,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       sourceInfo: '-',
       stages: toStageSummaries(seed.stages),
       stageRunStatuses: [],
-      triggerInfo: '手动触发',
+      triggerInfo: '手动运行',
       lastRunStatus: 'idle',
       lastRunTime: '-',
       endInfo: '-',
@@ -476,7 +476,6 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       <PipelineConfigPage
         pipeline={editingPipeline}
         configMode={view.configMode}
-        isNew={!view.pipelineId || view.pipelineId.startsWith('pl-new-')}
         aiCreateMode={view.aiCreateMode}
         autoOpenAssistant={view.autoOpenAssistant}
         fixRequest={view.fixRequest}
@@ -612,6 +611,19 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
             onEdit={handleEdit}
             onRun={handleRunClick}
             onOpenRun={handleOpenRun}
+            /**
+             * 版本记录的唯一稳定入口：从列表直达，不要求这条流水线跑过。
+             * 配置历史和运行历史是两件事——刚改坏的流水线往往一次都没跑过，
+             * 恰恰最需要回滚，所以这个入口不能挂在运行页后面。
+             */
+            onOpenVersions={(pipeline) =>
+              setView({
+                type: 'config',
+                pipelineId: pipeline.id,
+                configMode: pipeline.configMode,
+                versionsView: {},
+              })
+            }
             onTagClick={(tagId) => {
               // 点列表上的标签 = 用该标签筛选，筛选项回填到工具条，可一键清空
               setTagFilter(tagId);

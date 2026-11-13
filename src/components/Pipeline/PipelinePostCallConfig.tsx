@@ -14,6 +14,7 @@ import type {
   PostCallCondition,
   PostCallMethod,
 } from '../../data/mockPipelines';
+import { KeyValueEditor } from './KeyValueEditor';
 
 /**
  * 后置调用（流水的「出口」）。
@@ -149,61 +150,6 @@ function ConditionPicker({
   );
 }
 
-/** 参数键值对编辑器 */
-function ParamEditor({
-  value = [],
-  onChange,
-}: {
-  value?: { key: string; value: string }[];
-  onChange?: (next: { key: string; value: string }[]) => void;
-}) {
-  const list = value ?? [];
-  return (
-    <div className="pipeline-post-call__params">
-      {list.map((item, index) => (
-        <div key={index} className="pipeline-post-call__param-row">
-          <Input
-            value={item.key}
-            placeholder="参数名"
-            className="pipeline-post-call__param-key"
-            onChange={(e) => {
-              const next = [...list];
-              next[index] = { ...next[index], key: e.target.value };
-              onChange?.(next);
-            }}
-          />
-          <Input
-            value={item.value}
-            placeholder="参数值，可用 ${runNumber} 等变量"
-            onChange={(e) => {
-              const next = [...list];
-              next[index] = { ...next[index], value: e.target.value };
-              onChange?.(next);
-            }}
-          />
-          <Button
-            type="text"
-            size="small"
-            className="pipeline-advanced__list-delete"
-            icon={<DeleteOutlined />}
-            title="删除该参数"
-            onClick={() => onChange?.(list.filter((_, i) => i !== index))}
-          />
-        </div>
-      ))}
-      <Button
-        type="link"
-        size="small"
-        className="pipeline-advanced__list-add"
-        icon={<PlusOutlined />}
-        onClick={() => onChange?.([...list, { key: '', value: '' }])}
-      >
-        添加参数
-      </Button>
-    </div>
-  );
-}
-
 /** 单条后置调用（受控，由外层维护数组） */
 function PostCallItem({
   call,
@@ -280,7 +226,7 @@ function PostCallItem({
             <QuestionCircleOutlined className="pipeline-advanced__label-tip" />
           </Tooltip>
         </span>
-        <ParamEditor value={call.params} onChange={(params) => onChange({ params })} />
+        <KeyValueEditor value={call.params} onChange={(params) => onChange({ params })} />
       </div>
     </div>
   );

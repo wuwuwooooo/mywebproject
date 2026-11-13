@@ -27,8 +27,22 @@ export const PARAMETERS_META_KEY = 'x-pipe-parameters';
 /** 加密参数在 YAML 中的引用写法：`$(secret:参数名)` */
 export const SECRET_REF_PATTERN = /^\$\(secret:([A-Za-z0-9_]+)\)$/;
 
+/**
+ * 凭证参数在 YAML 中的引用写法：`$(credential:CREDEN_标识)`。
+ *
+ * 为什么不直接写凭证标识字符串：那样脚本里拿到的就是一个裸标识，
+ * 既不像引用也没法在执行时展开成鉴权信息；也不可能写凭证内容本身——
+ * 那是必须留在凭证中心的东西。用与 secret 同一套 `$(...)` 语法，
+ * 让「这一格不是普通字符串」在 YAML 里就能看出来。
+ */
+export const CREDENTIAL_REF_PATTERN = /^\$\(credential:([A-Za-z0-9_]+)\)$/;
+
 export function buildSecretRef(name: string): string {
   return `$(secret:${name})`;
+}
+
+export function buildCredentialRef(credentialKey: string): string {
+  return `$(credential:${credentialKey})`;
 }
 
 /** YAML 中一条无法在图形化表单中表达的配置 */
@@ -67,6 +81,7 @@ function readParametersMeta(yamlText: string): PipelineGlobalVariable[] {
           id: typeof entry.id === 'string' ? entry.id : `var-yaml-${entry.name}`,
           name: entry.name,
           type:
+            entry.type === 'credential' ||
             entry.type === 'textarea' ||
             entry.type === 'select' ||
             entry.type === 'multiSelect' ||
@@ -100,12 +115,19 @@ function readParametersMeta(yamlText: string): PipelineGlobalVariable[] {
  * 生成写入 YAML 的 variables 段。
  * 加密参数只写 `$(secret:NAME)` 引用，绝不写明文——
  * 即使表单里那一格是掩码或用户刚输入的原文，也一律替换成引用。
+ * 凭证参数同理，写 `$(credential:CREDEN_xxx)`，让 YAML 里能看出这是引用而非普通字符串。
  */
 function buildVariablesDoc(variables: PipelineGlobalVariable[]): Record<string, string> {
   const doc: Record<string, string> = {};
   for (const variable of variables) {
     const name = variable.name.trim();
     if (!name) continue;
+    if (variable.type === 'credential') {
+      const credentialKey = variable.defaultValue.trim();
+      /* 未配置凭证时留空，不写一个空的 $(credential:)——那会让执行期解析报错 */
+      doc[name] = credentialKey ? buildCredentialRef(credentialKey) : '';
+      continue;
+    }
     doc[name] = variable.encrypted ? buildSecretRef(name) : variable.defaultValue;
   }
   return doc;
@@ -132,7 +154,6 @@ function buildParametersMeta(variables: PipelineGlobalVariable[]): Record<string
         : {}),
     }));
 }
-
 /**
  * 图形化 → YAML：写入 variables 与元信息段。
  * `variables` 为空时连段名一起摘掉，避免留下空段。
@@ -194,8 +215,24 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
     const rawValue = varsDoc?.[name];
     const textValue = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const isSecretRef = SECRET_REF_PATTERN.test(textValue);
+    /* 凭证参数的值是 $(credential:CREDEN_xxx)，要把标识还原进表单 */
+    const credentialMatch = textValue.match(CREDENTIAL_REF_PATTERN);
 
     if (meta) {
+      if (meta.type === 'credential') {
+        return {
+          ...meta,
+          /*
+           * 认引用写法也认裸标识：用户手写 YAML 时很可能直接把标识写上去，
+           * 这种情况不能判成「未配置」，否则一切回图形化凭证就丢了。
+           */
+          defaultValue: credentialMatch
+            ? credentialMatch[1]
+            : /^CREDEN_[A-Za-z0-9_]+$/.test(textValue.trim())
+              ? textValue.trim()
+              : '',
+        };
+      }
       return {
         ...meta,
         defaultValue: meta.encrypted
@@ -205,6 +242,17 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
             : ''
           : textValue,
       };
+    }
+
+    /* 没有元信息时按值猜：带 credential 引用的按凭证参数还原，比一律当文本更贴近原意 */
+    if (credentialMatch) {
+      return createPipelineGlobalVariable({
+        id: `var-yaml-${name}`,
+        name,
+        type: 'credential',
+        defaultValue: credentialMatch[1],
+        description: '',
+      });
     }
 
     return createPipelineGlobalVariable({

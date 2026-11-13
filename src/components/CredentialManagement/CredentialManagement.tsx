@@ -30,8 +30,6 @@ import {
   CREDENTIAL_SCOPE_DESC,
   CREDENTIAL_SCOPE_LABEL,
   CREDENTIAL_SCOPE_OWNER,
-  CREDENTIAL_STATUS_LABEL,
-  CREDENTIAL_STATUS_OPTIONS,
   CREDENTIAL_TYPE_FIELDS,
   CREDENTIAL_TYPE_FILTER_GROUPS,
   CREDENTIAL_TYPE_FULL_LABEL,
@@ -41,14 +39,12 @@ import {
   countCredentialsByScope,
   deleteCredential,
   formatCredentialRef,
-  getRemainDays,
-  listCredentialReferences,
+  groupNameOf,
   listCredentials,
   updateCredential,
   type Credential,
   type CredentialInput,
   type CredentialScope,
-  type CredentialStatus,
   type CredentialType,
 } from '../../data/mockCredentials';
 import { CredentialFormModal } from './CredentialFormModal';
@@ -56,12 +52,6 @@ import '../../styles/credentialManagement.css';
 
 /** 级别切换值：all 表示全部 */
 type ScopeFilter = 'all' | CredentialScope;
-
-const STATUS_DOT_CLASS: Record<CredentialStatus, string> = {
-  valid: 'credential-management__dot--valid',
-  expiring: 'credential-management__dot--expiring',
-  expired: 'credential-management__dot--expired',
-};
 
 const SCOPE_TAG_CLASS: Record<CredentialScope, string> = {
   personal: 'credential-management__scope-tag--personal',
@@ -74,7 +64,6 @@ export function CredentialManagement() {
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [keyword, setKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState<CredentialType | undefined>();
-  const [statusFilter, setStatusFilter] = useState<CredentialStatus | undefined>();
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -84,20 +73,10 @@ export function CredentialManagement() {
   const [saving, setSaving] = useState(false);
 
   const [detailItem, setDetailItem] = useState<Credential | null>(null);
-  /** 行内引用展开：由「更多操作 → 查看引用」控制，不占行首展开列 */
-  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
 
   const counts = useMemo(() => countCredentialsByScope(), [items]);
 
   const refresh = () => setItems(listCredentials());
-
-  /** 展开/收起某行的引用明细 */
-  const toggleInlineRefs = (record: Credential) => {
-    if (record.usageCount === 0) return;
-    setExpandedRowKeys((prev) =>
-      prev.includes(record.id) ? prev.filter((id) => id !== record.id) : [...prev, record.id],
-    );
-  };
 
   const handleCopyRef = async (key: string) => {
     const text = formatCredentialRef(key);
@@ -146,9 +125,8 @@ export function CredentialManagement() {
       );
     }
     if (typeFilter) result = result.filter((item) => item.type === typeFilter);
-    if (statusFilter) result = result.filter((item) => item.status === statusFilter);
     return result;
-  }, [scopedItems, keyword, typeFilter, statusFilter]);
+  }, [scopedItems, keyword, typeFilter]);
 
   const openCreate = () => {
     setEditingItem(null);
@@ -185,14 +163,11 @@ export function CredentialManagement() {
   };
 
   const handleDelete = (record: Credential) => {
-    const inUse = record.usageCount > 0;
     Modal.confirm({
-      title: inUse ? '该凭证正在被流水线引用' : '确认删除该凭证？',
+      title: '确认删除该凭证？',
       icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-danger)' }} />,
-      content: inUse
-        ? `「${record.name}」已被 ${record.usageCount} 条流水线引用。删除后这些流水线的相关步骤将在下次运行时失败，且无法恢复凭证内容。建议先在引用列表中替换为其他凭证。`
-        : `删除后「${record.name}」的凭证内容将永久移除，无法恢复。`,
-      okText: inUse ? '仍然删除' : '确认删除',
+      content: `删除后「${record.name}」的凭证内容将永久移除，无法恢复。`,
+      okText: '确认删除',
       okType: 'danger',
       cancelText: '取消',
       onOk: () => {
@@ -201,26 +176,6 @@ export function CredentialManagement() {
         refresh();
       },
     });
-  };
-
-  const renderStatus = (record: Credential) => {
-    const remain = getRemainDays(record.expiresAt);
-    const label = CREDENTIAL_STATUS_LABEL[record.status];
-    const suffix =
-      record.status === 'expiring' && remain !== null
-        ? `（${remain} 天后）`
-        : record.status === 'expired'
-          ? ''
-          : record.expiresAt
-            ? ''
-            : '';
-
-    return (
-      <span className="credential-management__status">
-        <span className={`credential-management__dot ${STATUS_DOT_CLASS[record.status]}`} />
-        <span>{`${label}${suffix}`}</span>
-      </span>
-    );
   };
 
   const columns: ColumnsType<Credential> = [
@@ -286,46 +241,31 @@ export function CredentialManagement() {
       ),
     },
     {
-      title: '状态',
-      dataIndex: 'status',
-      width: 140,
-      render: (_, record) => renderStatus(record),
-    },
-    {
       title: '可见范围',
       dataIndex: 'visibility',
-      width: 130,
+      width: 180,
       render: (visibility: Credential['visibility'], record) => {
         if (record.scope === 'personal') {
           return <span className="credential-management__muted">仅本人</span>;
         }
+        const groups = record.visibleGroups ?? [];
+        if (visibility === 'groups') {
+          return (
+            <Tooltip title={groups.map(groupNameOf).join('、') || '未选择分组'}>
+              <span className="credential-management__muted">
+                指定分组（{groups.length}）
+              </span>
+            </Tooltip>
+          );
+        }
         return (
-          <Tooltip
-            title={
-              visibility === 'partial'
-                ? `可见成员：${(record.visibleTo ?? []).length} 人`
-                : '所属级别内全部成员可见'
-            }
-          >
+          <Tooltip title="所有流水线均可引用">
             <span className="credential-management__muted">
               {CREDENTIAL_VISIBILITY_LABEL[visibility]}
             </span>
           </Tooltip>
         );
       },
-    },
-    {
-      title: '引用流水线',
-      dataIndex: 'usageCount',
-      width: 110,
-      render: (count: number, record) =>
-        count > 0 ? (
-          <span className="credential-management__link" onClick={() => setDetailItem(record)}>
-            {count} 条
-          </span>
-        ) : (
-          <span className="credential-management__muted">未引用</span>
-        ),
     },
     {
       title: '更新人',
@@ -345,11 +285,6 @@ export function CredentialManagement() {
       render: (_, record) => {
         const menuItems = [
           { key: 'edit', label: '编辑' },
-          {
-            key: 'refs',
-            label: record.usageCount > 0 ? `查看引用（${record.usageCount}）` : '查看引用',
-            disabled: record.usageCount === 0,
-          },
           { type: 'divider' as const, key: 'divider' },
           { key: 'delete', label: '删除', danger: true },
         ];
@@ -367,7 +302,6 @@ export function CredentialManagement() {
                 onClick: ({ key, domEvent }) => {
                   domEvent.stopPropagation();
                   if (key === 'edit') openEdit(record);
-                  if (key === 'refs') toggleInlineRefs(record);
                   if (key === 'delete') handleDelete(record);
                 },
               }}
@@ -388,8 +322,6 @@ export function CredentialManagement() {
     })),
   ];
 
-  const detailReferences = detailItem ? listCredentialReferences(detailItem.id) : [];
-
   return (
     <div className="credential-management">
       <div className="credential-management__panel">
@@ -408,7 +340,7 @@ export function CredentialManagement() {
           </div>
           <p className="credential-management__intro">
             凭证按归属分为三级：
-            <b>个人凭证</b>仅本人可用，<b>空间凭证</b>空间内共用，<b>企业凭证</b>可跨空间引用。级别越高，可被引用的范围越大，维护责任也越高。
+            <b>个人凭证</b>仅本人可用，<b>空间凭证</b>可授权给本空间的流水线分组，<b>企业凭证</b>可授权给任意空间的分组。级别越高，可授权的范围越大，维护责任也越高。
             每条凭证都有一个
             <b>全局唯一标识</b>，流水线任务里写 <code className="credential-management__intro-code">${'{'}CREDEN_标识{'}'}</code> 即可引用，平台在运行时自动注入鉴权信息。
           </p>
@@ -466,24 +398,12 @@ export function CredentialManagement() {
                 setCurrentPage(1);
               }}
             />
-            <Select
-              className="credential-management__filter-select"
-              placeholder="状态"
-              allowClear
-              value={statusFilter}
-              options={CREDENTIAL_STATUS_OPTIONS}
-              onChange={(value) => {
-                setStatusFilter(value);
-                setCurrentPage(1);
-              }}
-            />
-            {keyword || typeFilter || statusFilter ? (
+            {keyword || typeFilter ? (
               <Button
                 type="link"
                 onClick={() => {
                   setKeyword('');
                   setTypeFilter(undefined);
-                  setStatusFilter(undefined);
                   setCurrentPage(1);
                 }}
               >
@@ -507,21 +427,12 @@ export function CredentialManagement() {
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  keyword || typeFilter || statusFilter
+                  keyword || typeFilter
                     ? '未找到匹配的凭证'
                     : '暂无凭证，点击「新建凭证」开始配置'
                 }
               />
             ),
-          }}
-          expandable={{
-            expandedRowRender: (record) => <CredentialInlineDetail record={record} />,
-            rowExpandable: (record) => record.usageCount > 0,
-            expandedRowKeys,
-            // 引用入口收进「更多操作」，行首不再挂展开列
-            expandIconColumnIndex: -1,
-            expandIcon: () => null,
-            onExpandedRowsChange: (keys) => setExpandedRowKeys([...keys]),
           }}
           pagination={{
             current: currentPage,
@@ -535,7 +446,7 @@ export function CredentialManagement() {
               setPageSize(size);
             },
           }}
-          scroll={{ x: 1380 }}
+          scroll={{ x: 1200 }}
         />
       </div>
 
@@ -571,14 +482,6 @@ export function CredentialManagement() {
                 >
                   {CREDENTIAL_SCOPE_LABEL[detailItem.scope]}
                 </span>
-                <span className="credential-management__status">
-                  <span
-                    className={`credential-management__dot ${
-                      STATUS_DOT_CLASS[detailItem.status]
-                    }`}
-                  />
-                  {CREDENTIAL_STATUS_LABEL[detailItem.status]}
-                </span>
               </div>
             </div>
 
@@ -613,17 +516,26 @@ export function CredentialManagement() {
                 <dt>归属</dt>
                 <dd>{CREDENTIAL_SCOPE_OWNER[detailItem.scope]}</dd>
               </div>
-              <div>
+              <div className={detailItem.scope === 'personal' ? undefined : 'credential-detail__meta-wide'}>
                 <dt>可见范围</dt>
                 <dd>
-                  {detailItem.scope === 'personal'
-                    ? '仅本人'
-                    : CREDENTIAL_VISIBILITY_LABEL[detailItem.visibility]}
+                  {detailItem.scope === 'personal' ? (
+                    '仅本人'
+                  ) : detailItem.visibility === 'groups' ? (
+                    <>
+                      指定分组（{(detailItem.visibleGroups ?? []).length}）
+                      <span className="credential-detail__group-list">
+                        {(detailItem.visibleGroups ?? []).map((id) => (
+                          <Tag key={id} className="credential-detail__group-tag">
+                            {groupNameOf(id)}
+                          </Tag>
+                        ))}
+                      </span>
+                    </>
+                  ) : (
+                    CREDENTIAL_VISIBILITY_LABEL.all
+                  )}
                 </dd>
-              </div>
-              <div>
-                <dt>到期时间</dt>
-                <dd>{detailItem.expiresAt ?? '长期有效'}</dd>
               </div>
               <div>
                 <dt>创建信息</dt>
@@ -662,29 +574,6 @@ export function CredentialManagement() {
               })}
             </div>
 
-            <div className="credential-detail__section-title">
-              引用流水线（{detailItem.usageCount} 条）
-            </div>
-            {detailReferences.length > 0 ? (
-              <Table
-                rowKey="pipelineId"
-                size="small"
-                pagination={false}
-                dataSource={detailReferences}
-                columns={[
-                  { title: '流水线', dataIndex: 'pipelineName', ellipsis: true },
-                  { title: '所属分组', dataIndex: 'groupName', width: 150, ellipsis: true },
-                  { title: '挂载位置', dataIndex: 'mountPoint', width: 160, ellipsis: true },
-                ]}
-              />
-            ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="暂无流水线引用该凭证"
-                style={{ margin: '12px 0' }}
-              />
-            )}
-
             <div className="credential-detail__footer">
               <Button
                 onClick={() => {
@@ -698,29 +587,6 @@ export function CredentialManagement() {
           </div>
         ) : null}
       </Drawer>
-    </div>
-  );
-}
-
-/** 表格行展开：直接看引用它的流水线，不用开抽屉 */
-function CredentialInlineDetail({ record }: { record: Credential }) {
-  const references = listCredentialReferences(record.id);
-  return (
-    <div className="credential-management__inline-ref">
-      {references.map((ref) => (
-        <div key={ref.pipelineId} className="credential-management__inline-ref-row">
-          <span className="credential-management__inline-ref-name">{ref.pipelineName}</span>
-          <Tag className="credential-management__inline-ref-tag">{ref.mountPoint}</Tag>
-          <span className="credential-management__inline-ref-time">
-            {ref.lastRunAt ? `最近运行 ${ref.lastRunAt}` : '尚未运行'}
-          </span>
-        </div>
-      ))}
-      {references.length < record.usageCount ? (
-        <div className="credential-management__inline-ref-more">
-          仅展示最近 {references.length} 条引用
-        </div>
-      ) : null}
     </div>
   );
 }

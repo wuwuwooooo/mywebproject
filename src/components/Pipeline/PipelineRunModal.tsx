@@ -240,7 +240,7 @@ export function PipelineRunModal({
         ) : (
           <div className="pipeline-run-modal__row">
             <span className="pipeline-run-modal__label">触发方式</span>
-            <span className="pipeline-run-modal__static">手动触发</span>
+            <span className="pipeline-run-modal__static">手动运行</span>
           </div>
         )}
 

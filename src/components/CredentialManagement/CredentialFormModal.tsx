@@ -7,7 +7,7 @@ import {
   CREDENTIAL_FORM_LABEL,
   CREDENTIAL_FORM_OPTIONS,
   CREDENTIAL_KEY_PREFIX,
-  CREDENTIAL_MEMBER_OPTIONS,
+  CREDENTIAL_GROUP_OPTIONS,
   CREDENTIAL_SCOPE_DESC,
   CREDENTIAL_TYPE_FIELDS,
   CREDENTIAL_TYPE_USAGE,
@@ -53,9 +53,8 @@ interface FormValues {
   /** 仅 category=generic 时有值 */
   form?: CredentialForm;
   description: string;
-  expiresAt?: string;
   visibility: CredentialVisibility;
-  visibleTo?: string[];
+  visibleGroups?: string[];
 }
 
 /** 内容字段：已配置态不回显，只给「重新输入」；新输入为空表示不修改 */
@@ -156,9 +155,8 @@ export function CredentialFormModal({
         category: cat,
         form: cat === 'generic' ? (editingItem.type as CredentialForm) : undefined,
         description: editingItem.description,
-        expiresAt: editingItem.expiresAt,
         visibility: editingItem.visibility,
-        visibleTo: editingItem.visibleTo,
+        visibleGroups: editingItem.visibleGroups,
       });
     } else {
       form.resetFields();
@@ -245,9 +243,8 @@ export function CredentialFormModal({
       type: resolvedType,
       scope: values.scope,
       description: values.description ?? '',
-      expiresAt: values.expiresAt || undefined,
       visibility: values.visibility,
-      visibleTo: values.visibility === 'partial' ? values.visibleTo : undefined,
+      visibleGroups: values.visibility === 'groups' ? values.visibleGroups : undefined,
       secrets,
     });
   };
@@ -442,23 +439,23 @@ export function CredentialFormModal({
             <Form.Item
               label="可见范围"
               name="visibility"
-              tooltip="指定成员可见时，仅被选中的成员能在流水线中选择该凭证"
+              tooltip="授权对象是流水线分组，不是人：被授权分组下的流水线才能引用该凭证"
             >
               <Radio.Group>
                 <Radio value="all">{CREDENTIAL_VISIBILITY_LABEL.all}</Radio>
-                <Radio value="partial">{CREDENTIAL_VISIBILITY_LABEL.partial}</Radio>
+                <Radio value="groups">{CREDENTIAL_VISIBILITY_LABEL.groups}</Radio>
               </Radio.Group>
             </Form.Item>
-            {visibility === 'partial' ? (
+            {visibility === 'groups' ? (
               <Form.Item
-                label="可见成员"
-                name="visibleTo"
-                rules={[{ required: true, message: '请选择可见成员' }]}
+                label="授权分组"
+                name="visibleGroups"
+                rules={[{ required: true, message: '请选择授权分组' }]}
               >
                 <Select
                   mode="multiple"
-                  placeholder="请选择可见成员"
-                  options={CREDENTIAL_MEMBER_OPTIONS}
+                  placeholder="请选择可引用该凭证的流水线分组"
+                  options={CREDENTIAL_GROUP_OPTIONS}
                   optionFilterProp="label"
                   maxTagCount="responsive"
                 />
@@ -466,10 +463,6 @@ export function CredentialFormModal({
             ) : null}
           </>
         ) : null}
-
-        <Form.Item label="到期时间" name="expiresAt" tooltip="留空表示长期有效；到期前 30 天会标记「即将过期」">
-          <Input type="date" />
-        </Form.Item>
 
         <Form.Item label="描述" name="description">
           <Input.TextArea placeholder="说明该凭证的用途（可选）" rows={2} maxLength={200} />
