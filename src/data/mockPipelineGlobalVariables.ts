@@ -520,6 +520,20 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
       ],
     }),
   },
+  {
+    /**
+     * 示例凭证参数：默认值存的是凭证标识，不是凭证内容。
+     * 之所以给一条现成的，是因为「凭证」这个类型第一次出现时，
+     * 用户不知道默认值该填什么（手填内容？填名称？），给个真实可用的例子最快。
+     */
+    id: 'var-5',
+    name: 'DEPLOY_KEY',
+    type: 'credential',
+    required: true,
+    runtimeParam: true,
+    defaultValue: 'CREDEN_sitRepo',
+    description: '部署用密钥，取自凭证中心',
+  },
 ];
 
 export function createPipelineGlobalVariable(

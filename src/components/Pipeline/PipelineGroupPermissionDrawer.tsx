@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Drawer, Input, Modal, Select, Table, message } from 'antd';
+import { Button, Drawer, Input, Modal, Segmented, Select, Table, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import {
@@ -12,6 +12,7 @@ import {
   getGroupNode,
   type PipelineGroupPermissionConfig,
   type PipelineGroupPermissionMember,
+  type PipelineGroupPermissionMode,
   type PipelineGroupRoleKey,
 } from '../../data/mockPipelineGroupPermissions';
 import '../../styles/pipeline.css';
@@ -45,7 +46,7 @@ export function PipelineGroupPermissionDrawer({
   const [customized, setCustomized] = useState(
     () => saved?.mode === 'custom' || !inheritSource,
   );
-  /** 自定义授权的成员草稿（首次改动时用当前生效列表兜底初始化） */
+  /** 自定义授权的成员草稿（切到自定义时由 handleModeChange 用父级列表兜底初始化） */
   const [members, setMembers] = useState<PipelineGroupPermissionMember[]>(
     () => saved?.members ?? [],
   );
@@ -57,10 +58,23 @@ export function PipelineGroupPermissionDrawer({
   const inheritedMembers = inheritSource?.config.members ?? [];
   const effectiveMembers = customized ? members : inheritedMembers;
 
-  /** 任何一次改动列表的操作，都先把当前生效列表落成本地草稿并切到自定义授权 */
+  /**
+   * 授权模式开关。切到「自定义」时把当前生效列表（即继承来的列表）落成草稿起点，
+   * 用户在父级授权的底子上继续增删改；切回「继承父级分组」只是切走来源，草稿保留，
+   * 再切回自定义时仍是上一次编辑过的名单。
+   */
+  const handleModeChange = (mode: PipelineGroupPermissionMode) => {
+    if (mode === 'custom') {
+      setMembers(inheritedMembers);
+      setCustomized(true);
+    } else {
+      setCustomized(false);
+    }
+  };
+
+  /** 列表增删改：继承态下这些入口都置灰，只有自定义态可达，直接更新草稿 */
   const editMembers = (updater: (list: PipelineGroupPermissionMember[]) => PipelineGroupPermissionMember[]) => {
-    setMembers((prev) => updater(customized ? prev : inheritedMembers));
-    setCustomized(true);
+    setMembers((prev) => updater(prev));
   };
 
   const filteredMembers = useMemo(() => {
@@ -142,6 +156,7 @@ export function PipelineGroupPermissionDrawer({
           size="small"
           value={role}
           style={{ width: 112 }}
+          disabled={!customized}
           onChange={(v) => handleRoleChange(record.id, v)}
           options={PIPELINE_GROUP_ROLES.map((r) => ({
             value: r.key,
@@ -160,6 +175,7 @@ export function PipelineGroupPermissionDrawer({
           type="link"
           size="small"
           danger
+          disabled={!customized}
           style={{ padding: 0 }}
           onClick={() => handleRemove(record)}
         >
@@ -204,18 +220,41 @@ export function PipelineGroupPermissionDrawer({
           />
         </div>
 
+        {/*
+          授权模式开关：明确二选一，取代「改一下列表就悄悄切成自定义」的隐式切换。
+          - 继承父级分组：列表只读，跟随父级授权变化；
+          - 自定义：列表可增删改，切过来时先以父级列表为草稿起点。
+          顶层分组没有可继承的父级，只开放「自定义」，「继承父级分组」置灰。
+        */}
+        <div className="group-permission__field group-permission__field--mode">
+          <label>
+            <span className="group-permission__required">*</span> 授权模式
+          </label>
+          <div className="group-permission__mode">
+            <Segmented
+              block
+              value={customized ? 'custom' : 'inherit'}
+              onChange={(value) => handleModeChange(value as PipelineGroupPermissionMode)}
+              options={[
+                { label: '继承父级分组', value: 'inherit', disabled: !inheritSource },
+                { label: '自定义', value: 'custom' },
+              ]}
+            />
+            <div className="group-permission__mode-hint">
+              {customized
+                ? '本分组独立维护权限列表，不再跟随父级变化'
+                : inheritSource
+                  ? `继承父级分组「${inheritSource.group.name}」的授权，父级调整后本分组同步生效`
+                  : '顶层分组没有可继承的父级，只能自定义授权'}
+            </div>
+          </div>
+        </div>
+
         <div className="group-permission__toolbar">
           <span className="group-permission__list-title">
             权限列表
-            {/* 仅在存在可继承的父级时标注来源态：顶层分组没有"继承"概念，不显示标签 */}
-            {inheritSource && (
-              <span
-                className={`group-permission__mode-tag${
-                  customized ? ' group-permission__mode-tag--custom' : ''
-                }`}
-              >
-                {customized ? '自定义授权' : '继承父级分组'}
-              </span>
+            {!customized && inheritSource && (
+              <span className="group-permission__list-sub">继承 · 只读</span>
             )}
           </span>
           <div className="group-permission__toolbar-actions">
@@ -231,6 +270,7 @@ export function PipelineGroupPermissionDrawer({
               type="link"
               size="small"
               icon={<PlusOutlined />}
+              disabled={!customized}
               style={{ padding: 0, height: 'auto', lineHeight: 1, fontSize: 13 }}
               onClick={() => setAddOpen(true)}
             >

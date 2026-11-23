@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>插件开放平台 — 默认主机组 · 高保真原型（iPipe-16690）</title>
+<style>
+  :root{
+    --primary:#1677ff; --primary-hover:#4096ff; --bg-active:#e6f4ff;
+    --t1:rgba(0,0,0,.88); --t2:rgba(0,0,0,.65); --t3:rgba(0,0,0,.45);
+    --border:#f0f0f0; --border2:#d9d9d9; --danger:#ff4d4f; --success:#52c41a;
+    --font:'PingFang SC','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font);font-size:14px;color:var(--t1);background:#fff;-webkit-font-smoothing:antialiased}
+  svg{display:block}
+
+  /* ── 顶栏 ── */
+  .topbar{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px;border-bottom:1px solid var(--border);background:#fff}
+  .topbar__left{display:flex;align-items:center;gap:12px;min-width:0}
+  .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--t2);cursor:pointer}
+  .icon-btn:hover{background:rgba(0,0,0,.04);color:var(--t1)}
+  .plugin-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:#e6f4ff;color:var(--primary);font-size:12px;font-weight:600}
+  .plugin-name{font-size:14px;font-weight:600;white-space:nowrap}
+  .tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border:1px solid #ffd591;border-radius:4px;background:#fff7e6;color:#d46b08;font-size:12px;line-height:20px}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 15px;border:1px solid var(--border2);border-radius:6px;background:#fff;color:var(--t1);font-family:inherit;font-size:14px;cursor:pointer;transition:all .15s}
+  .btn:hover{border-color:var(--primary-hover);color:var(--primary-hover)}
+  .btn--primary{border-color:var(--primary);background:var(--primary);color:#fff}
+  .btn--primary:hover{border-color:var(--primary-hover);background:var(--primary-hover);color:#fff}
+  .btn svg{width:14px;height:14px}
+
+  /* ── 主体 ── */
+  .body{display:flex;align-items:stretch;min-height:calc(100vh - 56px - 56px)}
+  .sidebar{flex:0 0 200px;padding:16px 8px;border-right:1px solid var(--border);background:#fafafa}
+  .sidebar__group{margin-bottom:16px}
+  .sidebar__group-title{padding:0 12px 8px;color:var(--t3);font-size:12px}
+  .sidebar__item{display:block;width:100%;height:36px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--t1);font-family:inherit;font-size:14px;text-align:left;cursor:pointer}
+  .sidebar__item:hover{background:rgba(0,0,0,.04)}
+  .sidebar__item--active{background:var(--bg-active);color:var(--primary);font-weight:600}
+
+  .content{flex:1;min-width:0;padding:16px 24px 24px;overflow:auto}
+
+  /* ── 改动标注 ── */
+  .note{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px;padding:12px 16px;border:1px solid #91caff;border-radius:8px;background:#e6f4ff}
+  .note__icon{flex:0 0 auto;color:var(--primary);margin-top:1px}
+  .note__text{flex:1;font-size:13px;line-height:1.7;color:var(--t1)}
+  .note__text b{color:#0958d9}
+  .note__btn{flex:0 0 auto;height:24px;padding:0 8px;border:1px solid #91caff;border-radius:4px;background:#fff;color:var(--primary);font-family:inherit;font-size:12px;cursor:pointer}
+
+  /* ── 折叠面板 ── */
+  .panel{margin-bottom:16px;border:1px solid var(--border2);border-radius:8px;overflow:hidden;background:#fff}
+  .panel__head{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--border);font-size:14px;font-weight:600;cursor:pointer}
+  .panel__bar{width:3px;height:14px;border-radius:1px;background:var(--primary)}
+  .panel__caret{margin-left:auto;color:var(--t3);transition:transform .2s}
+  .panel--collapsed .panel__head{border-bottom-color:transparent}
+  .panel--collapsed .panel__caret{transform:rotate(-90deg)}
+  .panel--collapsed .panel__body{display:none}
+  .panel__body{padding:20px 16px 24px}
+
+  /* ── 字段 ── */
+  .field__label{margin-bottom:12px;font-size:14px;color:var(--t1)}
+  .req{color:var(--danger);margin-right:4px}
+  .tip{display:inline-flex;vertical-align:middle;margin-left:2px;color:var(--t3);cursor:help}
+
+  /* ── 运行环境卡片 ── */
+  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .card{display:flex;flex-direction:column;align-items:flex-start;min-height:168px;padding:16px;border:1px solid var(--border2);border-radius:8px;background:#fff;text-align:left;font-family:inherit;cursor:pointer;transition:all .15s}
+  .card:hover{border-color:#91caff}
+  .card--active{border-color:var(--primary);background:var(--bg-active);box-shadow:0 0 0 1px var(--primary)}
+  .card__icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-bottom:10px;color:var(--primary)}
+  .card__title{margin-bottom:8px;font-size:14px;font-weight:600;line-height:1.4}
+  .card__desc{font-size:12px;line-height:1.7;color:var(--t2)}
+
+  /* ── 表单 ── */
+  .form-item{margin-bottom:20px;max-width:520px}
+  .form-item > label{display:block;margin-bottom:8px;font-size:14px;color:var(--t1)}
+  .control{display:flex;align-items:center;width:100%;height:32px;padding:0 11px;border:1px solid var(--border2);border-radius:6px;background:#fff;font-size:14px;color:var(--t1)}
+  .control--select{justify-content:space-between;cursor:pointer;transition:all .15s}
+  .control--select:hover{border-color:var(--primary-hover)}
+  .control--open{border-color:var(--primary);box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+  .control--placeholder .control__value{color:var(--t3)}
+  .control__value{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .control__suffix{display:flex;align-items:center;gap:4px;color:var(--t3);margin-left:8px;flex:0 0 auto}
+  .control__clear{display:none;align-items:center;justify-content:center;width:16px;height:16px;border:0;border-radius:50%;background:rgba(0,0,0,.15);color:#fff;cursor:pointer;padding:0}
+  .control--filled:hover .control__clear{display:inline-flex}
+  .chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:32px;padding:4px 8px;border:1px solid var(--border2);border-radius:6px;background:#fff}
+  .chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:4px;background:#f5f5f5;font-size:12px;color:var(--t1)}
+
+  /* ── 默认主机选择（本次新增） ── */
+  .dh{display:flex;flex-direction:column;gap:12px}
+  .dh__radio{display:flex;align-items:center;gap:20px}
+  .radio{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:14px}
+  .radio input{position:absolute;opacity:0;width:0;height:0}
+  .radio__dot{position:relative;display:inline-block;width:16px;height:16px;border:1px solid var(--border2);border-radius:50%;background:#fff;transition:all .15s}
+  .radio input:checked + .radio__dot{border-color:var(--primary)}
+  .radio input:checked + .radio__dot::after{content:'';position:absolute;top:3px;left:3px;width:8px;height:8px;border-radius:50%;background:var(--primary)}
+  .radio input:focus-visible + .radio__dot{box-shadow:0 0 0 2px rgba(5,145,255,.2)}
+  .radio__label{user-select:none}
+
+  /* ── 下拉 ── */
+  .dropdown{position:relative}
+  .dropdown__panel{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:100%;max-height:280px;border:1px solid var(--border);border-radius:8px;background:#fff;box-shadow:0 6px 16px rgba(0,0,0,.08),0 3px 6px -4px rgba(0,0,0,.12);overflow:hidden}
+  .dropdown__panel[hidden]{display:none}
+  .dropdown__search{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border)}
+  .dropdown__search input{flex:1;border:0;outline:0;font-family:inherit;font-size:14px;color:var(--t1)}
+  .dropdown__search input::placeholder{color:var(--t3)}
+  .dropdown__list{max-height:232px;overflow:auto;padding:4px 0}
+  .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;cursor:pointer;font-size:14px}
+  .opt:hover,.opt--hover{background:#f5f5f5}
+  .opt--selected{background:var(--bg-active);font-weight:600}
+  .opt__meta{color:var(--t3);font-size:12px;flex:0 0 auto}
+  .opt__empty{padding:16px 12px;text-align:center;color:var(--t3);font-size:13px}
+
+  .hint{margin-top:8px;font-size:12px;line-height:1.6;color:var(--t3)}
+  .hint b{color:var(--t2);font-weight:600}
+
+  /* ── 本次新增高亮 ── */
+  .mark{position:relative}
+  body.annotate .mark{outline:1px dashed var(--primary);outline-offset:8px;border-radius:6px}
+  .badge{display:none;position:absolute;top:-10px;left:-4px;height:20px;padding:0 6px;border-radius:4px;background:var(--primary);color:#fff;font-size:11px;line-height:20px;white-space:nowrap}
+  body.annotate .badge{display:inline-block}
+
+  /* ── 底栏 ── */
+  .footer{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px;border-top:1px solid var(--border);background:#fff;position:sticky;bottom:0}
+  .footer__actions{display:flex;gap:8px}
+
+  /* ── 保存结果 ── */
+  .mask{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding-top:96px;background:rgba(0,0,0,.45)}
+  .mask[hidden]{display:none}
+  .dialog{width:520px;max-width:calc(100vw - 32px);border-radius:8px;background:#fff;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+  .dialog__head{display:flex;align-items:center;gap:8px;padding:16px 24px;border-bottom:1px solid var(--border);font-size:16px;font-weight:600}
+  .dialog__body{padding:20px 24px;font-size:14px;line-height:1.8;color:var(--t1)}
+  .dialog__body dl{display:grid;grid-template-columns:112px 1fr;gap:8px 12px;margin-top:12px;padding:12px;border-radius:6px;background:#fafafa}
+  .dialog__body dt{color:var(--t2)}
+  .dialog__body dd{color:var(--t1);word-break:break-all}
+  .dialog__foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 24px;border-top:1px solid var(--border)}
+  .empty{color:var(--t3)}
+  .state{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--t3)}
+  .dot--ok{background:var(--success)}
+
+  /* ── toast ── */
+  .toast{position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:8px;background:#fff;box-shadow:0 6px 16px rgba(0,0,0,.12);font-size:14px}
+  .toast[hidden]{display:none}
+</style>
+</head>
+<body class="annotate">
+
+<header class="topbar">
+  <div class="topbar__left">
+    <button class="icon-btn" title="返回" aria-label="返回">
+      <svg width="16" height="16" viewBox="0 0 1024 1024" fill="currentColor"><path d="M724 218.3V141c0-6.7-7.7-10.4-12.9-6.1L260.7 506c-4 3.2-4 9.2 0 12.4l450.4 370.7c5.2 4.3 12.9.6 12.9-6.1v-77.3c0-2.5-1.2-4.9-3.2-6.5L453.6 600H872c4.4 0 8-3.6 8-8v-84c0-4.4-3.6-8-8-8H453.6l267.2-199.1c2-1.7 3.2-4.1 3.2-6.6z"/></svg>
+    </button>
+    <span class="plugin-icon">Go</span>
+    <span class="plugin-name">Go 编译@v1.1.0</span>
+    <span class="tag">未发布</span>
+  </div>
+  <div class="topbar__left">
+    <button class="btn btn--primary">
+      <svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M300 328a60 60 0 1 0 0-120 60 60 0 0 0 0 120zm424 0a60 60 0 1 0 0-120 60 60 0 0 0 0 120zM218 662c0-122 132-186 294-186s294 64 294 186v104H218V662zm97-60h406v62H315v-62z"/></svg>
+      AI 助手
+    </button>
+  </div>
+</header>
+
+<div class="body">
+  <aside class="sidebar">
+    <div class="sidebar__group">
+      <div class="sidebar__group-title">基础信息</div>
+      <button class="sidebar__item" data-menu="version">版本信息</button>
+      <button class="sidebar__item sidebar__item--active" data-menu="environment">环境配置</button>
+    </div>
+    <div class="sidebar__group">
+      <div class="sidebar__group-title">插件配置</div>
+      <button class="sidebar__item" data-menu="steps">步骤配置</button>
+      <button class="sidebar__item" data-menu="form">表单配置</button>
+      <button class="sidebar__item" data-menu="result">结果卡片配置</button>
+    </div>
+    <div class="sidebar__group">
+      <div class="sidebar__group-title">高级能力</div>
+      <button class="sidebar__item" data-menu="callback">回调解析</button>
+      <button class="sidebar__item" data-menu="cancelCallback">取消调用</button>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="note" id="note">
+      <span class="note__icon">
+        <svg width="16" height="16" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372zm32-148h-64v-64h64v64zm0-128h-64V288h64v320z"/></svg>
+      </span>
+      <div class="note__text">
+        <b>本次改动点（iPipe-16690）</b>：插件版本「环境配置」→ 运行环境选「主机」时，「默认主机选择」由<b>只能选一台固定主机</b>改为<b>可在「主机 / 主机组」二选一</b>。
+        切到「主机组」后下拉只给主机组候选、并清空已选主机值。任务侧、主机管理侧、调度策略均不变。
+      </div>
+      <button class="note__btn" id="toggleAnnotate">隐藏改动标注</button>
+    </div>
+
+    <section class="panel" id="panelBasic">
+      <div class="panel__head" data-toggle="panelBasic">
+        <span class="panel__bar"></span>基础配置
+        <span class="panel__caret">
+          <svg width="12" height="12" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 714.7 221.6 424.3l45.3-45.3L512 624.1l245.1-245.1 45.3 45.3z"/></svg>
+        </span>
+      </div>
+      <div class="panel__body">
+        <div class="field__label"><span class="req">*</span>运行环境</div>
+        <div class="cards" id="cards">
+          <button class="card" data-runtime="k8s">
+            <span class="card__icon"><svg width="20" height="20" viewBox="0 0 1024 1024" fill="currentColor"><path d="M464 144H160c-8.8 0-16 7.2-16 16v304c0 8.8 7.2 16 16 16h304c8.8 0 16-7.2 16-16V160c0-8.8-7.2-16-16-16zm-52 268H212V212h200v200zm452-268H560c-8.8 0-16 7.2-16 16v304c0 8.8 7.2 16 16 16h304c8.8 0 16-7.2 16-16V160c0-8.8-7.2-16-16-16zm-52 268H612V212h200v200zM464 544H160c-8.8 0-16 7.2-16 16v304c0 8.8 7.2 16 16 16h304c8.8 0 16-7.2 16-16V560c0-8.8-7.2-16-16-16zm-52 268H212V612h200v200zm452-268H560c-8.8 0-16 7.2-16 16v304c0 8.8 7.2 16 16 16h304c8.8 0 16-7.2 16-16V560c0-8.8-7.2-16-16-16zm-52 268H612V612h200v200z"/></svg></span>
+            <div class="card__title">K8s 集群容器</div>
+            <div class="card__desc">插件任务将在 K8s 集群中以容器化方式运行。提供高度一致且隔离的执行环境，支持自定义基础镜像与资源配额。推荐用于绝大多数标准化的编译、测试与构建场景。</div>
+          </button>
+          <button class="card card--active" data-runtime="host">
+            <span class="card__icon"><svg width="20" height="20" viewBox="0 0 1024 1024" fill="currentColor"><path d="M928 140H96c-17.7 0-32 14.3-32 32v496c0 17.7 14.3 32 32 32h380v112H304c-8.8 0-16 7.2-16 16v48c0 4.4 3.6 8 8 8h432c4.4 0 8-3.6 8-8v-48c0-8.8-7.2-16-16-16H548V700h380c17.7 0 32-14.3 32-32V172c0-17.7-14.3-32-32-32zm-40 488H136V212h752v416z"/></svg></span>
+            <div class="card__title">主机</div>
+            <div class="card__desc">插件任务将直接在指定的物理机或虚拟机上执行。适用于需要直接访问宿主机硬件资源、强依赖特定操作系统（如 Windows/macOS 原生编译），或无法容器化的传统遗留项目。</div>
+          </button>
+          <button class="card" data-runtime="serverless">
+            <span class="card__icon"><svg width="20" height="20" viewBox="0 0 1024 1024" fill="currentColor"><path d="M848 359.3H627.7L825.8 109c4.1-5.3.4-13-6.3-13H436c-2.8 0-5.5 1.5-6.9 4L170 547.5c-3.1 5.3.7 12 6.9 12h174.4l-89.4 357.6c-1.9 7.8 7.5 13.3 13.3 7.7L853.5 373c5.2-4.9 1.7-13.7-5.5-13.7z"/></svg></span>
+            <div class="card__title">函数计算引擎</div>
+            <div class="card__desc">插件以 Serverless 无服务器架构极速运行轻量级脚本。无需预配和管理底层资源。适用于第三方 API 调用、消息通知、状态检查等无状态、短周期的任务场景。</div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panelDetail">
+      <div class="panel__head" data-toggle="panelDetail">
+        <span class="panel__bar"></span>详细配置
+        <span class="panel__caret">
+          <svg width="12" height="12" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 714.7 221.6 424.3l45.3-45.3L512 624.1l245.1-245.1 45.3 45.3z"/></svg>
+        </span>
+      </div>
+      <div class="panel__body">
+
+        <!-- 主机 -->
+        <div id="detailHost">
+          <div class="form-item">
+            <label><span class="req">*</span>执行平台</label>
+            <div class="chips">
+              <span class="chip">Linux</span>
+              <span class="chip">Windows</span>
+            </div>
+          </div>
+
+          <div class="form-item">
+            <label><span class="req">*</span>执行方式</label>
+            <div class="dropdown" id="execModeDropdown">
+              <div class="control control--select" data-toggle>
+                <span class="control__value" id="execModeValue">原生命令行执行</span>
+                <span class="control__suffix">
+                  <svg width="12" height="12" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 714.7 221.6 424.3l45.3-45.3L512 624.1l245.1-245.1 45.3 45.3z"/></svg>
+                </span>
+              </div>
+              <div class="dropdown__panel" hidden>
+                <div class="dropdown__list">
+                  <div class="opt" data-exec="原生命令行执行"><span>原生命令行执行</span></div>
+                  <div class="opt" data-exec="容器执行"><span>容器执行</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ★ 本次新增交互 -->
+          <div class="form-item mark" id="defaultHostItem" style="max-width:520px">
+            <span class="badge">本次新增：可选主机组</span>
+            <label>默认主机选择
+              <span class="tip" title="插件版本的默认执行位置。使用者引用该版本时任务默认带出此值，可在任务中修改，改动不回写版本配置。">
+                <svg width="14" height="14" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372zm32-148h-64v-64h64v64zm0-128h-64V288h64v320z"/></svg>
+              </span>
+            </label>
+            <div class="dh">
+              <div class="dh__radio" id="dhRadio">
+                <label class="radio">
+                  <input type="radio" name="dhType" value="host" checked />
+                  <span class="radio__dot"></span><span class="radio__label">主机</span>
+                </label>
+                <label class="radio">
+                  <input type="radio" name="dhType" value="group" />
+                  <span class="radio__dot"></span><span class="radio__label">主机组</span>
+                </label>
+              </div>
+
+              <div class="dropdown" id="dhDropdown">
+                <div class="control control--select control--placeholder" data-toggle>
+                  <span class="control__value" id="dhValue">请选择主机</span>
+                  <span class="control__suffix">
+                    <button class="control__clear" id="dhClear" title="清空" aria-label="清空" type="button">
+                      <svg width="9" height="9" viewBox="0 0 1024 1024" fill="currentColor"><path d="M899.3 174.4 849.6 124.7 512 462.3 174.4 124.7l-49.7 49.7L462.3 512 124.7 849.6l49.7 49.7L512 561.7l337.6 337.6 49.7-49.7L561.7 512z"/></svg>
+                    </button>
+                    <svg width="12" height="12" viewBox="0 0 1024 1024" fill="currentColor"><path d="M512 714.7 221.6 424.3l45.3-45.3L512 624.1l245.1-245.1 45.3 45.3z"/></svg>
+                  </span>
+                </div>
+                <div class="dropdown__panel" hidden>
+                  <div class="dropdown__search">
+                    <svg width="14" height="14" viewBox="0 0 1024 1024" fill="rgba(0,0,0,.45)"><path d="M909.6 854.5 649.9 594.8C690.2 542.7 712 479 712 412c0-80.2-31.3-155.4-87.9-212.1-56.6-56.7-132-87.9-212.1-87.9s-155.5 31.3-212.1 87.9C143.2 256.5 112 331.8 112 412c0 80.1 31.3 155.5 87.9 212.1C256.5 680.8 331.8 712 412 712c67 0 130.6-21.8 182.7-62l259.7 259.6a8.2 8.2 0 0 0 11.6 0l43.6-43.5a8.2 8.2 0 0 0 0-11.6zM570.4 570.4C528 612.7 471.8 636 412 636s-116-23.3-158.4-65.6C211.3 528 188 471.8 188 412s23.3-116.1 65.6-158.4C296 211.3 352.2 188 412 188s116.1 23.2 158.4 65.6S636 352.2 636 412s-23.3 116.1-65.6 158.4z"/></svg>
+                    <input type="text" id="dhSearch" placeholder="搜索" autocomplete="off" />
+                  </div>
+                  <div class="dropdown__list" id="dhList"></div>
+                </div>
+              </div>
+
+              <div class="hint" id="dhHint"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- K8s -->
+        <div id="detailK8s" hidden>
+          <div class="form-item">
+            <label><span class="req">*</span>调度集群</label>
+            <div class="control"><span class="control__value">默认集群</span></div>
+          </div>
+          <div class="form-item">
+            <label><span class="req">*</span>基础镜像</label>
+            <div class="control"><span class="control__value">docker-hub.gitee.work/gitee-prod/ubuntu:plugin-20</span></div>
+          </div>
+          <div class="hint">选中「K8s 集群容器」时<b>不展示</b>「默认主机选择」—— 该配置只属于主机运行环境。</div>
+        </div>
+
+        <!-- 函数计算 -->
+        <div id="detailServerless" hidden>
+          <div class="hint">函数计算引擎无需配置集群与镜像，直接在 Pipe 计算引擎中运行，<b>不展示</b>「默认主机选择」。</div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="footer">
+  <div></div>
+  <div class="footer__actions">
+    <button class="btn">上一步</button>
+    <button class="btn">下一步</button>
+    <button class="btn btn--primary" id="saveBtn">保存</button>
+  </div>
+</footer>
+
+<div class="mask" id="saveMask" hidden>
+  <div class="dialog" role="dialog" aria-modal="true">
+    <div class="dialog__head">
+      <svg width="18" height="18" viewBox="0 0 1024 1024" fill="#52c41a"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm193.5 301.7-210.6 292a31.8 31.8 0 0 1-51.7 0L318.5 484.9c-3.8-5.3 0-12.7 6.5-12.7h46.9c10.2 0 19.9 4.9 25.9 13.3l71.2 98.8 157.2-218c6-8.3 15.6-13.3 25.9-13.3H699c6.5 0 10.3 7.4 6.5 12.7z"/></svg>
+      保存成功（原型演示）
+    </div>
+    <div class="dialog__body">
+      配置随版本一起保存，发布后作为该版本的默认执行主机（组）生效。
+      <dl>
+        <dt>运行环境</dt><dd id="sumRuntime">主机</dd>
+        <dt>执行平台</dt><dd>Linux、Windows</dd>
+        <dt>执行方式</dt><dd id="sumExec">原生命令行执行</dd>
+        <dt>默认主机选择</dt><dd id="sumDefault">—</dd>
+        <dt>任务侧表现</dt><dd id="sumEffect">—</dd>
+      </dl>
+    </div>
+    <div class="dialog__foot">
+      <button class="btn btn--primary" id="saveClose">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden>
+  <svg width="16" height="16" viewBox="0 0 1024 1024" fill="#52c41a"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm193.5 301.7-210.6 292a31.8 31.8 0 0 1-51.7 0L318.5 484.9c-3.8-5.3 0-12.7 6.5-12.7h46.9c10.2 0 19.9 4.9 25.9 13.3l71.2 98.8 157.2-218c6-8.3 15.6-13.3 25.9-13.3H699c6.5 0 10.3 7.4 6.5 12.7z"/></svg>
+  <span id="toastText">已清空默认主机选择</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── 候选数据：与主机管理模块的 mock 口径一致 ── */
+  var HOSTS = [
+    { id: 'host-sit1',           name: 'sit1',                 meta: 'Linux'  },
+    { id: 'host-agent-1787712',  name: 'Agent_1787712144071',  meta: 'Linux'  },
+    { id: 'host-repo-48-65',     name: 'repo-48.65',           meta: 'CentOS' },
+    { id: 'host-proxima-node-01',name: 'proxima-node-01',      meta: 'Ubuntu' }
+  ];
+  var GROUPS = [
+    { id: 'group-proxima', name: 'proxima',                  meta: '4 台' },
+    { id: 'group-repo',    name: 'Gitee-Repo',               meta: '4 台' },
+    { id: 'group-scan',    name: 'Scan海关环境主机组',        meta: '2 台' }
+  ];
+
+  var state = {
+    runtime: 'host',
+    execMode: '原生命令行执行',
+    dhType: 'host',
+    dhValue: null,
+    search: '',
+    openPanel: null
+  };
+
+  var $  = function (id) { return document.getElementById(id); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  function candidates() { return state.dhType === 'host' ? HOSTS : GROUPS; }
+  function placeholder() { return state.dhType === 'host' ? '请选择主机' : '请选择主机组'; }
+  function currentItem() {
+    if (!state.dhValue) return null;
+    var list = candidates();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === state.dhValue) return list[i]; }
+    return null;
+  }
+  function typeLabel() { return state.dhType === 'host' ? '主机' : '主机组'; }
+
+  var toastTimer = null;
+  function toast(text) {
+    var el = $('toast');
+    $('toastText').textContent = text;
+    el.hidden = false;
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
+  }
+
+  /* ── 运行环境切换 ── */
+  function renderRuntime() {
+    $$('#cards .card').forEach(function (card) {
+      card.classList.toggle('card--active', card.getAttribute('data-runtime') === state.runtime);
+    });
+    $('detailHost').hidden       = state.runtime !== 'host';
+    $('detailK8s').hidden        = state.runtime !== 'k8s';
+    $('detailServerless').hidden = state.runtime !== 'serverless';
+  }
+
+  /* ── 默认主机选择 ── */
+  function renderDefaultHost() {
+    var item = currentItem();
+    var valueEl = $('dhValue');
+    var control = $('dhDropdown').querySelector('.control');
+
+    if (item) {
+      control.classList.remove('control--placeholder');
+      control.classList.add('control--filled');
+      valueEl.textContent = state.dhType === 'group' ? item.name + '（' + item.meta + '）' : item.name + '（' + item.meta + '）';
+    } else {
+      control.classList.add('control--placeholder');
+      control.classList.remove('control--filled');
+      valueEl.textContent = placeholder();
+    }
+
+    var hint = $('dhHint');
+    if (state.runtime !== 'host') {
+      hint.innerHTML = '';
+    } else if (!item) {
+      hint.innerHTML = '<b>当前未选择。</b>保存后该版本不预置默认执行主机，引用该版本的任务由使用者按需指定。';
+    } else if (state.dhType === 'host') {
+      hint.innerHTML = '任务在所选的那台主机上执行 —— <b>同一插件版本只可指定一台主机</b>。';
+    } else {
+      hint.innerHTML = '任务运行时由平台从该主机组内选定一台主机执行 —— <b>不指定具体机器，使用者无需感知最终落在哪一台</b>。';
+    }
+  }
+
+  function renderOptions() {
+    var list = $('dhList');
+    var kw = state.search.trim().toLowerCase();
+    var items = candidates().filter(function (it) {
+      return !kw || it.name.toLowerCase().indexOf(kw) !== -1;
+    });
+    list.innerHTML = '';
+    if (!items.length) {
+      var empty = document.createElement('div');
+      empty.className = 'opt__empty';
+      empty.textContent = '无匹配的' + typeLabel();
+      list.appendChild(empty);
+      return;
+    }
+    items.forEach(function (it) {
+      var row = document.createElement('div');
+      row.className = 'opt' + (it.id === state.dhValue ? ' opt--selected' : '');
+      var meta = it.meta;
+      row.innerHTML = '<span>' + it.name + '</span><span class="opt__meta">' + meta + '</span>';
+      row.addEventListener('click', function () {
+        state.dhValue = it.id;
+        closePanel();
+        renderDefaultHost();
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function syncRadio() {
+    $$('#dhRadio input').forEach(function (input) {
+      input.checked = input.value === state.dhType;
+    });
+  }
+
+  function openPanel(name, panelEl) {
+    closePanel();
+    state.openPanel = name;
+    panelEl.hidden = false;
+    panelEl.parentNode.querySelector('.control').classList.add('control--open');
+  }
+  function closePanel() {
+    $$('.dropdown__panel').forEach(function (p) { p.hidden = true; });
+    $$('.dropdown .control').forEach(function (c) { c.classList.remove('control--open'); });
+    state.openPanel = null;
+    state.search = '';
+  }
+
+  /* ── 事件绑定 ── */
+  $$('#cards .card').forEach(function (card) {
+    card.addEventListener('click', function () {
+      state.runtime = card.getAttribute('data-runtime');
+      renderRuntime();
+      renderDefaultHost();
+    });
+  });
+
+  $$('#dhRadio input').forEach(function (input) {
+    input.addEventListener('change', function () {
+      if (input.value === state.dhType) return;
+      state.dhType = input.value;
+      /* 关键行为：切换单选项时清空已选值，避免把主机值当成主机组 ID 提交 */
+      state.dhValue = null;
+      state.search = '';
+      syncRadio();
+      renderDefaultHost();
+      renderOptions();
+      toast('已切换到「' + typeLabel() + '」，已选值已清空');
+    });
+  });
+
+  var dhControl = $('dhDropdown').querySelector('.control');
+  dhControl.addEventListener('click', function (e) {
+    if (e.target.closest('#dhClear')) return;
+    var panel = $('dhDropdown').querySelector('.dropdown__panel');
+    if (state.openPanel === 'dh') { closePanel(); } else { openPanel('dh', panel); renderOptions(); $('dhSearch').value = ''; $('dhSearch').focus(); }
+  });
+
+  $('dhClear').addEventListener('click', function (e) {
+    e.stopPropagation();
+    state.dhValue = null;
+    renderDefaultHost();
+    toast('已清空默认主机选择');
+  });
+
+  $('dhSearch').addEventListener('input', function (e) {
+    state.search = e.target.value;
+    renderOptions();
+  });
+
+  var execDropdown = $('execModeDropdown');
+  execDropdown.querySelector('.control').addEventListener('click', function () {
+    var panel = execDropdown.querySelector('.dropdown__panel');
+    if (state.openPanel === 'exec') { closePanel(); } else { openPanel('exec', panel); }
+  });
+  $$('#execModeDropdown .opt').forEach(function (opt) {
+    opt.addEventListener('click', function () {
+      state.execMode = opt.getAttribute('data-exec');
+      $('execModeValue').textContent = state.execMode;
+      closePanel();
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.dropdown')) closePanel();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closePanel(); $('saveMask').hidden = true; }
+  });
+
+  $$('.panel__head').forEach(function (head) {
+    head.addEventListener('click', function () {
+      var panel = $(head.getAttribute('data-toggle'));
+      panel.classList.toggle('panel--collapsed');
+    });
+  });
+
+  var annotateOn = true;
+  $('toggleAnnotate').addEventListener('click', function () {
+    annotateOn = !annotateOn;
+    document.body.classList.toggle('annotate', annotateOn);
+    this.textContent = annotateOn ? '隐藏改动标注' : '显示改动标注';
+  });
+
+  $('saveBtn').addEventListener('click', function () {
+    var runtimeText = state.runtime === 'host' ? '主机' : (state.runtime === 'k8s' ? 'K8s 集群容器' : '函数计算引擎');
+    $('sumRuntime').textContent = runtimeText;
+    $('sumExec').textContent = state.runtime === 'host' ? state.execMode : '—';
+
+    var item = currentItem();
+    if (state.runtime !== 'host') {
+      $('sumDefault').innerHTML = '<span class="empty">不适用（仅主机运行环境可配）</span>';
+      $('sumEffect').innerHTML = '<span class="empty">—</span>';
+    } else if (!item) {
+      $('sumDefault').innerHTML = '<span class="empty">未选择</span>';
+      $('sumEffect').textContent = '任务不带出默认执行主机，由使用者按需指定';
+    } else if (state.dhType === 'host') {
+      $('sumDefault').textContent = '主机 · ' + item.name + '（' + item.meta + '）';
+      $('sumEffect').textContent = '任务默认带出该主机并在其上执行';
+    } else {
+      $('sumDefault').textContent = '主机组 · ' + item.name + '（' + item.meta + '）';
+      $('sumEffect').textContent = '任务默认带出该主机组，运行时由平台从组内选定一台执行';
+    }
+    $('saveMask').hidden = false;
+  });
+  $('saveClose').addEventListener('click', function () { $('saveMask').hidden = true; });
+  $('saveMask').addEventListener('click', function (e) { if (e.target === $('saveMask')) { $('saveMask').hidden = true; } });
+
+  $$('.sidebar__item').forEach(function (item) {
+    item.addEventListener('click', function () {
+      $$('.sidebar__item').forEach(function (i) { i.classList.remove('sidebar__item--active'); });
+      item.classList.add('sidebar__item--active');
+      if (item.getAttribute('data-menu') !== 'environment') {
+        toast('原型只实现了「环境配置」页；本需求不改动其它页面');
+      }
+    });
+  });
+
+  /* 初始渲染 */
+  syncRadio();
+  renderRuntime();
+  renderDefaultHost();
+  renderOptions();
+})();
+</script>
+</body>
+</html>

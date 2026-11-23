@@ -11,11 +11,13 @@ import {
   type GerritPatchSet,
 } from '../../data/mockGerritChanges';
 import {
+  isCredentialVariableType,
   isSelectVariableType,
   parseMultiSelectDefaultValue,
   resolveVariableOptions,
   stringifyMultiSelectDefaultValue,
 } from '../../utils/pipelineGlobalVariableUtils';
+import { CredentialVariableSelect } from './CredentialVariableSelect';
 
 /** 本次运行的代码检出方式 */
 export type RunMode = 'branch' | 'patchset';
@@ -100,6 +102,17 @@ export function PipelineRunModal({
     const encryptedHint = variable.encrypted
       ? '加密参数：留空则沿用已保存的密文，填写则覆盖'
       : undefined;
+
+    /* 凭证参数：执行时换一条凭证，同样是选而不是填明文 */
+    if (isCredentialVariableType(variable.type)) {
+      return (
+        <CredentialVariableSelect
+          value={value}
+          placeholder="选择本次运行使用的凭证"
+          onChange={(next) => setValue(variable.id, next)}
+        />
+      );
+    }
 
     if (isSelectVariableType(variable.type)) {
       const options = resolveVariableOptions(variable).map((opt) => ({

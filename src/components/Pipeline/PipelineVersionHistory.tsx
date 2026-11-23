@@ -470,7 +470,7 @@ export function PipelineVersionHistory({
             <Tag className="pipeline-ov-page__scope-tag">配置历史</Tag>
           </div>
           <p className="pipeline-ov-page__subtitle">
-            每次保存配置都会留下一条版本记录。点任意一条查看它当时的完整配置；勾选两个版本可以对比流程编排差异，确认是改坏了就回滚。
+            每次保存配置都会留下一条版本记录。点任意一条查看它当时的完整配置，确认改坏了可以回滚到该版本。
           </p>
         </div>
       )}
@@ -501,7 +501,6 @@ export function PipelineVersionHistory({
                     onClick={() => toggleChecked(version)}
                     aria-pressed={checked}
                     aria-label={`${checked ? '取消勾选' : '勾选'} ${version.version} 用于对比`}
-                    title="勾选两个版本进行对比"
                   >
                     {checked && <CheckOutlined />}
                   </button>
@@ -528,6 +527,28 @@ export function PipelineVersionHistory({
               );
             })}
           </div>
+
+          {/*
+           * 勾满两版就在勾选处直接给出对比入口 —— 用户刚在这里点完勾选，
+           * 不用再回头去右侧工具栏找按钮。已在对比态时收起，避免出现重复/空按钮。
+           */}
+          {pair && !showDiff && (
+            <div className="pipeline-ov__aside-compare">
+              <span className="pipeline-ov__aside-compare-pair">
+                <span className="pipeline-ov__compare-from">{pair.older.version}</span>
+                <RightOutlined />
+                <span className="pipeline-ov__compare-to">{pair.newer.version}</span>
+              </span>
+              <button
+                type="button"
+                className="pipeline-ov__diff-btn pipeline-ov__diff-btn--aside"
+                onClick={() => setTab('diff')}
+              >
+                <DiffOutlined />
+                版本对比
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="pipeline-ov__detail">
@@ -607,50 +628,38 @@ export function PipelineVersionHistory({
             </div>
           )}
 
-          <div className="pipeline-ov__detail-toolbar">
-            {showDiff ? (
-              <>
-                <button
-                  type="button"
-                  className="pipeline-ov__toolbar-back"
-                  onClick={() => setTab('config')}
-                >
-                  <ArrowLeftOutlined />
-                  返回配置详情
-                </button>
-                <span className="pipeline-ov__legend-hint">
-                  仅对比流程编排；左侧两列为旧 / 新行号，只展示差异行与它前后一行
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="pipeline-ov__toolbar-label">配置详情</span>
-                {pair ? (
+          {/*
+           * 工具栏只在勾满两版（含正在对比）时出现：
+           * 没勾满两版时这里整行不渲染，也不再放引导文案 —— 勾选动作与对比入口都收在左侧版本列表里。
+           */}
+          {pair && (
+            <div className="pipeline-ov__detail-toolbar">
+              {showDiff ? (
+                <>
                   <button
                     type="button"
-                    className="pipeline-ov__diff-btn"
-                    onClick={() => setTab('diff')}
+                    className="pipeline-ov__toolbar-back"
+                    onClick={() => setTab('config')}
                   >
-                    <DiffOutlined />
-                    版本对比
+                    <ArrowLeftOutlined />
+                    返回配置详情
                   </button>
-                ) : (
                   <span className="pipeline-ov__legend-hint">
-                    {checkedIds.length === 0
-                      ? '勾选左侧两个版本，可对比它们的流程编排差异'
-                      : `已勾选 ${checkedIds.length} 个，再勾选 1 个即可对比`}
+                    仅对比流程编排；左侧两列为旧 / 新行号，只展示差异行与它前后一行
                   </span>
-                )}
-                {pair && (
+                </>
+              ) : (
+                <>
+                  <span className="pipeline-ov__toolbar-label">配置详情</span>
                   <span className="pipeline-ov__compare-pair pipeline-ov__compare-pair--soft">
                     <span className="pipeline-ov__compare-from">{pair.older.version}</span>
                     <RightOutlined />
                     <span className="pipeline-ov__compare-to">{pair.newer.version}</span>
                   </span>
-                )}
-              </>
-            )}
-          </div>
+                </>
+              )}
+            </div>
+          )}
 
           <div
             className={`pipeline-ov__detail-body${

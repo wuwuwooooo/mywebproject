@@ -12,6 +12,7 @@ import { AiModelConfigPage } from './AiModelConfigPage';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
 import { TagManagement } from './TagManagement';
+import { TemplateManagement } from './TemplateManagement';
 import '../../styles/productConfig.css';
 
 interface ProductConfigLayoutProps {
@@ -62,6 +63,8 @@ export function ProductConfigLayout({
           <HostManagement />
         ) : activeKey === 'tag' ? (
           <TagManagement />
+        ) : activeKey === 'template' ? (
+          <TemplateManagement />
         ) : activeKey === 'credential' ? (
           <CredentialManagement />
         ) : activeKey === 'plugin-platform' ? (

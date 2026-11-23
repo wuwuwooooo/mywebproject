@@ -558,7 +558,7 @@ export function TemplateSyncGroup({
               {template.name}
             </span>
             <span className="pipeline-template__ref-meta">
-              v{template.version} · {template.groupName} · 最近下发 {template.releasedAt}
+              {template.groupName} · 最近下发 {template.releasedAt}
             </span>
           </div>
         ) : (

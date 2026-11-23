@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Input, Modal } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import {
@@ -12,6 +12,12 @@ interface PipelineTemplateSelectModalProps {
   onCancel: () => void;
   /** 选定模板：回传模板，由调用方落地成编排草稿 */
   onSelect: (template: PipelineTemplate) => void;
+  /**
+   * 打开时预选的模板 ID（可选）。
+   * 模板管理页的「从模板创建」是从某一行进来的，预选那一行少一次重复选择；
+   * 不传时保持原行为（打开后不预选）。
+   */
+  initialTemplateId?: string;
 }
 
 type ScopeFilter = 'all' | 'builtin' | 'enterprise';
@@ -36,10 +42,16 @@ export function PipelineTemplateSelectModal({
   open,
   onCancel,
   onSelect,
+  initialTemplateId,
 }: PipelineTemplateSelectModalProps) {
   const [keyword, setKeyword] = useState('');
   const [scope, setScope] = useState<ScopeFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // 组件不会被卸载（只是 hidden），所以预选要在每次打开时同步一次
+  useEffect(() => {
+    if (open) setSelectedId(initialTemplateId ?? null);
+  }, [open, initialTemplateId]);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -47,9 +59,7 @@ export function PipelineTemplateSelectModal({
       if (scope !== 'all' && tpl.scope !== scope) return false;
       if (!kw) return true;
       return (
-        tpl.name.toLowerCase().includes(kw) ||
-        tpl.description.toLowerCase().includes(kw) ||
-        tpl.tags.some((tag) => tag.toLowerCase().includes(kw))
+        tpl.name.toLowerCase().includes(kw) || tpl.description.toLowerCase().includes(kw)
       );
     });
   }, [keyword, scope]);
@@ -122,19 +132,11 @@ export function PipelineTemplateSelectModal({
                   <span className="pipeline-tpl-card__name" title={tpl.name}>
                     {tpl.name}
                   </span>
-                  <span className="pipeline-tpl-card__version">v{tpl.version}</span>
                 </div>
                 <p className="pipeline-tpl-card__desc">{tpl.description}</p>
                 <div className="pipeline-tpl-card__footer">
                   <span className="pipeline-tpl-card__stat">
                     {tpl.orchestration.length} 个阶段 · {taskCount} 个任务
-                  </span>
-                  <span className="pipeline-tpl-card__tags">
-                    {tpl.tags.slice(0, 3).map((tag) => (
-                      <span key={tag} className="pipeline-tpl-card__tag">
-                        {tag}
-                      </span>
-                    ))}
                   </span>
                 </div>
               </button>

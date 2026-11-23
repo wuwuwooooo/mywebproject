@@ -268,7 +268,11 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
 
 /**
  * 校验 YAML 里的参数能否完整落到图形化表单。
- * 当前表单能承载任意参数名与文本值，因此只报「加密参数写成了明文」这类真问题。
+ *
+ * 只报这两类真问题：
+ * - 加密参数写成了明文（明文不可信，回填时会丢）；
+ * - 凭证参数写的既不是 `$(credential:...)` 引用也不是裸标识（说明写成了别的东西）。
+ * 裸标识刻意不报：用户手写 YAML 时很可能就直接写标识，这是合理写法，按已配置处理。
  */
 export function detectParameterIssues(
   yamlText: string,
@@ -281,15 +285,32 @@ export function detectParameterIssues(
   const encryptedNames = new Set(
     formVariables.filter((v) => v.encrypted).map((v) => v.name.trim()),
   );
+  const credentialNames = new Set(
+    formVariables.filter((v) => v.type === 'credential').map((v) => v.name.trim()),
+  );
 
   for (const [name, rawValue] of Object.entries(varsDoc)) {
     const textValue = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+    if (textValue === '') continue;
+
     const looksSecret = SECRET_REF_PATTERN.test(textValue);
-    if (encryptedNames.has(name) && !looksSecret && textValue !== '') {
+    const looksCredential =
+      CREDENTIAL_REF_PATTERN.test(textValue) || /^CREDEN_[A-Za-z0-9_]+$/.test(textValue.trim());
+
+    if (encryptedNames.has(name) && !looksSecret) {
       issues.push({
         name,
         kind: 'type-mismatch',
         message: `参数 ${name} 在图形化中为加密参数，YAML 里却是明文；转为图形化后将忽略该值，需重新填写`,
+      });
+      continue;
+    }
+
+    if (credentialNames.has(name) && !looksCredential) {
+      issues.push({
+        name,
+        kind: 'type-mismatch',
+        message: `参数 ${name} 在图形化中为凭证参数，YAML 里写的不是凭证引用；转为图形化后将视为未配置，需重新选择凭证`,
       });
     }
   }

@@ -19,3 +19,8 @@ lark-auth-qr.png
 .workbuddy/
 .agents/
 .template-work/
+
+# 本地调试产物（不提交）
+.venv-img/
+result.png
+result.webp

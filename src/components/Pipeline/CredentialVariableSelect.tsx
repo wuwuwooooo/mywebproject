@@ -80,6 +80,8 @@ export function CredentialVariableSelect({
         placeholder={placeholder}
         options={options}
         onChange={(next) => onChange(next ?? '')}
+        /* 允许清空：把「这次不指定凭证」当成一种明确选择，而不是只能换个值 */
+        allowClear={!disabled}
         /**
          * 默认只按 value（标识）过滤，用户按凭证名称搜会搜不到。
          * 名称往往才是他记得住的东西，所以标识、名称、类型三者都参与匹配。
@@ -98,18 +100,16 @@ export function CredentialVariableSelect({
         className="credential-var-select__control"
       />
 
-      {matched ? (
-        <span className="credential-var-select__resolved">
-          {CREDENTIAL_SCOPE_LABEL[matched.scope]} · {matched.name} ·{' '}
-          {CREDENTIAL_TYPE_LABEL[matched.type]}
-        </span>
-      ) : typedButMissing ? (
+      {/*
+       * 只留「填错了」这一种提示。
+       * 选中后下拉里本来就显示标识与名称，选完再复述一遍「空间凭证 · 某某 · SSH 私钥」
+       * 属于同一信息说两遍，白占一行高度；未选择时也不算错，不必用灰字提醒。
+       */}
+      {typedButMissing && (
         <span className="credential-var-select__warn">
           <ExclamationCircleOutlined />
           凭证管理中没有这个标识，请检查拼写或先创建
         </span>
-      ) : (
-        <span className="credential-var-select__empty">未选择凭证，任务中引用时会取不到鉴权信息</span>
       )}
     </div>
   );

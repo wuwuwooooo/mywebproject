@@ -2577,6 +2577,62 @@
 .pipeline-global-variables__textarea {
   resize: none;
 }
+/* ── 凭证类参数的取值控件 ──
+   控件本身已在下拉里显示标识 / 名称 / 类型，选中后不再复述，
+   只有手填了不存在的标识时才在下方补一行警告。 */
+.credential-var-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.credential-var-select__control {
+  width: 100%;
+}
+/* 候选项一行三段：标识（等宽）/ 名称 / 类型，用省略号保证不撑破下拉宽度 */
+.credential-var-select__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.credential-var-select__option-key {
+  flex: none;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--pipe-text-tertiary);
+}
+.credential-var-select__option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--pipe-text-primary);
+}
+.credential-var-select__option-type {
+  flex: none;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+/* 手填了不存在的标识：这是配置期的真错误，用警示色而不是灰字 */
+.credential-var-select__warn {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--pipe-danger);
+}
+.credential-var-select__warn .anticon {
+  margin-top: 2px;
+  flex: none;
+}
 /* 必填开关列：与表头基线对齐 */
 .pipeline-global-variables__col--required {
   display: flex;
@@ -2607,6 +2663,26 @@
 }
 .pipeline-global-variables__row:hover .pipeline-global-variables__col--action .ant-btn-link {
   opacity: 1;
+}
+/*
+ * 窄屏降级：7 列在 <1180 时各列 minmax 最小值之和已超容器，
+ * 会被裁掉右半（操作列首当其冲）。这里把固定最小值改成分份数，
+ * 让名称、默认值、描述三列平分剩余宽度，类型与开关列保持可读下限。
+ */
+@media (max-width: 1180px) {
+  .pipeline-global-variables__head,
+  .pipeline-global-variables__row {
+    grid-template-columns:
+      minmax(0, 1.1fr)
+      minmax(0, 1.6fr)
+      minmax(120px, 150px)
+      56px
+      76px
+      minmax(0, 1.2fr)
+      44px;
+    gap: 12px;
+    padding: 12px;
+  }
 }
 .pipeline-global-var-options-modal__body {
   display: flex;
@@ -6195,6 +6271,33 @@
 .pipeline-ov__version-changes {
   margin-left: auto;
 }
+/* 勾满两版后，对比入口就地出现在版本列表下方，不必再去右侧工具栏找按钮 */
+.pipeline-ov__aside-compare {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--pipe-border-secondary);
+  background: #fff;
+}
+.pipeline-ov__aside-compare-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.pipeline-ov__aside-compare-pair .anticon {
+  font-size: 9px;
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-ov__diff-btn--aside {
+  flex: none;
+  margin-left: 0;
+}
 .pipeline-ov__detail {
   flex: 1;
   min-width: 0;
@@ -7704,6 +7807,25 @@
   margin-right: 2px;
   color: var(--pipe-danger-text);
 }
+/* 授权模式：Segmented 是块级控件，标签对齐到顶部，提示文案挂在开关下面 */
+.group-permission__field--mode {
+  align-items: flex-start;
+}
+.group-permission__field--mode > label {
+  padding-top: 6px;
+}
+.group-permission__mode {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.group-permission__mode-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
 /* 列表头行：标题 + 授权模式标签（左）、搜索 + 添加（右） */
 .group-permission__toolbar {
   display: flex;
@@ -7720,19 +7842,15 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-/* 授权模式标签：继承态灰底、自定义态主色底 */
-.group-permission__mode-tag {
+/* 列表头里的继承态标注：说明当前列表只读、来自父级 */
+.group-permission__list-sub {
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-bg-subtle);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 400;
-  line-height: 20px;
+  line-height: 18px;
   color: var(--pipe-text-quaternary);
-}
-.group-permission__mode-tag--custom {
-  background: var(--pipe-bg-active);
-  color: var(--pipe-primary);
 }
 .group-permission__toolbar-actions {
   display: flex;
@@ -8044,6 +8162,14 @@
   .pipeline-ov__legend-hint {
     display: none;
   }
+  /* 窄列放不下「v1 → v2 + 按钮」一行，改为上下排 */
+  .pipeline-ov__aside-compare {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pipeline-ov__diff-btn--aside {
+    justify-content: center;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════
@@ -8277,7 +8403,7 @@
   }
 }
 
-/* ── 版本对比入口：勾满两版才出现 ── */
+/* ── 版本对比入口：勾满两版后在左侧版本列表下方出现，对比态下的返回按钮在右侧 ── */
 .pipeline-ov__toolbar-label {
   font-size: 13px;
   font-weight: 600;

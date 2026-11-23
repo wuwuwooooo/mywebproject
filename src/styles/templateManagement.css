@@ -1,0 +1,1094 @@
+/* ==========================================================================
+   模板管理（产品设置 → 资源管理 → 模板管理）
+   布局与凭证管理 / 标签管理一致：白底面板 + 工具条 + 表格，不做卡片容器。
+   本文件同时承载「查看模板抽屉 / 导出确认与内容抽屉 / 导入弹窗」三处的样式，
+   它们都属于模板管理这一个页面，拆成多份只会让 class 命名失联。
+   ========================================================================== */
+
+.template-management {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.template-management__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  background: #fff;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ------------------------------- 头部 ------------------------------- */
+
+.template-management__header {
+  margin-bottom: 16px;
+}
+
+.template-management__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.template-management__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.template-management__title-tip {
+  font-size: 13px;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+.template-management__intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+.template-management__intro b {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+/* ------------------------------ 工具条 ------------------------------ */
+
+.template-management__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.template-management__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.template-management__search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.template-management__search-icon {
+  color: var(--pipe-text-quaternary);
+}
+
+.template-management__scope-filter {
+  width: 132px;
+}
+
+.template-management__actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------------------- 批量操作区 ---------------------------- */
+
+/* 只有勾选了模板才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」 */
+.template-management__batch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--pipe-blue-2);
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-blue-1);
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-management__batch-count strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+}
+
+/* ------------------------------- 表格 ------------------------------- */
+
+.template-management__name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.template-management__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 名称即「查看详情」入口：hover 变品牌紫，行内不再单独占一个按钮 */
+.template-management__name:hover {
+  color: var(--pipe-primary);
+  cursor: pointer;
+}
+
+.template-management__desc {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 类型标签：与标签管理的级别标签同一套「淡底深字」口径 */
+.template-management__scope-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.template-management__scope-tag--builtin {
+  background: var(--pipe-gray-4);
+  color: var(--pipe-text-tertiary);
+}
+
+.template-management__scope-tag--enterprise {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-primary);
+}
+
+/* 停用时「同步到流水线」的置灰菜单项：Tooltip 挂在这一层，需要可接收 hover */
+.template-management__menu-disabled {
+  display: inline-block;
+  width: 100%;
+}
+
+/* 删除确认：讲清对引用方的影响，模板名称单独一行供核对 */
+.template-management__delete-content {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.template-management__delete-lead {
+  margin: 0;
+  color: var(--pipe-text-primary);
+}
+
+.template-management__delete-name {
+  margin: 8px 0 0;
+  color: var(--pipe-text-tertiary);
+}
+
+.template-management__delete-name b {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+/* 时间列：等宽数字，纵向成一条竖线 */
+.template-management__time {
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+.template-management__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   查看模板抽屉
+   ========================================================================== */
+
+.template-detail__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.template-detail__title-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-detail__title-state {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.template-detail__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.template-detail__footer-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.template-detail__section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.template-detail__section-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__section-alert {
+  margin-bottom: 12px;
+}
+
+.template-detail__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.template-detail__field {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* 标签定宽成竖线：值永远从同一条位置开始 */
+.template-detail__field-label {
+  flex-shrink: 0;
+  width: 108px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__field-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--pipe-text-secondary);
+}
+
+.template-detail__inline-tip {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+.template-detail__permission {
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+
+/* 停用是需要注意的状态，但不是错误：用警告色而不是红色 */
+.template-detail__disabled {
+  color: var(--pipe-warning-text);
+}
+
+.template-detail__number {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-detail__desc {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--pipe-border-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+/* ------------------------------ 阶段与任务 ------------------------------ */
+
+.template-detail__stage {
+  margin-bottom: 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+  overflow: hidden;
+}
+
+.template-detail__stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--pipe-bg-subtle);
+  font-size: 13px;
+}
+
+.template-detail__stage-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--pipe-blue-1);
+  font-size: 11px;
+  color: var(--pipe-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-detail__stage-name {
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+
+.template-detail__stage-mode {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__stage-approval {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-warning-bg);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-warning-text);
+}
+
+.template-detail__stage-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.template-detail__task {
+  border: 1px solid var(--pipe-border-secondary);
+  border-radius: var(--pipe-radius-sm);
+  background: #fff;
+}
+
+/* 插件缺失：整卡标红，但不禁用、不隐藏——用户要先看清模板里有什么 */
+.template-detail__task--missing {
+  border-color: var(--pipe-danger-border);
+  background: #fffafa;
+}
+
+.template-detail__task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+}
+
+.template-detail__task-caret {
+  font-size: 10px;
+  color: var(--pipe-text-quaternary);
+  transition: transform 0.15s;
+}
+
+.template-detail__task-caret.is-expanded {
+  transform: rotate(180deg);
+}
+
+.template-detail__task-name {
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+
+.template-detail__task-plugin {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__task-flag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-blue-1);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-primary);
+}
+
+.template-detail__missing-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-danger-bg);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-danger);
+}
+
+.template-detail__task-body {
+  padding: 0 10px 10px;
+}
+
+.template-detail__task-alert {
+  margin-bottom: 8px;
+}
+
+.template-detail__task-grid {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 6px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-detail__task-grid-label {
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__task-command {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  word-break: break-all;
+}
+
+.template-detail__task-empty {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* ------------------------------ 公共配置 ------------------------------ */
+
+.template-detail__common {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.template-detail__common-block {
+  padding: 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+}
+
+.template-detail__common-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.template-detail__credential {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-3);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+/* ------------------------------ 全局参数 ------------------------------ */
+
+.template-detail__params {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.template-detail__param {
+  padding: 10px 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+}
+
+.template-detail__param-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.template-detail__param-name {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.template-detail__param-type {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-3);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-text-tertiary);
+}
+
+.template-detail__param-required {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-danger-bg);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-danger);
+}
+
+.template-detail__param-optional {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-4);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__param-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-tertiary);
+}
+
+.template-detail__param-body b {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+.template-detail__param-desc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-detail__empty {
+  padding: 12px;
+  border: 1px dashed var(--pipe-border);
+  border-radius: var(--pipe-radius);
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  text-align: center;
+}
+
+/* ==========================================================================
+   导出确认弹窗 + 导出内容抽屉
+   ========================================================================== */
+
+.template-export__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.template-export__lead {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-export__lead strong {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-export__list {
+  max-height: 200px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-bg-subtle);
+  list-style: none;
+}
+
+.template-export__list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.template-export__name {
+  overflow: hidden;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-export__note,
+.template-export__drawer-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-export__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-bg-subtle);
+  font-size: 13px;
+}
+
+.template-export__file-icon {
+  color: var(--pipe-primary);
+}
+
+.template-export__file-name {
+  overflow: hidden;
+  color: var(--pipe-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-export__file-status {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--pipe-success);
+}
+
+.template-export__drawer-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.template-export__drawer-file {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-export__json {
+  margin: 12px 0 0;
+  padding: 12px;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-bg-subtle);
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ==========================================================================
+   导入弹窗（表单视图 + 结果视图）
+   ========================================================================== */
+
+.template-import__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.template-import__field {
+  margin-bottom: 16px;
+}
+
+.template-import__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-import__required {
+  margin-right: 2px;
+  color: var(--pipe-danger);
+}
+
+.template-import__dragger .ant-upload-drag {
+  border-radius: var(--pipe-radius);
+}
+
+.template-import__dragger-icon {
+  margin: 0 0 4px;
+  font-size: 28px;
+  color: var(--pipe-primary);
+}
+
+.template-import__dragger-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-import__dragger-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-import__sample {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.template-import__sample-hint {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-import__radios {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* 两个选项各带一句说明：单选按钮与文字顶对齐，说明折行时不会把按钮挤歪 */
+.template-import__radios .ant-radio-wrapper {
+  display: flex;
+  align-items: flex-start;
+  margin-inline-end: 0;
+}
+
+.template-import__radio {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.template-import__radio-title {
+  font-size: 13px;
+  color: var(--pipe-text-primary);
+}
+
+.template-import__radio-desc {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.template-import__alert {
+  margin-top: 8px;
+}
+
+.template-import__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 权限口径是导入结果的硬约束，比上面那条补充说明更需要被看到 */
+.template-import__note--permission {
+  margin-top: 8px;
+  color: var(--pipe-text-tertiary);
+}
+
+/* ==========================================================================
+   编辑模板弹窗
+   ========================================================================== */
+
+.template-edit__form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
+   关联流水线抽屉
+   ========================================================================== */
+
+.template-refs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.template-refs__summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-refs__summary strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-refs__disabled-note {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--pipe-warning-text);
+}
+
+.template-refs__name {
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-refs__muted {
+  color: var(--pipe-text-tertiary);
+}
+
+/* 跟随 / 不跟随：淡底深字，跟跟随用品牌紫、不跟跟随退成灰，一眼分得出主动同步与手动同步 */
+.template-refs__follow {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-4);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+.template-refs__follow.is-following {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-primary);
+}
+
+.template-refs__time {
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+.template-refs__empty {
+  padding: 32px 0;
+}
+
+.template-refs__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* ==========================================================================
+   同步到流水线确认弹窗
+   ========================================================================== */
+
+.template-sync {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.template-sync__lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-primary);
+}
+
+.template-sync__lead strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-sync__name {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-sync__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* ------------------------------ 结果视图 ------------------------------ */
+
+.template-import__result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.template-import__result-item {
+  padding: 8px 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius-sm);
+}
+
+.template-import__result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.template-import__result-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-import__result-reason {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 四种状态：淡底深字，语义色与全站口径一致（成功 #00875a / 品牌 #6049e7 / 失败 #FF5630） */
+.template-import__status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.template-import__status--created {
+  background: var(--pipe-success-bg);
+  color: #00875a;
+}
+
+.template-import__status--updated {
+  background: var(--pipe-blue-1);
+  color: #6049e7;
+}
+
+.template-import__status--skipped {
+  background: var(--pipe-gray-4);
+  color: var(--pipe-text-quaternary);
+}
+
+.template-import__status--failed {
+  background: var(--pipe-danger-bg);
+  color: #FF5630;
+}
+
+.template-import__summary {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pipe-border-secondary);
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+  font-feature-settings: 'tnum';
+}
+
+/* 名称行：模板名与「系统预置」标签同一行，描述单独一行 */
+.template-management__name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.template-management__name-tag {
+  flex: none;
+  margin: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-secondary);
+  background: #f2f3f5;
+  border-color: #e9eaec;
+}

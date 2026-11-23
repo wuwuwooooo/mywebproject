@@ -159,6 +159,7 @@
 }
 /* 嵌套主机管理时去掉外层重复背景 */
 .product-config__content .host-management,
+.product-config__content .template-management,
 .product-config__content .plugin-center,
 .product-config__content .plugin-detail,
 .product-config__content .plugin-dev,
