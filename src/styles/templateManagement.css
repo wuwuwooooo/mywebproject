@@ -51,18 +51,6 @@
   cursor: help;
 }
 
-.template-management__intro {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--pipe-text-tertiary);
-}
-
-.template-management__intro b {
-  font-weight: 600;
-  color: var(--pipe-text-secondary);
-}
-
 /* ------------------------------ 工具条 ------------------------------ */
 
 .template-management__toolbar {
@@ -648,125 +636,6 @@
 }
 
 /* ==========================================================================
-   导出确认弹窗 + 导出内容抽屉
-   ========================================================================== */
-
-.template-export__footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.template-export__lead {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: var(--pipe-text-secondary);
-}
-
-.template-export__lead strong {
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-  font-feature-settings: 'tnum';
-}
-
-.template-export__list {
-  max-height: 200px;
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  overflow-y: auto;
-  border: 1px solid var(--pipe-border);
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-bg-subtle);
-  list-style: none;
-}
-
-.template-export__list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 13px;
-}
-
-.template-export__name {
-  overflow: hidden;
-  color: var(--pipe-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.template-export__note,
-.template-export__drawer-note {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-quaternary);
-}
-
-.template-export__file {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--pipe-border);
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-bg-subtle);
-  font-size: 13px;
-}
-
-.template-export__file-icon {
-  color: var(--pipe-primary);
-}
-
-.template-export__file-name {
-  overflow: hidden;
-  color: var(--pipe-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.template-export__file-status {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--pipe-success);
-}
-
-.template-export__drawer-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.template-export__drawer-file {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--pipe-text-quaternary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.template-export__json {
-  margin: 12px 0 0;
-  padding: 12px;
-  max-height: calc(100vh - 200px);
-  overflow: auto;
-  border: 1px solid var(--pipe-border);
-  border-radius: var(--pipe-radius);
-  background: var(--pipe-bg-subtle);
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-secondary);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-/* ==========================================================================
    导入弹窗（表单视图 + 结果视图）
    ========================================================================== */
 
@@ -815,18 +684,6 @@
   color: var(--pipe-text-quaternary);
 }
 
-.template-import__sample {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.template-import__sample-hint {
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-}
-
 .template-import__radios {
   display: flex;
   flex-direction: column;
@@ -852,27 +709,8 @@
   color: var(--pipe-text-primary);
 }
 
-.template-import__radio-desc {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-quaternary);
-}
-
 .template-import__alert {
   margin-top: 8px;
-}
-
-.template-import__note {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-quaternary);
-}
-
-/* 权限口径是导入结果的硬约束，比上面那条补充说明更需要被看到 */
-.template-import__note--permission {
-  margin-top: 8px;
-  color: var(--pipe-text-tertiary);
 }
 
 /* ==========================================================================

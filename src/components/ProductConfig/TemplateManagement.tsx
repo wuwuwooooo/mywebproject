@@ -31,11 +31,10 @@ import {
   type PipelineTemplateScope,
 } from '../../data/mockPipelineTemplates';
 import { listTemplatePipelineRefs } from '../../data/mockTemplatePipelineRefs';
-import { type TemplateExportPayload } from '../../data/pipelineTemplateTransfer';
+import { createTemplateExportPayload, downloadTextFile } from '../../data/pipelineTemplateTransfer';
 import { TemplateDetailDrawer } from './TemplateDetailDrawer';
 import { TemplateEditModal, type TemplateEditValues } from './TemplateEditModal';
 import { listMissingPluginTasks } from '../../data/mockPipelineTemplates';
-import { TemplateExportContentDrawer, TemplateExportModal } from './TemplateExportModal';
 import { TemplateImportModal } from './TemplateImportModal';
 import { TemplatePipelineRefsDrawer } from './TemplatePipelineRefsDrawer';
 import '../../styles/templateManagement.css';
@@ -100,11 +99,6 @@ export function TemplateManagement() {
   /* 同步到流水线：确认弹窗 */
   const [syncTemplate, setSyncTemplate] = useState<PipelineTemplate | null>(null);
 
-  /* 导出：确认弹窗 + 导出内容抽屉 */
-  const [exportTargets, setExportTargets] = useState<PipelineTemplate[]>([]);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportPayload, setExportPayload] = useState<TemplateExportPayload | null>(null);
-
   /* 导入弹窗 */
   const [importOpen, setImportOpen] = useState(false);
 
@@ -138,8 +132,8 @@ export function TemplateManagement() {
   };
 
   /**
-   * 打开导出确认弹窗。
-   * 没有可导出对象时只提示、不落文件：这是需求里点名的空态引导。
+   * 导出：点击后直接下载，不再弹窗二次确认。
+   * 没有可导出对象时只提示、不落文件。
    */
   const openExport = (targets: PipelineTemplate[]) => {
     /* 可导出范围：企业自建（企业或空间权限都可导出），产品内置不可导出 */
@@ -148,8 +142,9 @@ export function TemplateManagement() {
       message.warning('请先选择要导出的模板');
       return;
     }
-    setExportTargets(exportable);
-    setExportOpen(true);
+    const payload = createTemplateExportPayload(exportable);
+    downloadTextFile(payload.fileName, payload.json);
+    message.success(`已导出 ${payload.count} 个模板`);
   };
 
   const handleImported = (outcome: { templates: PipelineTemplate[] }) => {
@@ -377,11 +372,6 @@ export function TemplateManagement() {
               </Tooltip>
             </h2>
           </div>
-          <p className="template-management__intro">
-            <b>系统预置</b>模板随平台版本提供，只能查看与使用；
-            <b>自定义</b>模板（企业与空间权限均可）可以导出成单个 JSON 文档，带到另一个环境导入复用。
-            导出内容不含凭证内容，也不含模板权限；导入时同名模板默认跳过，选「更新」则原地覆盖。
-          </p>
         </div>
 
         <div className="template-management__toolbar">
@@ -542,21 +532,6 @@ export function TemplateManagement() {
           </p>
         </div>
       </Modal>
-
-      <TemplateExportModal
-        open={exportOpen}
-        templates={exportTargets}
-        onCancel={() => setExportOpen(false)}
-        onViewContent={(payload) => {
-          setExportOpen(false);
-          setExportPayload(payload);
-        }}
-      />
-
-      <TemplateExportContentDrawer
-        payload={exportPayload}
-        onClose={() => setExportPayload(null)}
-      />
 
       <TemplateImportModal
         open={importOpen}

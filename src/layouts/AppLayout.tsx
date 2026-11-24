@@ -13,6 +13,7 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SiderContext } from './siderContext';
 import { MENU_ITEMS, NAV_LABELS, NAV_LEAVES, type NavKey } from './navItems';
+import { UpgradeReminder } from '../components/Platform/UpgradeReminder';
 
 // 样式统一提到主包：业务页面走页面级懒加载，若让 CSS 跟着各自 chunk 走，
 // 首次进入某个页面会出现"结构已出、样式未到"的闪失（家族踩过的坑）。
@@ -432,6 +433,7 @@ export function AppLayout() {
             }}
           >
             <Outlet />
+            <UpgradeReminder />
           </Content>
         </Layout>
       </Layout>

@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Modal, Radio, Upload, message } from 'antd';
 import type { UploadFile } from 'antd';
-import type { RcFile } from 'antd/es/upload';
 import { InboxOutlined } from '@ant-design/icons';
 import type { PipelineTemplate } from '../../data/mockPipelineTemplates';
 import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_TEMPLATE_COUNT,
-  SAMPLE_TEMPLATE_FILE_NAME,
   TEMPLATE_IMPORT_STATUS_LABELS,
   TEMPLATE_IMPORT_STRATEGY_LABELS,
   applyTemplateImport,
-  createSampleTemplateFile,
   parseTemplateTransferDocument,
   type TemplateImportOutcome,
   type TemplateImportStatus,
@@ -62,21 +59,6 @@ export function TemplateImportModal({
   useEffect(() => {
     if (!open) reset();
   }, [open]);
-
-  const handleUseSample = () => {
-    const sampleFile = createSampleTemplateFile() as RcFile;
-    sampleFile.uid = `sample-template-${Date.now()}`;
-    setFileList([
-      {
-        uid: sampleFile.uid,
-        name: sampleFile.name,
-        size: sampleFile.size,
-        originFileObj: sampleFile,
-      },
-    ]);
-    // 示例文件只填文件，不替用户做策略选择：同名策略仍由用户自己决定
-    message.info(`已载入示例文件 ${SAMPLE_TEMPLATE_FILE_NAME}，覆盖新建 / 跳过 / 失败各类情形`);
-  };
 
   const handleImport = async () => {
     const file = selected?.originFileObj;
@@ -228,14 +210,6 @@ export function TemplateImportModal({
                 支持 JSON 格式（.json），单个文件，大小不超过 10 MB
               </p>
             </Upload.Dragger>
-            <div className="template-import__sample">
-              <Button type="link" size="small" disabled={importing} onClick={handleUseSample}>
-                使用示例文件
-              </Button>
-              <span className="template-import__sample-hint">
-                示例覆盖新建、同名跳过、与内置同名、插件缺失、字段不合法五类情形
-              </span>
-            </div>
           </div>
 
           <div className="template-import__field">
@@ -251,18 +225,12 @@ export function TemplateImportModal({
                   <span className="template-import__radio-title">
                     {TEMPLATE_IMPORT_STRATEGY_LABELS.skip}
                   </span>
-                  <span className="template-import__radio-desc">
-                    目标环境已存在同名模板时跳过该模板，不改动已有模板
-                  </span>
                 </span>
               </Radio>
               <Radio value="update">
                 <span className="template-import__radio">
                   <span className="template-import__radio-title">
                     {TEMPLATE_IMPORT_STRATEGY_LABELS.update}
-                  </span>
-                  <span className="template-import__radio-desc">
-                    将覆盖当前环境下同名的企业模板中所有配置内容
                   </span>
                 </span>
               </Radio>
@@ -278,15 +246,7 @@ export function TemplateImportModal({
             ) : null}
           </div>
 
-          <p className="template-import__note">
-            与系统预置模板同名的条目一律跳过（系统预置模板随平台版本提供，不可被覆盖）；
-            任务引用的插件在目标环境不存在时不影响导入，应用模板时会提示重新选择。
-          </p>
 
-          {/* 逐字文案：权限由导入入口决定，本入口在产品设置（企业设置）下 */}
-          <p className="template-import__note template-import__note--permission">
-            导入后的模板权限由当前入口决定：当前为企业设置，导入的模板为企业模板
-          </p>
         </div>
       )}
     </Modal>
