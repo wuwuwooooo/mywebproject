@@ -23,6 +23,14 @@ import {
   type PluginFormValue,
   type PluginFormValues,
 } from './PluginFormRenderer';
+import {
+  GROUP_ROBOT_KIND_OF_METHOD,
+  GROUP_ROBOT_SPECS,
+  PIPELINE_NOTIFY_METHOD_OPTIONS,
+  PIPELINE_NOTIFY_TARGET_OPTIONS,
+  TASK_NOTIFY_SCENE_OPTIONS,
+} from '../../data/mockPipelineAdvancedConfig';
+import type { GroupRobotKind, NotifyMethod } from '../../data/mockPipelines';
 import type { PluginFormComponent } from '../../data/mockPluginDevConfig';
 
 interface PipelineTaskInspectorProps {
@@ -526,8 +534,8 @@ export function PipelineTaskInspector({
 
           <div className="pipeline-task-inspector__field pipeline-task-inspector__field--switch">
             <label className="pipeline-task-inspector__label" htmlFor="task-notify">
-              单独通知
-              <Tooltip title="不开启时沿用流水线级通知配置；开启后本任务的结果会额外通知">
+              任务级通知
+              <Tooltip title="任务级通知纯自定义，不继承流水线级与全局配置；不开启时本任务不发单独通知">
                 <InfoCircleOutlined className="pipeline-task-inspector__label-icon" />
               </Tooltip>
             </label>
@@ -540,7 +548,7 @@ export function PipelineTaskInspector({
 
           {!notify.enabled && (
             <div className="pipeline-task-inspector__hint">
-              当前沿用流水线级通知配置，任务结果随流水线一同通知
+              未开启：本任务不发单独通知，任务结果仍随流水线级通知一起发出
             </div>
           )}
 
@@ -552,11 +560,11 @@ export function PipelineTaskInspector({
                   mode="multiple"
                   value={notify.onEvents ?? ['failure']}
                   placeholder="请选择通知时机"
-                  options={[
-                    { value: 'success', label: '任务成功' },
-                    { value: 'failure', label: '任务失败' },
-                  ]}
-                  onChange={(value: ('success' | 'failure')[]) =>
+                  options={TASK_NOTIFY_SCENE_OPTIONS.map((item) => ({
+                    value: item.value,
+                    label: `任务${item.label}`,
+                  }))}
+                  onChange={(value: ('success' | 'failure' | 'skipped' | 'cancelled')[]) =>
                     onChange({ notify: { ...notify, onEvents: value } })
                   }
                 />
@@ -568,25 +576,72 @@ export function PipelineTaskInspector({
                   value={notify.target ?? 'triggerUser'}
                   options={[
                     { value: 'triggerUser', label: '触发本次运行的用户' },
-                    { value: 'specified', label: '指定成员' },
+                    { value: 'specified', label: '指定成员 / 用户组' },
+                    { value: 'groupChat', label: '通知到群' },
                   ]}
                   onChange={(value) => onChange({ notify: { ...notify, target: value } })}
                 />
               </div>
 
+              {/* 通知方式：通知到群时只留群能力三类且单选（站内信、邮件按人投递，不支持群） */}
+              {notify.target === 'groupChat' ? (
+                <div className="pipeline-task-inspector__field">
+                  <label className="pipeline-task-inspector__label">群机器人类型</label>
+                  <Select
+                    value={notify.groupRobotKind}
+                    placeholder="请选择群机器人类型"
+                    options={PIPELINE_NOTIFY_METHOD_OPTIONS.filter((item) => item.groupCapable).map(
+                      (item) => ({ value: GROUP_ROBOT_KIND_OF_METHOD[item.value], label: item.label }),
+                    )}
+                    onChange={(value: GroupRobotKind) =>
+                      onChange({ notify: { ...notify, groupRobotKind: value, methods: [] } })
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="pipeline-task-inspector__field">
+                  <label className="pipeline-task-inspector__label">通知方式</label>
+                  <Select
+                    mode="multiple"
+                    value={notify.methods ?? ['inApp']}
+                    placeholder="请选择通知方式"
+                    options={PIPELINE_NOTIFY_METHOD_OPTIONS.filter((item) => !item.groupCapable).map(
+                      (item) => ({ value: item.value, label: item.label }),
+                    )}
+                    onChange={(value: NotifyMethod[]) => onChange({ notify: { ...notify, methods: value } })}
+                  />
+                </div>
+              )}
+
               {notify.target === 'specified' && (
                 <div className="pipeline-task-inspector__field">
-                  <label className="pipeline-task-inspector__label">指定成员</label>
+                  <label className="pipeline-task-inspector__label">指定成员 / 用户组</label>
                   <Select
                     mode="multiple"
                     value={notify.members ?? []}
-                    placeholder="请选择成员"
-                    options={[
-                      { value: 'osc-admin', label: 'osc-admin' },
-                      { value: 'wangwu', label: '王五' },
-                      { value: 'zhaoliu', label: '赵六' },
-                    ]}
+                    placeholder="请选择成员或用户组"
+                    options={PIPELINE_NOTIFY_TARGET_OPTIONS}
                     onChange={(value) => onChange({ notify: { ...notify, members: value } })}
+                  />
+                </div>
+              )}
+
+              {notify.target === 'groupChat' && (
+                <div className="pipeline-task-inspector__field">
+                  <label className="pipeline-task-inspector__label">
+                    {notify.groupRobotKind
+                      ? GROUP_ROBOT_SPECS[notify.groupRobotKind].addressLabel
+                      : '群机器人 Webhook 地址'}
+                  </label>
+                  <Input
+                    value={notify.groupWebhook ?? ''}
+                    placeholder={
+                      notify.groupRobotKind
+                        ? GROUP_ROBOT_SPECS[notify.groupRobotKind].addressPlaceholder
+                        : '请先选择群机器人类型'
+                    }
+                    disabled={!notify.groupRobotKind}
+                    onChange={(e) => onChange({ notify: { ...notify, groupWebhook: e.target.value } })}
                   />
                 </div>
               )}

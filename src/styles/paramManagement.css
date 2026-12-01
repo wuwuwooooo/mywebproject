@@ -1,0 +1,98 @@
+/**
+ * 参数管理（空间级 / 仓库级共用）样式。
+ * 两级用的是同一个组件，所以样式也只维护一份 —— 交互一致的前提是视觉也一致。
+ */
+.param-management {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 独立整页使用（空间设置 - 参数管理）：给页面级留白 */
+.param-management__page {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  background: #fff;
+  overflow: auto;
+}
+
+/* 仓库级流水线页内嵌使用：外层已是列表区，不再吃满高度 */
+.pipeline__filter-section .param-management {
+  height: auto;
+}
+
+.param-management__notice {
+  margin: 0 0 12px;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.param-management__notice strong {
+  color: var(--pipe-text-primary);
+  font-weight: 600;
+}
+
+.param-management__notice code {
+  margin: 0 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: var(--pipe-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.param-management__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.param-management__search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.param-management__search-icon {
+  color: var(--pipe-text-tertiary);
+}
+
+.param-management__toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.param-management__title {
+  color: var(--pipe-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.param-management__table .ant-table-thead > tr > th {
+  background: #fafafa;
+}
+
+.param-management__name {
+  color: var(--pipe-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.param-management__type {
+  background: #f4f5f7;
+  color: var(--pipe-text-secondary);
+}
+
+.param-management__value {
+  color: var(--pipe-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+}

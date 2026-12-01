@@ -27,6 +27,11 @@ import { PipelineRunStageIcons } from './PipelineRunStageIcons';
 /**
  * 运行结果渲染表：只有 icon 带语义色，文字走中性色（见下方「最新运行」列注释）。
  * 不再需要背景色档位——整块淡底会让一屏十几行变成一片色块，反而是噪音。
+ *
+ * ★ 色值口径（与「运行阶段」列共用同一套）：**图标取语义色本体**
+ *   （--pipe-success / --pipe-danger / --pipe-primary），文字才用 -text 深字变体。
+ *   之前这里拿 -text 变体给图标上色（失败 #de350d），而运行阶段的圆点用语义色本体
+ *   （失败 #ff5630），同一屏里同一个「失败」出现两种红——用户点名「两块 icon 不协调」。
  */
 const STATUS_STYLE: Record<
   PipelineRunStatus,
@@ -35,12 +40,12 @@ const STATUS_STYLE: Record<
   success: {
     icon: <CheckCircleFilled />,
     label: '成功',
-    color: 'var(--pipe-success-text)',
+    color: 'var(--pipe-success)',
   },
   failed: {
     icon: <CloseCircleFilled />,
     label: '失败',
-    color: 'var(--pipe-danger-text)',
+    color: 'var(--pipe-danger)',
   },
   running: {
     icon: <SyncOutlined spin />,
@@ -85,7 +90,12 @@ function triggerVisual(info: string) {
         : info.startsWith(triggerSourceLabel('WEBHOOK')) || /webhook/i.test(info)
           ? triggerSourceLabel('WEBHOOK')
           : triggerSourceLabel('MANUAL');
-  return { ...TRIGGER_VISUAL[label], label };
+  /**
+   * 触发描述在数据里是「方式 · 事件」两段（如「自动触发 · 代码提交」）。
+   * 方式要归一化后配图标与色；事件原样作为第二行，手动运行没有外部事件 → 空串。
+   */
+  const event = info.split('·').slice(1).join('·').trim();
+  return { ...TRIGGER_VISUAL[label], label, event };
 }
 
 /** 首字母头像色板（家族 AvatarIcon 同源，同一个人多行同色） */
@@ -121,6 +131,18 @@ interface PipelineListTableProps {
   onOpenVersions: (pipeline: PipelineItem) => void;
   /** 点标签 → 以该标签筛选列表（标签在列表上是分类入口，不只是装饰） */
   onTagClick?: (tagId: string) => void;
+  /**
+   * 仓库级流水线：列表少两列。
+   * - `groupName`：仓库级流水线不参与平台分组，没有分组归属；
+   * - `source`：仓库即源，再列一次是重复信息。
+   * 隐藏「分组」列时，「批量移动」也随之收起（没有分组可移）。
+   */
+  hiddenColumns?: Array<'groupName' | 'source'>;
+  /**
+   * 仓库级流水线：仓库即源，但「盯哪个分支」是这一屏最关心的信息，
+   * 因此摘掉「源」列后补一列「分支」（插在「源」原来的位置上）。
+   */
+  branchColumn?: boolean;
 }
 
 export function PipelineListTable({
@@ -136,6 +158,8 @@ export function PipelineListTable({
   onOpenRun,
   onOpenVersions,
   onTagClick,
+  hiddenColumns,
+  branchColumn,
 }: PipelineListTableProps) {
   const handleMoreMenuClick = (record: PipelineItem, key: string) => {
     switch (key) {
@@ -239,7 +263,6 @@ export function PipelineListTable({
                   {name}
                 </span>
               )}
-              {record.isCopy && <span className="pipeline__mini-tag">复制</span>}
             </div>
             {/* 副行恒占位（无标签时给「—」），否则单行与双行的行高会打架 */}
             {tags.length === 0 ? (
@@ -363,20 +386,29 @@ export function PipelineListTable({
       ),
     },
     {
-      title: '触发来源',
+      /* 两行：第一行「是谁把它叫起来的」（触发方式），第二行「具体是什么事件」。
+         以前只有方式、没有事件，而事件恰恰是自动触发里最有判断力的一层信息
+         （代码提交 / 创建·更新合并请求…），不该只藏在运行详情里。 */
+      title: '触发方式',
       key: 'triggerSource',
-      width: 80,
+      width: 88,
       render: (_, record) => {
         const v = triggerVisual(record.triggerInfo);
         return (
-          <span
-            className={`pipeline__trigger-tag${v.tone === 'plain' ? ' is-plain' : ''}${
-              v.tone === 'success' ? ' is-success' : ''
-            }`}
-          >
-            {v.icon}
-            {v.label}
-          </span>
+          <div className="pipeline__trigger-cell">
+            <span
+              className={`pipeline__trigger-tag${v.tone === 'plain' ? ' is-plain' : ''}${
+                v.tone === 'success' ? ' is-success' : ''
+              }`}
+            >
+              {v.icon}
+              {v.label}
+            </span>
+            {/* 手动运行没有外部事件，用「—」占位，保证两行的行高网格不参差 */}
+            <span className="pipeline__trigger-event" title={v.event || undefined}>
+              {v.event || '—'}
+            </span>
+          </div>
         );
       },
     },
@@ -392,22 +424,26 @@ export function PipelineListTable({
       ),
     },
     {
-      /* 触发人 + 时间合成一列两行：两者永远同时被读（谁在何时触发），拆两列会让视线横跳 */
+      /* 触发人 + 时间合成一列两行：两者永远同时被读（谁在何时触发），拆两列会让视线横跳。
+         头像收到 16px 并与名字同行 —— 它只是「这是个人」的轻量提示，不占独立视觉位；
+         副行时间左对齐贴在头像左缘，两行共用同一条左基线 */
       title: '触发信息',
       key: 'triggerInfoDetail',
       width: 108,
       render: (_, record) => (
         <div className="pipeline__trigger-info">
-          <span
-            className="pipeline__trigger-avatar"
-            style={{ background: avatarColor(record.triggerUser) }}
-          >
-            {record.triggerUser.slice(0, 1).toUpperCase()}
+          <span className="pipeline__trigger-userline">
+            <span
+              className="pipeline__trigger-avatar"
+              style={{ background: avatarColor(record.triggerUser) }}
+            >
+              {record.triggerUser.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="pipeline__trigger-user" title={record.triggerUser}>
+              {record.triggerUser}
+            </span>
           </span>
-          <span className="pipeline__trigger-info-text">
-            <span className="pipeline__trigger-user">{record.triggerUser}</span>
-            <span className="pipeline__trigger-time">{record.lastRunTime}</span>
-          </span>
+          <span className="pipeline__trigger-time">{record.lastRunTime}</span>
         </div>
       ),
     },
@@ -434,6 +470,36 @@ export function PipelineListTable({
     },
   ];
 
+  /* 仓库级流水线：按需摘掉「分组」「源」两列，其余列与平台级流水线完全一致 */
+  let visibleColumns = hiddenColumns?.length
+    ? columns.filter((col) => !hiddenColumns.includes(col.key as 'groupName' | 'source'))
+    : columns;
+
+  /* 仓库级流水线：补一列「分支」，位置沿用被摘掉的「源」列（最新运行之后） */
+  if (branchColumn) {
+    const branchCol: ColumnsType<PipelineItem>[number] = {
+      title: '分支',
+      key: 'sourceBranch',
+      width: 128,
+      ellipsis: true,
+      render: (_, record) => (
+        <span className="pipeline__branch-cell" title={record.sourceBranch}>
+          <BranchesOutlined />
+          <span className="pipeline__branch-name">{record.sourceBranch || '—'}</span>
+        </span>
+      ),
+    };
+    const at = visibleColumns.findIndex((col) => col.key === 'triggerSource');
+    const insertAt = at < 0 ? visibleColumns.length : at;
+    visibleColumns = [
+      ...visibleColumns.slice(0, insertAt),
+      branchCol,
+      ...visibleColumns.slice(insertAt),
+    ];
+  }
+
+  const hideBulkMove = hiddenColumns?.includes('groupName') ?? false;
+
   const selectedCount = selectedRowKeys.length;
 
   return (
@@ -443,8 +509,21 @@ export function PipelineListTable({
         <div className="pipeline__bulk-bar">
           已选 <strong>{selectedCount}</strong> 项
           <span className="pipeline__bulk-bar-gap" />
-          <Button type="link" size="small" onClick={() => message.info('批量执行（仅原型）')}>
-            批量执行
+          {!hideBulkMove && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => message.info(`批量移动 ${selectedCount} 条流水线（仅原型）`)}
+            >
+              批量移动
+            </Button>
+          )}
+          <Button
+            type="link"
+            size="small"
+            onClick={() => message.info(`批量导出 ${selectedCount} 条流水线（仅原型）`)}
+          >
+            批量导出
           </Button>
           <Button
             type="link"
@@ -461,11 +540,13 @@ export function PipelineListTable({
       )}
       <Table
         rowKey="id"
-        columns={columns}
+        columns={visibleColumns}
         dataSource={data}
         size="middle"
         pagination={false}
-        scroll={{ x: 866 }}
+        /* 列宽合计 842 + 勾选列 32 = 874（「触发方式」升为两行后加宽 8）；
+           仓库级流水线摘掉「分组」「源」、补回「分支」后另算 */
+        scroll={{ x: !hiddenColumns?.length ? 874 : branchColumn ? 792 : 640 }}
         rowSelection={{
           selectedRowKeys,
           onChange: onSelectionChange,

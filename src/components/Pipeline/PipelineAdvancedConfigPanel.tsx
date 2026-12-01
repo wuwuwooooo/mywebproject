@@ -1,24 +1,40 @@
 import { useState } from 'react';
-import { Button, Form, Input, InputNumber, Select, Switch, Tooltip } from 'antd';
+import {
+  Button,
+  Checkbox,
+  Dropdown,
+  Form,
+  Input,
+  InputNumber,
+  Radio,
+  Select,
+  Switch,
+  Tooltip,
+} from 'antd';
 import {
   DeleteOutlined,
   DownOutlined,
   InfoCircleOutlined,
+  LockOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
 } from '@ant-design/icons';
 import {
-  DEFAULT_NOTIFY_CONTENT,
-  PIPELINE_NOTIFY_CONTENT_VARIABLES,
-  PIPELINE_NOTIFY_SCENE_OPTIONS,
+  DEFAULT_WEBHOOK_BODY,
+  GROUP_ROBOT_KIND_OF_METHOD,
+  GROUP_ROBOT_METHOD_OPTIONS,
+  GROUP_ROBOT_SPECS,
+  NOTIFY_CHANGE_SCENE_OPTIONS,
+  NOTIFY_CONTENT_PARAM_GROUPS,
+  NOTIFY_RUNTIME_SCENE_OPTIONS,
+  PIPELINE_NOTIFY_METHOD_OPTIONS,
   PIPELINE_NOTIFY_TARGET_OPTIONS,
   PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS,
+  builtInTemplateOf,
   createNotifyRule,
+  notifyMethodLabels,
 } from '../../data/mockPipelineAdvancedConfig';
-import {
-  triggerEventLabels,
-  type PipelineSource,
-} from '../../data/mockPipelineSources';
+import type { GroupRobotKind, NotifyMethod, PipelineNotifyRule } from '../../data/mockPipelines';
 import type { PipelineTemplateRef } from '../../data/mockPipelineTemplates';
 
 /**
@@ -32,18 +48,24 @@ import type { PipelineTemplateRef } from '../../data/mockPipelineTemplates';
  *   · 源级（自动触发 + 事件 + 匹配规则）的唯一入口是画布上的源卡；
  *   · 流水线级（定时 / 接口调用）在本页配置，与源级并列、各自独立开关。
  *   一条流水线可以同时挂多个源、同时开定时，合并成一个列表就表达不了「并存」。
- * - 但配置分散在两处，用户配完答不上「这条流水线总共有哪些入口能把它叫起来」，
- *   因此本页顶端给一块**只读**的「触发方式一览」——只汇总，不承载配置，避免第二套口径。
+ *   两处入口也不再各做一块只读汇总——汇总行与下方字段是同一份信息说两遍。
  * - 「模板同步配置」与「通知」同页：两者都是模板可下发的平台侧设置，
  *   放在一起才能讲清「模板一变，通知也跟着变」的关系。
+ *
+ * 通知块的形态（2026-12-01 按 PM「参考飞书开放平台事件订阅 / Webhook 配置」重做）：
+ * - **一张通知 = 一个区块卡**，不是「大容器里排多行」。卡头一行读完「什么场景 / 叫什么 /
+ *   发给谁」，卡体按**左标签 + 右控件**竖排字段——这是飞书开放平台配置表单的通行语言。
+ * - **默认收起**：通知常配 3~8 条，全铺开会把模板同步推到第三屏；卡头已带摘要，不点开也知道配了什么。
+ * - 添加走**通栏虚线块**，不用右上角小文字链——一块可点的区域比一行小链接更好找。
+ * - **通知内容不再叠两个边框框**：内置模板降为字段内的一行只读灰字（它本就不可改，
+ *   不配占一个边框容器），增补内容才是真正的输入项。
+ * - 分区仍在：**继承自全局**（只读 + 可按场景单独开关）与**本流水线自定义**（可增删改）。
  */
 interface PipelineAdvancedConfigPanelProps {
   /** 「模板变更时自动同步」开关当前值，仅用于联动展示 */
   templateAutoSync?: boolean;
   /** 本条流水线引用的模板；未引用时展示空态 */
   template?: PipelineTemplateRef;
-  /** 当前画布上的源，用于「触发方式一览」汇总源级自动触发 */
-  sources?: PipelineSource[];
   /** 打开「源配置」抽屉；不传则不渲染跳转入口 */
   onOpenSourceDrawer?: () => void;
 }
@@ -61,16 +83,19 @@ function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   );
 }
 
+/** 左标签 + 右控件：卡体内所有字段共用同一档标签宽度，形成一条竖线 */
+const NOTIFY_LABEL_COL = { flex: '88px' };
+const NOTIFY_WRAPPER_COL = { flex: '1 1 auto' };
+
 export function PipelineAdvancedConfigPanel({
   templateAutoSync,
   template,
-  sources = [],
   onOpenSourceDrawer,
 }: PipelineAdvancedConfigPanelProps) {
   return (
     <>
-      <TriggerOverviewGroup sources={sources} onOpenSourceDrawer={onOpenSourceDrawer} />
       <TriggerConfigGroup onOpenSourceDrawer={onOpenSourceDrawer} />
+      <TriggerScheduleGroup />
       <RuntimeConfigGroup />
       <NotifyConfigGroup />
       <TemplateSyncGroup templateAutoSync={templateAutoSync} template={template} />
@@ -79,105 +104,6 @@ export function PipelineAdvancedConfigPanel({
 }
 
 /* ── 以下分组按含义独立导出，配置页按新页签分别组合使用 ── */
-
-/**
- * 触发方式一览：只读汇总。
- *
- * 为什么需要它：触发能力的配置入口天然分散——自动触发在源卡上（一条流水线可挂多个源），
- * 定时与接口调用在本页签下方。用户配完最想确认的是「到底有哪些入口能把我叫起来」，
- * 分散两处就答不上来。这里把三类入口并排摆出来，一眼读完；
- * 值全部只读，改值仍回各自入口，不在这里长出第二套可编辑控件。
- *
- * 手动运行一行常驻且不显示开关：它不需要配置，也就没有「关掉」这个动作。
- */
-export function TriggerOverviewGroup({
-  sources,
-  onOpenSourceDrawer,
-}: {
-  sources: PipelineSource[];
-  onOpenSourceDrawer?: () => void;
-}) {
-  /** 定时与接口调用是本页表单字段，汇总要跟着输入实时变，因此读感知值而非 props */
-  const cronValue = Form.useWatch('cron') as string | undefined;
-  const webhookValue = Form.useWatch('webhookUrl') as string | undefined;
-
-  const sourceRows = sources.map((source) => ({
-    id: source.id,
-    name: source.displayName || source.refKey || '未命名源',
-    events: triggerEventLabels(source.trigger, source.kind),
-  }));
-  const autoRows = sourceRows.filter((row) => row.events.length > 0);
-
-  return (
-    <div className="pipeline-config__group">
-      <h4 className="pipeline-config__group-title">触发方式一览</h4>
-
-      <div className="pipeline-trigger-overview">
-        <div className="pipeline-trigger-overview__row">
-          <span className="pipeline-trigger-overview__label">自动触发</span>
-          <div className="pipeline-trigger-overview__value">
-            {autoRows.length > 0 ? (
-              autoRows.map((row) => (
-                <div key={row.id} className="pipeline-trigger-overview__source">
-                  <span className="pipeline-trigger-overview__source-name">{row.name}</span>
-                  <span className="pipeline-trigger-overview__source-events">
-                    {row.events.join('、')}
-                  </span>
-                </div>
-              ))
-            ) : sourceRows.length > 0 ? (
-              <span className="pipeline-trigger-overview__muted">
-                已添加 {sourceRows.length} 个源，均未开启自动触发
-              </span>
-            ) : (
-              <span className="pipeline-trigger-overview__muted">未添加源</span>
-            )}
-          </div>
-          {onOpenSourceDrawer && (
-            <button
-              type="button"
-              className="pipeline-trigger-overview__action"
-              onClick={onOpenSourceDrawer}
-            >
-              配置源
-            </button>
-          )}
-        </div>
-
-        <div className="pipeline-trigger-overview__row">
-          <span className="pipeline-trigger-overview__label">定时触发</span>
-          <div className="pipeline-trigger-overview__value">
-            {cronValue?.trim() ? (
-              <span className="pipeline-trigger-overview__mono">{cronValue.trim()}</span>
-            ) : (
-              <span className="pipeline-trigger-overview__muted">未配置</span>
-            )}
-          </div>
-        </div>
-
-        <div className="pipeline-trigger-overview__row">
-          <span className="pipeline-trigger-overview__label">接口调用</span>
-          <div className="pipeline-trigger-overview__value">
-            {webhookValue?.trim() ? (
-              <span className="pipeline-trigger-overview__mono">{webhookValue.trim()}</span>
-            ) : (
-              <span className="pipeline-trigger-overview__muted">未启用</span>
-            )}
-          </div>
-        </div>
-
-        <div className="pipeline-trigger-overview__row">
-          <span className="pipeline-trigger-overview__label">手动运行</span>
-          <div className="pipeline-trigger-overview__value">
-            <span className="pipeline-trigger-overview__muted">
-              始终可用，在运行页点「运行」即发起
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** 触发配置：事件触发入口指向源卡，定时 / Webhook 留在本处 */
 export function TriggerConfigGroup({ onOpenSourceDrawer }: { onOpenSourceDrawer?: () => void }) {
@@ -258,86 +184,118 @@ export function RuntimeConfigGroup() {
 }
 
 /**
- * 通知：一条流水线可配多条通知。
+ * 通知：一张通知一个区块卡，分**继承自全局**与**本流水线自定义**两个分区。
  *
- * 版式是一条行式列表（不是一堆散落的折叠块）：
- * - 每行一眼读完「什么场景 / 叫什么 / 发给谁」，开关与展开在行尾，不需要点开才知道配了什么；
- * - 行与行之间只有一条内部分隔线，整体收在一个描边容器里，避免每条通知顶上悬一条线；
- * - 展开体只在行下方长出来，字段左边缘与行首场景徽标对齐，不出现「越展开越往右缩」。
- * 多条之间是并集关系——各自命中各自发送，互不覆盖。
- *
- * 允许删到 0 条（通知本就不是必填项：有的流水线只在群里看结果）。
- * 删空后给一块可点的空态，点了直接长出一条，不把人卡在「没有通知也加不回来」的死角。
- *
- * 默认全部收起：通知常配好几条，全展开会把模板同步推到第二屏。
+ * 两份都是同一条 `notifyRules`（靠 `source` 区分），因此不存在「继承的改了但自定义没跟上」的两套状态。
  */
 export function NotifyConfigGroup() {
+  const form = Form.useFormInstance();
+
   return (
     <Form.List name="notifyRules">
-      {(fields, { add, remove }) => (
-        <div className="pipeline-config__group">
-          <div className="pipeline-notify__head">
+      {(fields, { add, remove }) => {
+        /* 按 source 把同一份列表分成两段渲染；source 建好即固定，不随填写变化 */
+        const rows = fields.map((field) => ({
+          field,
+          rule: (form.getFieldValue(['notifyRules', field.name]) ?? {}) as Partial<PipelineNotifyRule>,
+        }));
+        const globalRows = rows.filter((row) => row.rule.source === 'global');
+        const customRows = rows.filter((row) => row.rule.source !== 'global');
+
+        return (
+          <div className="pipeline-config__group">
             <h4 className="pipeline-config__group-title">通知</h4>
-            <Button
-              type="text"
-              size="small"
-              className="pipeline-advanced__list-add"
-              icon={<PlusOutlined />}
-              onClick={() => add(createNotifyRule(fields.length + 1))}
-            >
-              添加通知
-            </Button>
-          </div>
 
-          {fields.length === 0 && (
-            <button
-              type="button"
-              className="pipeline-notify__empty"
-              onClick={() => add(createNotifyRule(1))}
-            >
-              <PlusOutlined />
-              还没有通知，点击添加第一条
-            </button>
-          )}
+            {/* ── 分区一：继承自全局（只读 + 可单独开关） ── */}
+            {globalRows.length > 0 && (
+              <div className="pipeline-notify__section">
+                <div className="pipeline-notify__section-head">
+                  <LockOutlined className="pipeline-notify__section-icon" />
+                  <span className="pipeline-notify__section-title">继承自全局</span>
+                  <span className="pipeline-notify__section-hint">
+                    由平台管理员在 one 通知设置中统一维护，不可修改，可单独关闭
+                  </span>
+                </div>
+                <div className="pipeline-notify__cards">
+                  {globalRows.map(({ field }) => (
+                    <InheritedNotifyCard key={field.key} field={field} />
+                  ))}
+                </div>
+              </div>
+            )}
 
-          {fields.length > 0 && (
-            <div className="pipeline-notify-list">
-              {fields.map((field, index) => (
-                <NotifyRuleItem
-                  key={field.key}
-                  field={field}
-                  index={index}
-                  onRemove={() => remove(field.name)}
-                />
-              ))}
+            {/* ── 分区二：本流水线自定义（可增删改） ── */}
+            <div className="pipeline-notify__section">
+              {globalRows.length > 0 && (
+                <div className="pipeline-notify__section-head">
+                  <span className="pipeline-notify__section-title">本流水线自定义</span>
+                  <span className="pipeline-notify__section-hint">
+                    仅对本条流水线生效，与继承项同时存在时各发各的
+                  </span>
+                </div>
+              )}
+
+              <div className="pipeline-notify__cards">
+                {customRows.map(({ field }, position) => (
+                  <NotifyRuleCard
+                    key={field.key}
+                    field={field}
+                    position={position}
+                    onRemove={() => remove(field.name)}
+                  />
+                ))}
+              </div>
+
+              {/* 添加走通栏虚线块：一块能点的区域比右上角一行小链接更好找 */}
+              <button
+                type="button"
+                className="pipeline-notify__add"
+                onClick={() => add(createNotifyRule(customRows.length + 1))}
+              >
+                <PlusOutlined />
+                {customRows.length === 0 ? '添加第一条通知' : '添加通知'}
+              </button>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        );
+      }}
     </Form.List>
   );
 }
 
-/** 场景 → 徽标文案与色调。徽标宽度固定，让多行名称左对齐成一条竖线 */
+/** 场景 → 徽标文案与色调。徽标宽度固定，让多张卡的名称左对齐成一条竖线 */
 const SCENE_META: Record<string, { label: string; tone: 'danger' | 'success' | 'warning' | 'info' }> = {
   failed: { label: '失败', tone: 'danger' },
   success: { label: '成功', tone: 'success' },
   cancelled: { label: '取消', tone: 'warning' },
+  skipped: { label: '跳过', tone: 'info' },
   edited: { label: '编辑', tone: 'info' },
+  deleted: { label: '删除', tone: 'danger' },
+  created: { label: '新建', tone: 'success' },
 };
 
-/** 指定对象的展示名，用于行尾摘要（不再让用户点开才知道发给了谁） */
+/** 场景徽标的展示文案：主场景 + 「+N」，完整场景名走 title */
+function sceneBadgeOf(scenes: string[]): { text: string; full: string; tone: string } {
+  const meta = scenes.map((scene) => SCENE_META[scene]).filter(Boolean);
+  const primary = meta[0];
+  const full = meta.map((item) => item.label).join('、') || '未设场景';
+  return {
+    text: primary ? (meta.length > 1 ? `${primary.label}+${meta.length - 1}` : primary.label) : '未设',
+    full,
+    tone: primary?.tone ?? 'info',
+  };
+}
+
+/** 指定对象的展示名，用于卡头摘要（不点开也知道发给了谁） */
 const TARGET_LABEL_MAP = new Map<string, string>();
 PIPELINE_NOTIFY_TARGET_OPTIONS.forEach((group) => {
   (group.options ?? []).forEach((opt) => TARGET_LABEL_MAP.set(opt.value, opt.label));
 });
 
-/** 行尾「发给谁」摘要：操作人 / 未指定 / 某个具体对象 / N 个对象 */
-function summarizeTarget(rule?: {
-  targetType?: string;
-  targetIds?: string[];
-}): string {
+/** 卡头「发给谁」摘要：操作人 / 通知到群 / 未指定 / 某个具体对象 / N 个对象 */
+function summarizeTarget(rule?: { targetType?: string; targetIds?: string[] }): string {
   if (!rule) return '';
+  if (rule.targetType === 'groupChat') return '通知到群';
   if (rule.targetType !== 'specified') return '触发本次运行的人';
   const ids = rule.targetIds ?? [];
   if (ids.length === 0) return '未选择对象';
@@ -346,19 +304,235 @@ function summarizeTarget(rule?: {
   return `${first} 等 ${ids.length} 个对象`;
 }
 
+/** 通知对象的说明小字：说明放在字段下方（extra），不占控件宽度 */
+const TARGET_TYPE_EXTRA: Record<string, string> = {
+  triggerUser: '通知给触发本次运行的用户',
+  specified: '从下方名单里选用户或用户组',
+  groupChat: '通过群机器人发到群里，需选择机器人类型并填写对应地址',
+};
+
+/** 场景分两组摊开：用户配通知时想的是「跑挂了要通知」还是「有人动了我的流水线要通知」 */
+const RUNTIME_SCENE_VALUES = NOTIFY_RUNTIME_SCENE_OPTIONS.map((item) => item.value);
+const CHANGE_SCENE_VALUES = NOTIFY_CHANGE_SCENE_OPTIONS.map((item) => item.value);
+
 /**
- * 单条通知：行首场景徽标 + 名称 + 对象摘要，行尾开关与展开箭头。
+ * 通知场景：两个 Checkbox.Group 叠两行、共用同一个 `scenes` 字段。
  *
- * 行本身不是 antd Collapse —— 行内还要放开关，Collapse 的 header 会与「点击展开」抢事件；
- * 用 div + role="button" 自己处理展开，内部可交互元素各自 stopPropagation。
+ * 用 Checkbox 而不是 chip 按钮：chip 是「筛选器」的语言（视图切换那类），
+ * 这里是**表单里的一组多选项**，勾选框才表意。两个组各自只负责自己那批取值，
+ * 合并时把对方的现值原样带回来，不互相踩。
  */
-function NotifyRuleItem({
+function NotifySceneField({ fieldName, scenes }: { fieldName: number; scenes: string[] }) {
+  const form = Form.useFormInstance();
+  const path = ['notifyRules', fieldName, 'scenes'];
+
+  const merge = (part: string[], partValues: string[]) => {
+    const rest = scenes.filter((scene) => !part.includes(scene));
+    form.setFieldValue(path, [...partValues, ...rest]);
+  };
+
+  return (
+    <Form.Item label="通知场景" labelCol={NOTIFY_LABEL_COL} wrapperCol={NOTIFY_WRAPPER_COL}>
+      <div className="pipeline-notify__scene-rows">
+        <div className="pipeline-notify__scene-row">
+          <span className="pipeline-notify__scene-prefix">运行态</span>
+          <Checkbox.Group
+            options={NOTIFY_RUNTIME_SCENE_OPTIONS}
+            value={scenes.filter((scene) => RUNTIME_SCENE_VALUES.includes(scene))}
+            onChange={(value) => merge(RUNTIME_SCENE_VALUES, value as string[])}
+          />
+        </div>
+        <div className="pipeline-notify__scene-row">
+          <span className="pipeline-notify__scene-prefix">变更态</span>
+          <Checkbox.Group
+            options={NOTIFY_CHANGE_SCENE_OPTIONS}
+            value={scenes.filter((scene) => CHANGE_SCENE_VALUES.includes(scene))}
+            onChange={(value) => merge(CHANGE_SCENE_VALUES, value as string[])}
+          />
+        </div>
+      </div>
+    </Form.Item>
+  );
+}
+
+/**
+ * 群机器人配置：**按通知方式换一套表单**。
+ *
+ * 三类机器人字段不同——飞书多一个签名密钥、通用 webhook 多请求体、企微只要地址。
+ * 字段构成由 `GROUP_ROBOT_SPECS` 一处定义，组件只按开关渲染，不在 JSX 里写三份分支。
+ */
+function GroupRobotFields({ fieldName, kind }: { fieldName: number; kind: GroupRobotKind }) {
+  const spec = GROUP_ROBOT_SPECS[kind];
+  return (
+    <>
+      <Form.Item
+        label={spec.hasSecret ? 'Webhook 地址' : '地址'}
+        name={[fieldName, 'groupWebhook']}
+        labelCol={NOTIFY_LABEL_COL}
+        wrapperCol={NOTIFY_WRAPPER_COL}
+        rules={[
+          { required: true, message: `请填写${spec.addressLabel}` },
+          { type: 'url', message: '请输入合法的地址（http/https 开头）' },
+        ]}
+        extra={spec.addressExtra}
+      >
+        <Input placeholder={spec.addressPlaceholder} allowClear />
+      </Form.Item>
+
+      {spec.hasSecret && (
+        <Form.Item
+          label="签名密钥"
+          name={[fieldName, 'groupWebhookSecret']}
+          labelCol={NOTIFY_LABEL_COL}
+          wrapperCol={NOTIFY_WRAPPER_COL}
+          tooltip="机器人开启「签名校验」时才需要填；未开启可留空"
+        >
+          <Input placeholder="机器人安全设置里的签名密钥" allowClear />
+        </Form.Item>
+      )}
+
+      {spec.hasRequest && (
+        <Form.Item
+          label="请求体模板"
+          name={[fieldName, 'groupWebhookBody']}
+          labelCol={NOTIFY_LABEL_COL}
+          wrapperCol={NOTIFY_WRAPPER_COL}
+          tooltip="平台以 POST 调用回调地址，请求体按此模板渲染；可插入流水线参数"
+        >
+          <Input.TextArea placeholder={DEFAULT_WEBHOOK_BODY} autoSize={{ minRows: 4, maxRows: 8 }} />
+        </Form.Item>
+      )}
+    </>
+  );
+}
+
+/**
+ * 通知内容：**内置模板固定不可选** + 用户增补 + 参数插入，**不做预览**。
+ *
+ * 「不可选」这件事必须在界面上看得见——所以模板整段只读展示，
+ * 但**只作一行灰字**，不占边框容器：它本就不可编辑，撑成卡片只会跟增补输入框抢注意力。
+ */
+function NotifyContentFields({ fieldName, scenes }: { fieldName: number; scenes: string[] }) {
+  const form = Form.useFormInstance();
+  const template = builtInTemplateOf(scenes);
+
+  const insertParam = (param: string) => {
+    const path = ['notifyRules', fieldName, 'content'];
+    const current = (form.getFieldValue(path) as string | undefined) ?? '';
+    const next = current ? `${current}${current.endsWith(' ') ? '' : ' '}${param}` : param;
+    form.setFieldValue(path, next);
+  };
+
+  return (
+    <Form.Item
+      label="通知内容"
+      labelCol={NOTIFY_LABEL_COL}
+      wrapperCol={NOTIFY_WRAPPER_COL}
+      className="pipeline-notify__content-item"
+    >
+      <div className="pipeline-notify__builtin-row">
+        <span className="pipeline-notify__builtin-tag">内置模板 · 固定</span>
+        <span className="pipeline-notify__builtin-text">{template}</span>
+      </div>
+
+      <Form.Item name={[fieldName, 'content']} noStyle>
+        <Input.TextArea
+          className="pipeline-notify__append"
+          placeholder="在内置模板之后追加内容；可插入系统变量与流水线参数，不填则只发内置模板。"
+          autoSize={{ minRows: 3, maxRows: 6 }}
+        />
+      </Form.Item>
+
+      <div className="pipeline-notify__content-actions">
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: NOTIFY_CONTENT_PARAM_GROUPS.map((group) => ({
+              key: group.label,
+              type: 'group' as const,
+              label: group.label,
+              children: group.options.map((option) => ({
+                key: option.value,
+                label: `${option.label}  ${option.value}`,
+              })),
+            })),
+            onClick: ({ key }) => insertParam(key),
+          }}
+        >
+          <Button type="link" size="small" className="pipeline-notify__param-btn">
+            插入参数
+          </Button>
+        </Dropdown>
+      </div>
+    </Form.Item>
+  );
+}
+
+/**
+ * 继承卡：**只读**——卡头没有展开箭头、卡体不存在、没有删除入口，只留一个开关。
+ *
+ * 与自定义卡的区别刻意做在「少了两样东西」上，而不是换一套卡样式：
+ * 一眼能看出这批不归我改，但仍归我决定发不发。
+ */
+function InheritedNotifyCard({ field }: { field: { name: number; key: number } }) {
+  /* 用 shouldUpdate + getFieldValue 而不是 useWatch：
+     实测 useWatch 在这层取不到 Form.List 里的值，卡片会全渲染成「未设」 */
+  return (
+    <Form.Item
+      noStyle
+      shouldUpdate={(prev, next) => prev.notifyRules?.[field.name] !== next.notifyRules?.[field.name]}
+    >
+      {({ getFieldValue }) => {
+        const rule = getFieldValue(['notifyRules', field.name]) as Partial<PipelineNotifyRule> | undefined;
+        const badge = sceneBadgeOf(rule?.scenes ?? []);
+        const isOff = rule?.enabled === false;
+        const name = (rule?.name ?? '').trim() || '未命名通知';
+
+        return (
+          <div className={`pipeline-notify-card pipeline-notify-card--inherited${isOff ? ' is-off' : ''}`}>
+            <div className="pipeline-notify-card__head pipeline-notify-card__head--static">
+              <span
+                className={`pipeline-notify__scene pipeline-notify__scene--${badge.tone}`}
+                title={badge.full}
+              >
+                {badge.text}
+              </span>
+              <span className="pipeline-notify-card__title" title={name}>
+                {name}
+              </span>
+              <span className="pipeline-notify-card__meta">
+                {notifyMethodLabels(rule?.methods)} · {summarizeTarget(rule)}
+              </span>
+              <span className="pipeline-notify__inherit-tag">继承</span>
+              <Form.Item
+                name={[field.name, 'enabled']}
+                valuePropName="checked"
+                className="pipeline-notify__switch"
+                noStyle
+              >
+                <Switch size="small" />
+              </Form.Item>
+            </div>
+          </div>
+        );
+      }}
+    </Form.Item>
+  );
+}
+
+/**
+ * 自定义通知卡：卡头（场景徽标 + 名称 + 方式·对象摘要 + 开关 + 折叠箭头）+ 卡体（左标签右控件竖排）。
+ *
+ * 默认收起：通知常配 3~8 条，全铺开会把「模板同步」推到第三屏；卡头已带摘要，不点开也知道配了什么。
+ * 卡体字段顺序按用户填写的实际顺序排：叫什么 → 什么时候发 → 怎么发 → 发给谁 → 发什么内容。
+ */
+function NotifyRuleCard({
   field,
-  index,
+  position,
   onRemove,
 }: {
   field: { name: number; key: number };
-  index: number;
+  position: number;
   onRemove: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -366,48 +540,31 @@ function NotifyRuleItem({
   return (
     <Form.Item
       noStyle
-      shouldUpdate={(prev, next) =>
-        prev.notifyRules?.[field.name]?.name !== next.notifyRules?.[field.name]?.name ||
-        prev.notifyRules?.[field.name]?.scenes !== next.notifyRules?.[field.name]?.scenes ||
-        prev.notifyRules?.[field.name]?.enabled !== next.notifyRules?.[field.name]?.enabled ||
-        prev.notifyRules?.[field.name]?.targetType !== next.notifyRules?.[field.name]?.targetType ||
-        prev.notifyRules?.[field.name]?.targetIds !== next.notifyRules?.[field.name]?.targetIds
-      }
+      shouldUpdate={(prev, next) => prev.notifyRules?.[field.name] !== next.notifyRules?.[field.name]}
     >
       {({ getFieldValue }) => {
         const rule = getFieldValue(['notifyRules', field.name]) as
-          | {
-              name?: string;
-              enabled?: boolean;
-              scenes?: string[];
-              targetType?: string;
-              targetIds?: string[];
-            }
+          | Partial<PipelineNotifyRule>
           | undefined;
 
         const scenes = rule?.scenes ?? [];
-        const primaryScene = scenes.find((s) => SCENE_META[s]) ?? scenes[0];
-        const sceneMeta = primaryScene ? SCENE_META[primaryScene] : undefined;
-        // 徽标定宽 44（最多容 3 个字），多场景时主场景 + 「+N」，完整场景名走 Tooltip
-        const sceneLabel = sceneMeta
-          ? scenes.length > 1
-            ? `${sceneMeta.label}+${scenes.length - 1}`
-            : sceneMeta.label
-          : '未设';
-        const sceneLabelFull = scenes
-          .map((s) => SCENE_META[s]?.label)
-          .filter((l): l is string => !!l)
-          .join('、') || '未设场景';
-        const tone = sceneMeta?.tone ?? 'info';
+        const badge = sceneBadgeOf(scenes);
+        const isGroupChat = rule?.targetType === 'groupChat';
+        const robotKind: GroupRobotKind | undefined = isGroupChat
+          ? rule?.groupRobotKind ?? GROUP_ROBOT_KIND_OF_METHOD[(rule?.methods ?? [])[0] as NotifyMethod]
+          : undefined;
 
         const name = (rule?.name ?? '').trim();
-        const title = name || (primaryScene ? `${SCENE_META[primaryScene]?.label ?? ''}通知` : `通知 ${index + 1}`);
+        const title =
+          name || (scenes[0] ? `${SCENE_META[scenes[0]]?.label ?? ''}通知` : `通知 ${position + 1}`);
         const isOff = rule?.enabled === false;
 
         return (
-          <div className={`pipeline-notify${expanded ? ' is-expanded' : ''}${isOff ? ' is-off' : ''}`}>
+          <div
+            className={`pipeline-notify-card${expanded ? ' is-expanded' : ''}${isOff ? ' is-off' : ''}`}
+          >
             <div
-              className="pipeline-notify__row"
+              className="pipeline-notify-card__head"
               role="button"
               tabIndex={0}
               aria-expanded={expanded}
@@ -420,17 +577,18 @@ function NotifyRuleItem({
               }}
             >
               <span
-                className={`pipeline-notify__scene pipeline-notify__scene--${tone}`}
-                title={sceneLabelFull}
+                className={`pipeline-notify__scene pipeline-notify__scene--${badge.tone}`}
+                title={badge.full}
               >
-                {sceneLabel}
+                {badge.text}
               </span>
-              <span className="pipeline-notify__name" title={title}>
+              <span className="pipeline-notify-card__title" title={title}>
                 {title}
               </span>
-              <span className="pipeline-notify__target">{summarizeTarget(rule)}</span>
-
-              {/* 开关不带「启用/停用」文字：状态由开关本身表达，省出的宽度留给对象摘要 */}
+              {/* 摘要：不点开也知道「用什么发、发给谁」 */}
+              <span className="pipeline-notify-card__meta">
+                {notifyMethodLabels(rule?.methods)} · {summarizeTarget(rule)}
+              </span>
               <Form.Item
                 name={[field.name, 'enabled']}
                 valuePropName="checked"
@@ -439,78 +597,95 @@ function NotifyRuleItem({
               >
                 <Switch size="small" onClick={(_, e) => e.stopPropagation()} />
               </Form.Item>
-
-              <DownOutlined
-                className={`pipeline-notify__arrow${expanded ? ' is-expanded' : ''}`}
-              />
+              <DownOutlined className={`pipeline-notify-card__arrow${expanded ? ' is-expanded' : ''}`} />
             </div>
 
             {expanded && (
-              <div className="pipeline-notify__body">
+              <div className="pipeline-notify-card__body">
                 <Form.Item
                   label="通知名称"
                   name={[field.name, 'name']}
+                  labelCol={NOTIFY_LABEL_COL}
+                  wrapperCol={NOTIFY_WRAPPER_COL}
                   rules={[{ required: true, message: '请输入通知名称' }]}
                 >
-                  <Input placeholder={`通知 ${index + 1}`} />
+                  <Input placeholder={`通知 ${position + 1}`} />
                 </Form.Item>
+
+                <NotifySceneField fieldName={field.name} scenes={scenes} />
+
+                {/* 通知到群时，通知方式收窄为三个群能力渠道且单选——一条群消息对应一个机器人 */}
+                {isGroupChat ? (
+                  <Form.Item
+                    label="群机器人"
+                    name={[field.name, 'methods']}
+                    labelCol={NOTIFY_LABEL_COL}
+                    wrapperCol={NOTIFY_WRAPPER_COL}
+                    tooltip="站内信与邮件按人投递，不支持通知到群"
+                    rules={[{ required: true, message: '请选择群机器人类型' }]}
+                    getValueProps={(value: NotifyMethod[] | undefined) => ({
+                      value: Array.isArray(value) ? value[0] : value,
+                    })}
+                    normalize={(value: NotifyMethod | undefined) => (value ? [value] : [])}
+                  >
+                    <Radio.Group
+                      options={GROUP_ROBOT_METHOD_OPTIONS.map((item) => ({
+                        label: item.label,
+                        value: item.value,
+                      }))}
+                    />
+                  </Form.Item>
+                ) : (
+                  <Form.Item
+                    label="通知方式"
+                    name={[field.name, 'methods']}
+                    labelCol={NOTIFY_LABEL_COL}
+                    wrapperCol={NOTIFY_WRAPPER_COL}
+                    tooltip="可多选：同一条通知可同时走几个渠道；通知到群请把通知对象改成「通知到群」"
+                    rules={[{ required: true, message: '请至少选择一种通知方式' }]}
+                  >
+                    <Checkbox.Group
+                      options={PIPELINE_NOTIFY_METHOD_OPTIONS.map((item) => ({
+                        label: item.label,
+                        value: item.value,
+                      }))}
+                    />
+                  </Form.Item>
+                )}
 
                 <Form.Item
-                  label="通知场景"
-                  name={[field.name, 'scenes']}
-                  tooltip="可多选：流水线被编辑、运行成功、运行失败、运行取消时分别发送"
+                  label="通知对象"
+                  name={[field.name, 'targetType']}
+                  labelCol={NOTIFY_LABEL_COL}
+                  wrapperCol={NOTIFY_WRAPPER_COL}
+                  extra={TARGET_TYPE_EXTRA[rule?.targetType ?? 'triggerUser']}
                 >
-                  <Select
-                    mode="multiple"
-                    placeholder="请选择通知场景"
-                    options={PIPELINE_NOTIFY_SCENE_OPTIONS}
-                  />
+                  <Select options={PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS} />
                 </Form.Item>
 
-                {/* 对象类型 + 指定对象同一行：选「指定」才展开用户选择，避免恒显一个空控件 */}
-                <Form.Item label="通知对象" className="pipeline-notify__target-field">
-                  <div className="pipeline-notify__target-row">
-                    <Form.Item name={[field.name, 'targetType']} noStyle>
-                      <Select options={PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS} />
-                    </Form.Item>
-                    <Form.Item
-                      noStyle
-                      shouldUpdate={(prev, next) =>
-                        prev.notifyRules?.[field.name]?.targetType !==
-                        next.notifyRules?.[field.name]?.targetType
-                      }
-                    >
-                      {({ getFieldValue: get }) =>
-                        get(['notifyRules', field.name, 'targetType']) === 'specified' ? (
-                          <Form.Item name={[field.name, 'targetIds']} noStyle>
-                            <Select
-                              mode="multiple"
-                              placeholder="请选择用户或用户组"
-                              options={PIPELINE_NOTIFY_TARGET_OPTIONS}
-                              allowClear
-                            />
-                          </Form.Item>
-                        ) : (
-                          <div className="pipeline-notify__target-hint">触发本次运行的用户</div>
-                        )
-                      }
-                    </Form.Item>
-                  </div>
-                </Form.Item>
+                {/* 条件字段：跟着对象类型长出来，不留空控件 */}
+                {rule?.targetType === 'specified' && (
+                  <Form.Item
+                    label="通知成员"
+                    name={[field.name, 'targetIds']}
+                    labelCol={NOTIFY_LABEL_COL}
+                    wrapperCol={NOTIFY_WRAPPER_COL}
+                    rules={[{ required: true, message: '请选择要通知的用户或用户组' }]}
+                  >
+                    <Select
+                      mode="multiple"
+                      placeholder="请选择用户或用户组"
+                      options={PIPELINE_NOTIFY_TARGET_OPTIONS}
+                      allowClear
+                    />
+                  </Form.Item>
+                )}
 
-                <Form.Item
-                  label="通知内容"
-                  name={[field.name, 'content']}
-                  tooltip={`支持变量：${PIPELINE_NOTIFY_CONTENT_VARIABLES}`}
-                >
-                  <Input.TextArea
-                    placeholder={DEFAULT_NOTIFY_CONTENT}
-                    autoSize={{ minRows: 3, maxRows: 6 }}
-                  />
-                </Form.Item>
+                {isGroupChat && robotKind && <GroupRobotFields fieldName={field.name} kind={robotKind} />}
 
-                {/* 删除从行尾收进展开体底部：收起态行尾只有「开关 + 箭头」，不给误点机会 */}
-                <div className="pipeline-notify__actions">
+                <NotifyContentFields fieldName={field.name} scenes={scenes} />
+
+                <div className="pipeline-notify-card__foot">
                   <Button
                     type="text"
                     size="small"

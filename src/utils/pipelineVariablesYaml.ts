@@ -28,7 +28,7 @@ export const PARAMETERS_META_KEY = 'x-pipe-parameters';
 export const SECRET_REF_PATTERN = /^\$\(secret:([A-Za-z0-9_]+)\)$/;
 
 /**
- * 凭证参数在 YAML 中的引用写法：`$(credential:CREDEN_标识)`。
+ * 凭证参数在 YAML 中的引用写法：`$(credential:标识)`。
  *
  * 为什么不直接写凭证标识字符串：那样脚本里拿到的就是一个裸标识，
  * 既不像引用也没法在执行时展开成鉴权信息；也不可能写凭证内容本身——
@@ -36,6 +36,14 @@ export const SECRET_REF_PATTERN = /^\$\(secret:([A-Za-z0-9_]+)\)$/;
  * 让「这一格不是普通字符串」在 YAML 里就能看出来。
  */
 export const CREDENTIAL_REF_PATTERN = /^\$\(credential:([A-Za-z0-9_]+)\)$/;
+
+/**
+ * YAML 里「直接把标识写上去」的裸值。两种都认：
+ *   新格式  命名空间段_标识段（osc_giteeCodeToken / sitRepo）
+ *   旧格式  带 CREDEN_ 前缀（CREDEN_sitRepo）
+ * 都是在字母数字与下划线之间，所以一条正则足以覆盖。
+ */
+export const CREDENTIAL_BARE_ID_PATTERN = /^[A-Za-z0-9_]+$/;
 
 export function buildSecretRef(name: string): string {
   return `$(secret:${name})`;
@@ -115,7 +123,7 @@ function readParametersMeta(yamlText: string): PipelineGlobalVariable[] {
  * 生成写入 YAML 的 variables 段。
  * 加密参数只写 `$(secret:NAME)` 引用，绝不写明文——
  * 即使表单里那一格是掩码或用户刚输入的原文，也一律替换成引用。
- * 凭证参数同理，写 `$(credential:CREDEN_xxx)`，让 YAML 里能看出这是引用而非普通字符串。
+ * 凭证参数同理，写 `$(credential:xxx)`，让 YAML 里能看出这是引用而非普通字符串。
  */
 function buildVariablesDoc(variables: PipelineGlobalVariable[]): Record<string, string> {
   const doc: Record<string, string> = {};
@@ -215,7 +223,7 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
     const rawValue = varsDoc?.[name];
     const textValue = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const isSecretRef = SECRET_REF_PATTERN.test(textValue);
-    /* 凭证参数的值是 $(credential:CREDEN_xxx)，要把标识还原进表单 */
+    /* 凭证参数的值是 $(credential:xxx)，要把标识还原进表单 */
     const credentialMatch = textValue.match(CREDENTIAL_REF_PATTERN);
 
     if (meta) {
@@ -228,7 +236,7 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
            */
           defaultValue: credentialMatch
             ? credentialMatch[1]
-            : /^CREDEN_[A-Za-z0-9_]+$/.test(textValue.trim())
+            : CREDENTIAL_BARE_ID_PATTERN.test(textValue.trim())
               ? textValue.trim()
               : '',
         };
@@ -295,7 +303,7 @@ export function detectParameterIssues(
 
     const looksSecret = SECRET_REF_PATTERN.test(textValue);
     const looksCredential =
-      CREDENTIAL_REF_PATTERN.test(textValue) || /^CREDEN_[A-Za-z0-9_]+$/.test(textValue.trim());
+      CREDENTIAL_REF_PATTERN.test(textValue) || CREDENTIAL_BARE_ID_PATTERN.test(textValue.trim());
 
     if (encryptedNames.has(name) && !looksSecret) {
       issues.push({

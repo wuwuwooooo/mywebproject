@@ -32,7 +32,11 @@ import {
 } from '../../utils/pipelineVersionYaml';
 import { computeYamlFullDiff, type YamlFullDiffKind } from '../../utils/pipelineYamlDiff';
 import { highlightYamlLine } from '../../utils/pipelineYamlHighlight';
-import { PIPELINE_NOTIFY_SCENE_OPTIONS, PIPELINE_NOTIFY_TARGET_OPTIONS } from '../../data/mockPipelineAdvancedConfig';
+import {
+  PIPELINE_NOTIFY_SCENE_OPTIONS,
+  PIPELINE_NOTIFY_TARGET_OPTIONS,
+  notifyMethodLabels,
+} from '../../data/mockPipelineAdvancedConfig';
 
 interface PipelineVersionHistoryProps {
   pipeline: PipelineItem;
@@ -201,12 +205,16 @@ function NotifyCard({ rule }: { rule: VersionNotifyRule }) {
   const scenes = rule.scenes.length
     ? rule.scenes.map((value) => SCENE_LABELS.get(value) ?? value).join('、')
     : '未设置';
-  const target =
-    rule.targetType === 'triggerUser'
+  const isGroupChat = rule.targetType === 'groupChat';
+  const target = isGroupChat
+    ? '通知到群（群机器人）'
+    : rule.targetType === 'triggerUser'
       ? '操作人'
       : rule.targetIds.length
         ? rule.targetIds.map((id) => TARGET_LABELS.get(id) ?? id).join('、')
         : '未指定';
+  /* 通知到群按机器人地址投递，四个按人投递的渠道在这条路径上不适用 */
+  const methods = isGroupChat ? '群机器人' : notifyMethodLabels(rule.methods);
 
   return (
     <div className={`pipeline-ov__notify${rule.enabled ? '' : ' pipeline-ov__notify--off'}`}>
@@ -215,7 +223,15 @@ function NotifyCard({ rule }: { rule: VersionNotifyRule }) {
         <Tag className="pipeline-ov__notify-state">{rule.enabled ? '已启用' : '已关闭'}</Tag>
       </div>
       <Field label="通知场景">{scenes}</Field>
+      <Field label="通知方式">{methods}</Field>
       <Field label="通知对象">{target}</Field>
+      {isGroupChat && rule.groupWebhook && (
+        <Field label="群机器人地址">
+          <span className="pipeline-ov__notify-webhook" title={rule.groupWebhook}>
+            {rule.groupWebhook}
+          </span>
+        </Field>
+      )}
       {rule.content && (
         <div className="pipeline-ov__notify-content" title={rule.content}>
           {rule.content}
@@ -225,7 +241,13 @@ function NotifyCard({ rule }: { rule: VersionNotifyRule }) {
   );
 }
 
-function VersionConfigView({
+/**
+ * 一个版本的配置详情（基础信息 / 参数设计 / 流程编排 / 触发与运行 / 通知及高级配置）。
+ *
+ * 除了版本记录页右侧的「配置详情」，运行历史的「配置信息」抽屉也用它 ——
+ * 「运行当时用的是哪版配置」和「某版配置长什么样」是同一个视图，不能再画一份。
+ */
+export function VersionConfigView({
   config,
   isCurrent,
 }: {

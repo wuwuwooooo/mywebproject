@@ -53,26 +53,86 @@ export interface PipelinePostCall {
   conditions: PostCallCondition[];
 }
 
-/** 通知对象类型：操作人 / 指定用户与用户组 */
-export type NotifyTargetType = 'triggerUser' | 'specified';
+/** 通知方式：站内信 / 邮件 / 飞书 / 企微 / webhook。可多选，一条通知可同时走几个渠道 */
+export type NotifyMethod = 'inApp' | 'email' | 'feishu' | 'wecom' | 'webhook';
+
+/**
+ * 能「通知到群」的通知方式 —— 只有这三类按群机器人投递。
+ *
+ * 站内信、邮件是**按人**投递的渠道，群里没有收件人，因此不提供「通知到群」这一路；
+ * 选了「通知到群」时，通知方式只在这三个里单选，并按选中的方式换一套机器人配置表单
+ * （见 PipelineNotifyRule.groupRobotKind）。
+ */
+export const GROUP_CAPABLE_METHODS: NotifyMethod[] = ['feishu', 'wecom', 'webhook'];
+
+/**
+ * 通知对象类型：操作人 / 指定用户与用户组 / 通知到群。
+ *
+ * 「通知到群」是另一类投递：群里没有「人」这个对象，靠**群机器人 Webhook** 发消息，
+ * 因此它要求配一个机器人地址（见 PipelineNotifyRule.groupWebhook）。
+ */
+export type NotifyTargetType = 'triggerUser' | 'specified' | 'groupChat';
+
+/**
+ * 通知配置的来源。
+ *
+ * - `global`：**继承自 one 全局通知设置**（平台管理员统一维护）。继承项不可修改、不可删除，
+ *   但允许在流水线上**单独开启 / 关闭**（按场景分别开关）。
+ * - `custom`：**本流水线额外自定义**，可自由增删改。
+ */
+export type NotifyRuleSource = 'global' | 'custom';
+
+/**
+ * 通知到群时用哪一套群机器人配置表单。
+ * 与「通知方式」里的三类群能力一一对应：feishu ↔ 飞书、wecom ↔ 企微、generic ↔ webhook。
+ */
+export type GroupRobotKind = 'feishu' | 'wecom' | 'generic';
+
+/** 通用 webhook 的自定义请求头（键值对） */
+export interface NotifyWebhookHeader {
+  key: string;
+  value: string;
+}
 
 /**
  * 一条通知配置。
- * 一条流水线可有多条，彼此独立：各自一套开关、场景、对象与内容，命中即各自发送。
+ * 一条流水线可有多条，彼此独立：各自一套开关、场景、方式、对象与内容，命中即各自发送。
  */
 export interface PipelineNotifyRule {
   id: string;
   /** 通知名称，仅用于本页区分多条通知 */
   name: string;
-  /** 启用开关：关闭后该条通知不再发送，配置保留 */
+  /** 启用开关：关闭后该条通知不再发送，配置保留。继承项也靠这个开关单独启停 */
   enabled: boolean;
-  /** 通知场景：可多选（编辑 / 成功 / 失败 / 取消） */
+  /** 来源：继承自 one 全局 / 本流水线额外自定义 */
+  source: NotifyRuleSource;
+  /** 通知场景：可多选。运行态（成功 / 失败 / 取消 / 跳过）+ 变更态（编辑 / 删除 / 新建） */
   scenes: string[];
+  /**
+   * 通知方式：可多选（站内信 / 邮件 / 飞书 / 企微 / webhook）。
+   * 通知到群时**只取其中一类**（飞书 / 企微 / webhook），站内信与邮件在这条路径上不出现。
+   */
+  methods: NotifyMethod[];
   /** 通知对象类型 */
   targetType: NotifyTargetType;
   /** 指定用户 / 用户组标识，如 member:zhangsan、group:qa；targetType 为操作人时为空 */
   targetIds: string[];
-  /** 自定义通知内容，支持 ${} 变量 */
+  /** 通知到群时用哪套机器人表单；与 methods 里那个群能力方式对应 */
+  groupRobotKind?: GroupRobotKind;
+  /** 群机器人 Webhook 地址（三类机器人共用这一个字段，语义与校验随类型不同） */
+  groupWebhook?: string;
+  /** 飞书群机器人的签名校验密钥（选填，开了「签名校验」的机器人才需要填） */
+  groupWebhookSecret?: string;
+  /** 通用 webhook 的请求头 */
+  groupWebhookHeaders?: NotifyWebhookHeader[];
+  /** 通用 webhook 的请求体模板，支持 ${} 参数 */
+  groupWebhookBody?: string;
+  /**
+   * 用户增补的通知内容。
+   *
+   * 内置模板是**固定**的（按场景给，不可选、不可改，见 `BUILT_IN_NOTIFY_TEMPLATE`），
+   * 用户只能在它之上**增补**，增补时可插入流水线参数；不提供内容预览。
+   */
   content: string;
 }
 
@@ -371,7 +431,7 @@ stages:
 
 /**
  * 双源码流水线：两个源都开了自动触发，但监听的事件不同。
- * 专门用来演示「触发方式一览」——一个流水线可以有多个源，每个源各自监听自己的事件，
+ * 用来演示「一条流水线挂多个源」——每个源各自监听自己的事件，
  * 这些都属于「自动触发」，不该被拆成几个并列的触发方式。
  */
 const YAML_DUAL_SOURCE_PIPELINE = `pipelineName: 双源码流水线
@@ -471,10 +531,36 @@ export const PIPELINES: PipelineItem[] = [
       timeoutMinutes: 60,
       notifyRules: [
         {
+          /* 继承自 one 全局通知设置：不可改不可删，只能在本流水线上单独关掉 */
+          id: 'notify-global-failed',
+          name: '流水线失败通知',
+          enabled: true,
+          source: 'global',
+          scenes: ['failed'],
+          methods: ['inApp', 'email'],
+          targetType: 'triggerUser',
+          targetIds: [],
+          content: '',
+        },
+        {
+          id: 'notify-global-created',
+          name: '流水线新建通知',
+          enabled: false,
+          source: 'global',
+          scenes: ['created'],
+          methods: ['inApp'],
+          targetType: 'specified',
+          targetIds: ['group:pipe-dev'],
+          content: '',
+        },
+        {
           id: 'notify-demo-failed',
           name: '流水线失败通知',
           enabled: true,
+          source: 'custom',
           scenes: ['failed'],
+          /* 失败要能立刻被看到：站内信 + 飞书双渠道，同时发给 Pipe 研发组 */
+          methods: ['inApp', 'feishu'],
           targetType: 'specified',
           targetIds: ['group:pipe-dev'],
           content:
@@ -484,7 +570,9 @@ export const PIPELINES: PipelineItem[] = [
           id: 'notify-demo-success',
           name: 'Release 成功通知',
           enabled: false,
+          source: 'custom',
           scenes: ['success', 'cancelled'],
+          methods: ['inApp'],
           targetType: 'triggerUser',
           targetIds: [],
           content:
@@ -544,10 +632,35 @@ export const PIPELINES: PipelineItem[] = [
       timeoutMinutes: 60,
       notifyRules: [
         {
+          /* 继承自 one 全局通知设置：不可改不可删，只能在本流水线上单独关掉 */
+          id: 'notify-release-global-failed',
+          name: '全局：流水线失败通知',
+          enabled: true,
+          source: 'global',
+          scenes: ['failed'],
+          methods: ['inApp', 'email'],
+          targetType: 'triggerUser',
+          targetIds: [],
+          content: '',
+        },
+        {
+          id: 'notify-release-global-deleted',
+          name: '全局：流水线删除通知',
+          enabled: false,
+          source: 'global',
+          scenes: ['deleted'],
+          methods: ['inApp', 'email'],
+          targetType: 'specified',
+          targetIds: ['group:sre-oncall'],
+          content: '',
+        },
+        {
           id: 'notify-release-failed',
           name: '流水线失败通知',
           enabled: true,
-          scenes: ['failed'],
+          source: 'custom',
+          scenes: ['failed', 'skipped'],
+          methods: ['inApp', 'feishu'],
           targetType: 'specified',
           targetIds: ['group:pipe-dev'],
           content:
@@ -556,10 +669,16 @@ export const PIPELINES: PipelineItem[] = [
         {
           id: 'notify-release-success',
           name: 'Release 成功通知',
-          enabled: false,
-          scenes: ['success', 'cancelled'],
-          targetType: 'triggerUser',
+          enabled: true,
+          source: 'custom',
+          scenes: ['success'],
+          /* 发版成功要让整个群知道：走飞书群机器人，不再逐个 @ 人 */
+          methods: ['feishu'],
+          targetType: 'groupChat',
           targetIds: [],
+          groupRobotKind: 'feishu',
+          groupWebhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/9f3c1a72-5d84-4e6b-a0c7-1e2b8d4f6a90',
+          groupWebhookSecret: 'aBcDeFgHiJkLmNoP',
           content:
             '【Gitee Pipe】${pipelineName} #${runNumber} ${status}，操作人 ${operator}，耗时 ${duration}。',
         },

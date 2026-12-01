@@ -50,7 +50,7 @@ export type RunTriggerSourceKind =
 /**
  * 触发方式：谁把它叫起来的。
  *
- * 只有四类，与 AGILE_TRIGGER_MODE 的四个取值一一对应。
+ * 只有四类，是列表页触发方式的显示口径（参数取值见 pipeline.trigger.type）。
  * 与 `PipelineRunTrigger.kind` 的区别是**语义层级**：mode 回答入口类别，
  * kind 回答具体是哪条渠道（同为 source，可能是代码推送，也可能是上游流水线）。
  * 流程里要按「定时还是 PR」分支，判断的是 `mode === 'source' && event === '创建/更新PR'`，
@@ -65,7 +65,7 @@ export type PipelineTriggerMode =
 /**
  * 触发方式 → 界面文案。
  *
- * 文案取自 `PIPELINE_TRIGGER_SOURCE_VALUES`（`AGILE_TRIGGER_MODE` 的枚举定义），
+ * 文案取自 `PIPELINE_TRIGGER_SOURCE_VALUES`（列表页触发方式的显示口径），
  * 不在这里另写一份 —— 参数文档里叫「接口调用」、运行详情里叫「Webhook 触发」
  * 这种口径分裂，用户会以为是两个不同的东西。
  * 两边的键不同（记录侧用 source，枚举侧用 AUTO），因此显式映射一次。
@@ -120,7 +120,7 @@ export function isExternalTrigger(trigger: PipelineRunTrigger): boolean {
  */
 export function describeTrigger(trigger: PipelineRunTrigger): string {
   if (trigger.mode === 'source' && trigger.event) {
-    // event 存的是 AGILE_TRIGGER_EVENT 的英文取值，界面上要翻回中文再显示
+    // event 存的是 pipeline.trigger.event 的英文取值，界面上要翻回中文再显示
     return `${PIPELINE_TRIGGER_MODE_LABELS.source} · ${getTriggerEventLabelByValue(trigger.event)}`;
   }
   return PIPELINE_TRIGGER_MODE_LABELS[trigger.mode];
@@ -222,8 +222,10 @@ function mapStageStatusToJobs(
 /**
  * 原型不接真实 Git，提交号由「流水线 + 运行序号」派生。
  * 必须是纯函数：同一个运行每次渲染都要得到同一个 sha，否则刷新页面编号会变。
+ *
+ * 导出给运行历史表共用（仓库级与流水线级同取一份，别各写一个哈希）。
  */
-function deriveShortSha(seed: string): string {
+export function deriveShortSha(seed: string): string {
   let h = 2166136261;
   for (const ch of seed) {
     h ^= ch.charCodeAt(0);
@@ -239,7 +241,8 @@ const COMMIT_SUBJECTS = [
   '升级依赖版本并清理无用引用',
 ];
 
-function pickCommitSubject(seed: string): string {
+/** 提交信息同样由种子派生（与 deriveShortSha 同源，导出给运行历史表共用） */
+export function pickCommitSubject(seed: string): string {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return COMMIT_SUBJECTS[h % COMMIT_SUBJECTS.length];

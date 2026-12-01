@@ -18,6 +18,7 @@ import {
   stringifyMultiSelectDefaultValue,
 } from '../../utils/pipelineGlobalVariableUtils';
 import { CredentialVariableSelect } from './CredentialVariableSelect';
+import { useDefaultSchedulingCluster } from '../../utils/schedulingClusterStore';
 
 /** 本次运行的代码检出方式 */
 export type RunMode = 'branch' | 'patchset';
@@ -61,6 +62,8 @@ export function PipelineRunModal({
   voteEnabled = false,
 }: PipelineRunModalProps) {
   const runtimeVariables = useMemo(() => getRuntimeVariables(pipeline), [pipeline]);
+  /** 默认调度集群：来自「产品配置 → 通用配置 → 调度集群配置」，此处只读展示 */
+  const schedulingCluster = useDefaultSchedulingCluster();
   /** 本次运行的覆盖值，初始化取参数默认值 */
   const [overrides, setOverrides] = useState<Record<string, string>>({});
 
@@ -228,6 +231,17 @@ export function PipelineRunModal({
           <span className="pipeline-run-modal__static">
             {pipeline?.sourceRepo ?? '-'}
             <Tag className="pipeline-run-modal__branch">{pipeline?.sourceBranch ?? 'main'}</Tag>
+          </span>
+        </div>
+
+        {/* ── 调度集群：取通用配置里的默认集群，只读；单条流水线的指定入口在编排侧 ── */}
+        <div className="pipeline-run-modal__row">
+          <Tooltip title="在「产品配置 → 通用配置 → 调度集群配置」中调整默认集群">
+            <span className="pipeline-run-modal__label">调度集群</span>
+          </Tooltip>
+          <span className="pipeline-run-modal__static">
+            {schedulingCluster.name}
+            <Tag className="pipeline-run-modal__branch">默认</Tag>
           </span>
         </div>
 

@@ -550,9 +550,16 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
             </div>
           </div>
 
-          {/* 层1：视图（保存的查询）。下边框挂满宽外层，溢出时不断线 */}
-          <div className="pipeline__tabs">
-            <div className="pipeline__tabs-inner">
+          {/*
+            层1：视图（保存的查询）。
+            切换器用家族定稿组件 .view-toggle（global.css，来自 skill 的 tokens-and-stack）：
+            淡紫胶囊按钮组、无轨道、无分隔线。
+            原先自绘的下划线 tab 条自带一条通栏下边框，在工具条上方多出一条没有语义的横线——
+            视图切换只需要「选中在哪一项」，不需要再画一条线把内容区切开。
+            计数实时派生、紧跟标签之后，不另起徽标。
+          */}
+          <div className="pipeline__viewbar">
+            <div className="view-toggle">
               {PIPELINE_LIST_TABS.map((tab) => {
                 let count: number | undefined;
                 if (tab.key === 'all') count = tabCounts.all;
@@ -560,18 +567,18 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
                 if (tab.key === 'favorite') count = tabCounts.favorite;
                 const isActive = activeTab === tab.key;
                 return (
-                  <span
+                  <button
                     key={tab.key}
-                    className={`pipeline__tab${isActive ? ' pipeline__tab--active' : ''}`}
+                    type="button"
+                    className={isActive ? 'active' : undefined}
                     onClick={() => {
                       setActiveTab(tab.key);
                       setCurrentPage(1);
                     }}
                   >
                     {tab.label}
-                    {count != null && <span className="pipeline__tab-count">{count}</span>}
-                    {isActive && <span className="pipeline__tab-underline" />}
-                  </span>
+                    {count != null && <span className="pipeline__view-count">{count}</span>}
+                  </button>
                 );
               })}
             </div>

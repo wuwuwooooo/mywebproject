@@ -5,8 +5,8 @@ export const PIPELINE_YAML_SYNTAX_RULES = `
 ## 顶层结构
 - pipelineName: 流水线名称（必填）
 - sources: 代码源配置（建议配置）
-- variables: 全局参数（可选，仅放置部署环境、JDK 等常改项；sources 暂不支持 \${参数名} 引用）
-- stages 中任务字段可通过 \${参数名} 引用 variables；构建命令、插件版本等稳定配置保留在 stages
+- variables: 全局参数（可选，仅放置部署环境、JDK 等常改项；sources 暂不支持 \$\{{参数名\}} 引用）
+- stages 中任务字段可通过 \$\{{参数名\}} 引用 variables；构建命令、插件版本等稳定配置保留在 stages
 - sources 的 branch、endpoint 等请直接填写具体值
 - stages: 阶段列表（必填，至少一个阶段）
 - strategy / notify: 可选

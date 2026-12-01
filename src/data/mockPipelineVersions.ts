@@ -205,6 +205,16 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
           before: '流水线成功',
           after: '流水线失败',
         },
+        // 失败通知加上飞书渠道：站内信只在平台里看得到，失败要能推到 IM
+        {
+          id: `${prefix}-v5-6`,
+          kind: 'modified',
+          objectType: '通知设置',
+          target: notifyFailId,
+          field: '通知方式',
+          before: '站内信',
+          after: '站内信、飞书',
+        },
       ],
     },
     {
@@ -346,4 +356,24 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
       changes: createChanges,
     },
   ];
+}
+
+/**
+ * 某次运行固化的配置版本。
+ *
+ * 原型口径（不额外造 mock 字段）：版本是「保存配置」的产物，运行只能带走当时已存在的那一版，
+ * 因此把该流水线最近一次运行视作当前生效版本（v5），更早的运行按「早一次、旧一版」依次回退，
+ * 最早落到 v1 —— v5…v1 与最近 5 次运行一一对应。
+ *
+ * 不用「按版本号猜」也不用 relatedRunNo：后者只有当前版本有值，
+ * 而仓库级 mock 里 lastRunNumber 与运行记录并不总是对得上（如「每日构建」lastRunNumber 为空）。
+ */
+export function resolveRunConfigVersion(
+  pipeline: PipelineItem,
+  runNumber: number,
+  latestRunNumber: number,
+): PipelineVersionItem {
+  const versions = getPipelineVersions(pipeline); // 版本号从新到旧
+  const gap = Math.max(latestRunNumber - runNumber, 0);
+  return versions[Math.min(gap, versions.length - 1)] ?? versions[versions.length - 1];
 }

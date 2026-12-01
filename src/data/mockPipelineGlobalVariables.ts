@@ -1,5 +1,3 @@
-import { getTriggerEventLabel, getTriggerValue } from './mockPipelineSources';
-
 /** 全局参数类型 */
 export type PipelineGlobalVariableType =
   | 'text'
@@ -70,174 +68,290 @@ export interface PipelineGlobalVariable {
 /* ── 内置系统参数（只读，由平台注入） ── */
 
 /**
- * 系统参数按用途分组。
- * 参数一多就不能再平铺成一长条：用户来找「分支名」和来找「这次是谁触发的」
- * 是两个完全不同的问题，靠分组把同类参数放在一起，比加排序规则更有效。
+ * 系统参数按「来源」分段。
+ *
+ * 旧体系按用途分「触发信息 / 代码信息 / 流水线与构建」，问题是看到 AGILE_XXX
+ * 判断不出属于哪一层、在哪个阶段可用；同一个 AGILE_ 前缀横跨全局、源、插件三类。
+ * 新体系把来源做成命名结构的第二段，表里就按这一段分组，看到名字第二段即知归属。
  */
-export type PipelineBuiltinVariableGroup = 'trigger' | 'commit' | 'runtime';
+export type PipelineBuiltinSource = 'info' | 'trigger' | 'source' | 'output';
+
+/**
+ * 产出时机三档。
+ * 判定标准只有一条：任务开始前是否已就绪。
+ * - static：创建时确定，运行中不变
+ * - startup：触发时一次性填充，本次运行内不变，任务开始前已就绪
+ * - runtime：依赖执行进度，插件结束时才写入
+ */
+export type PipelineBuiltinTiming = 'static' | 'startup' | 'runtime';
 
 export interface PipelineBuiltinVariable {
   name: string;
   description: string;
   /** 取值示例，原型只做展示 */
   example: string;
-  group: PipelineBuiltinVariableGroup;
-  /** 本期新增的参数，表格里给一个标记 */
-  isNew?: boolean;
+  source: PipelineBuiltinSource;
+  timing: PipelineBuiltinTiming;
+  /** 只对个别物料源生效时，在这里写清适用范围 */
+  scope?: string;
 }
 
-export const PIPELINE_BUILTIN_GROUP_LABELS: Record<PipelineBuiltinVariableGroup, string> = {
-  trigger: '触发信息',
-  commit: '代码信息',
-  runtime: '流水线与构建',
+export const PIPELINE_BUILTIN_SOURCE_LABELS: Record<PipelineBuiltinSource, string> = {
+  info: '基础信息',
+  trigger: '触发',
+  source: '物料',
+  output: '插件产出',
 };
 
-export const PIPELINE_BUILTIN_GROUP_ORDER: PipelineBuiltinVariableGroup[] = [
+export const PIPELINE_BUILTIN_SOURCE_ORDER: PipelineBuiltinSource[] = [
+  'info',
   'trigger',
-  'commit',
-  'runtime',
+  'source',
+  'output',
 ];
 
+export const PIPELINE_BUILTIN_SOURCE_DESC: Record<PipelineBuiltinSource, string> = {
+  info: '流水线自身属性，创建时确定',
+  trigger: '本次运行的输入信息，触发时填充',
+  source: '本次执行消费的物料，按源标识再分一层',
+  output: '插件声明的产出，字段名与类型在插件元数据中声明',
+};
+
+export const PIPELINE_BUILTIN_TIMING_MARKS: Record<PipelineBuiltinTiming, string> = {
+  static: '① 静态',
+  startup: '② 启动时就绪',
+  runtime: '③ 运行中写入',
+};
+
+export const PIPELINE_BUILTIN_TIMING_HINTS: Record<PipelineBuiltinTiming, string> = {
+  static: '创建时确定，运行中不变化，运行开始前已就绪',
+  startup: '触发时一次性填充，本次运行内固定，任务开始前已就绪',
+  runtime: '插件结束时才写入，按执行位置推导可见范围，越界即非法',
+};
+
 /**
- * 参数名、说明与示例值均取自帮助手册《流水线参数说明》（PipelineParam.md），
- * 触发信息另外对齐了接口文档里的 trigger 字段（API.md）。
- * 命名统一用平台的 AGILE_ 前缀：同一张表里出现两套前缀，用户会以为分属两个系统。
+ * 静态参数按三段命名（pipeline.来源.字段）；
+ * 运行时参数四段（pipeline.来源.对象.字段），最多再嵌套一级。
+ * source 的第二级是源标识（如 CODE_A），output 的字段名由插件元数据声明。
  */
 export const PIPELINE_BUILTIN_VARIABLES: PipelineBuiltinVariable[] = [
+  /* ① pipeline.info —— 静态，四项 */
   {
-    name: 'AGILE_TRIGGER_USER',
-    description: '流水线触发人账号',
-    example: 'xlyqa_1022',
-    group: 'trigger',
-    isNew: true,
-  },
-  {
-    name: 'AGILE_TRIGGER_USER_NAME',
-    description: '流水线触发人姓名',
-    example: '超管',
-    group: 'trigger',
-    isNew: true,
-  },
-  {
-    name: 'AGILE_TRIGGER_MODE',
-    description: '触发方式',
-    example: 'AUTO',
-    group: 'trigger',
-    isNew: true,
-  },
-  {
-    name: 'AGILE_TRIGGER_EVENT',
-    description: '触发方式为自动时的具体事件',
-    example: 'push',
-    group: 'trigger',
-    isNew: true,
-  },
-  {
-    name: 'AGILE_MODULE_TYPE',
-    description: '物料源类型',
-    example: 'GITEE',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_MODULE_NAME',
-    description: '代码库路径',
-    example: 'enterprise__pipedemo/java_maven_pipe_repo',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_COMPILE_BRANCH',
-    description: '目标分支（即 merge 分支），标签构建时取标签名',
-    example: 'uat-2021Q1',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_REVISION',
-    description: '目标 commit id（即 merge commit id）',
-    example: 'bdce63e40e952df068fe649675b5e4e62ee93e3f',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_SOURCE_BRANCH',
-    description: '针对 PR 有效，源分支',
-    example: 'feature/order-split',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_SOURCE_REVISION',
-    description: '针对 PR 有效，源 commit id',
-    example: '4f1c9a2e7b3d5c6a8e0f1b2c3d4e5f60718293a4',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_COMMENTS',
-    description: '提交说明',
-    example: 'fix: 修复参数覆盖逻辑',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_CODE_SUBMITTER',
-    description: '代码提交人',
-    example: 'osc-admin',
-    group: 'commit',
-  },
-  {
-    name: 'IPIPE_TEAM_ID',
-    description: '关联的 TEAM 事项 ID',
-    example: '"TEAM-001","TEAM-002"',
-    group: 'commit',
-  },
-  {
-    name: 'AGILE_PIPELINE_NAME',
+    name: 'pipeline.info.name',
     description: '流水线名称',
     example: '前端构建部署流水线',
-    group: 'runtime',
+    source: 'info',
+    timing: 'static',
   },
   {
-    name: 'AGILE_PIPELINE_TYPE',
-    description: '流水线类型',
-    example: 'MODULE',
-    group: 'runtime',
-  },
-  {
-    name: 'AGILE_PIPELINE_BUILD_NUMBER',
-    description: '流水线构建编号，同一流水线内自增',
-    example: '1',
-    group: 'runtime',
-  },
-  {
-    name: 'AGILE_PIPELINE_BUILD_ID',
-    description: '流水线构建 ID',
-    example: '996018',
-    group: 'runtime',
-  },
-  {
-    name: 'AGILE_COMPANY',
-    description: '公司',
-    example: 'xlyqa_1022',
-    group: 'runtime',
-  },
-  {
-    name: 'AGILE_WORKSPACE',
-    description: '项目',
+    name: 'pipeline.info.space',
+    description: '所属空间，创建时选定不可变更',
     example: 'easydltest',
-    group: 'runtime',
+    source: 'info',
+    timing: 'static',
+  },
+  {
+    name: 'pipeline.info.enterprise',
+    description: '所属企业，多租户场景的顶层归属',
+    example: 'xlyqa_1022',
+    source: 'info',
+    timing: 'static',
+  },
+  {
+    name: 'pipeline.info.id',
+    description: '流水线 ID，平台生成且全局唯一',
+    example: '996018',
+    source: 'info',
+    timing: 'static',
+  },
+
+  /* ② pipeline.trigger —— 启动时就绪，七项 */
+  {
+    name: 'pipeline.trigger.type',
+    description: '触发类型，闭集七个',
+    example: 'manual / schedule / webhook / event / api / mcp / cli',
+    source: 'trigger',
+    timing: 'startup',
+  },
+  {
+    name: 'pipeline.trigger.event',
+    description: '具体事件，仅 type = event 时有值',
+    example: 'push / merge_request / tag / upstream_pipeline',
+    source: 'trigger',
+    timing: 'startup',
+  },
+  {
+    name: 'pipeline.trigger.source',
+    description: '本次由哪一路源的事件引发，取源标识，单值',
+    example: 'CODE_A',
+    source: 'trigger',
+    timing: 'startup',
+    scope: '仅 event 类触发有值',
+  },
+  {
+    name: 'pipeline.trigger.actor',
+    description: '触发人标识',
+    example: 'xlyqa_1022',
+    source: 'trigger',
+    timing: 'startup',
+    scope: '定时 / webhook / api / mcp / cli 触发时可能为空',
+  },
+  {
+    name: 'pipeline.trigger.ref',
+    description: '触发分支或标签，非代码类触发时为空',
+    example: 'master（分支） / v1.0（tag）',
+    source: 'trigger',
+    timing: 'startup',
+  },
+  {
+    name: 'pipeline.trigger.pr.number',
+    description: 'PR 编号，仅 event = merge_request 时有值',
+    example: '18',
+    source: 'trigger',
+    timing: 'startup',
+    scope: '仅 event = merge_request 有值',
+  },
+  {
+    name: 'pipeline.trigger.build_number',
+    description: '本次运行的构建号，常用作镜像标签的一部分',
+    example: '1',
+    source: 'trigger',
+    timing: 'startup',
+  },
+
+  /* ② pipeline.source —— 启动时就绪，按源标识再分一层 */
+  {
+    name: 'pipeline.source.<源标识>.source_type',
+    description: '物料源类型',
+    example: 'code / artifact / pipeline',
+    source: 'source',
+    timing: 'startup',
+    scope: '全部物料源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.selection',
+    description: '选取方式；code 为 commit / merge_request / tag，artifact 为 artifact / image，pipeline 为 run',
+    example: 'commit',
+    source: 'source',
+    timing: 'startup',
+    scope: '全部物料源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.ref',
+    description: '选中的引用',
+    example: 'feature/order-split',
+    source: 'source',
+    timing: 'startup',
+    scope: '代码源：分支名或 Tag 名',
+  },
+  {
+    name: 'pipeline.source.<源标识>.revision',
+    description: '选中的提交',
+    example: 'bdce63e40e952df068fe649675b5e4e62ee93e3f',
+    source: 'source',
+    timing: 'startup',
+    scope: '代码源：commit id',
+  },
+  {
+    name: 'pipeline.source.<源标识>.pr_number',
+    description: '选中的合并请求',
+    example: '18',
+    source: 'source',
+    timing: 'startup',
+    scope: '代码源：按 MR 选取时有值',
+  },
+  {
+    name: 'pipeline.source.<源标识>.committer',
+    description: '提交人',
+    example: 'osc-admin',
+    source: 'source',
+    timing: 'startup',
+    scope: '代码源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.commit_message',
+    description: '提交信息',
+    example: 'fix: 修复参数覆盖逻辑',
+    source: 'source',
+    timing: 'startup',
+    scope: '代码源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.artifact_url',
+    description: '制品地址',
+    example: 'https://repo.example.com/generic/app/1.0.0.jar',
+    source: 'source',
+    timing: 'startup',
+    scope: '制品源（通用制品）',
+  },
+  {
+    name: 'pipeline.source.<源标识>.artifact_version',
+    description: '制品版本',
+    example: '1.0.0',
+    source: 'source',
+    timing: 'startup',
+    scope: '制品源（通用制品）',
+  },
+  {
+    name: 'pipeline.source.<源标识>.image_url',
+    description: '镜像地址',
+    example: 'registry.example.com/base/app',
+    source: 'source',
+    timing: 'startup',
+    scope: '制品源（镜像）',
+  },
+  {
+    name: 'pipeline.source.<源标识>.image_version',
+    description: '镜像版本',
+    example: '1.0.0',
+    source: 'source',
+    timing: 'startup',
+    scope: '制品源（镜像）',
+  },
+  {
+    name: 'pipeline.source.<源标识>.pipeline_run_id',
+    description: '上游运行标识',
+    example: '24',
+    source: 'source',
+    timing: 'startup',
+    scope: '流水线源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.run_conclusion',
+    description: '上游那次运行的结论',
+    example: '成功 / 失败 / 已取消 / 跳过',
+    source: 'source',
+    timing: 'startup',
+    scope: '流水线源',
+  },
+  {
+    name: 'pipeline.source.<源标识>.output.<字段>',
+    description: '源透传的值，例如上游流水线源传递的参数',
+    example: 'pipeline.source.PIPE_UP.output.image_tag',
+    source: 'source',
+    timing: 'startup',
+    scope: '全部物料源',
+  },
+
+  /* ③ pipeline.output —— 运行中写入 */
+  {
+    name: 'pipeline.output.<字段>',
+    description: '插件声明的输出值，字段名与类型在插件元数据中声明，运行时写入',
+    example: 'pipeline.output.artifact_path',
+    source: 'output',
+    timing: 'runtime',
   },
 ];
 
-/* ── AGILE_TRIGGER_MODE：触发方式取值 ── */
+/* ── 列表页「触发方式」一列的显示文案 ── */
 
 /**
- * 触发方式是「谁把这条流水线叫起来的」，只有四类：
- * 自动触发（AUTO）、手动运行（MANUAL）、定时触发（TIMER）、
- * 接口调用（WEBHOOK）。
+ * 界面只有四类：自动触发 / 手动运行 / 定时触发 / 接口调用。
  *
- * 上游流水线**不是**独立触发方式：它在流水线源上配置，属于自动触发的一个事件
- * （「上游流水线完成」）。把它列成第五种方式，会让用户以为要在「触发与运行」里
- * 单独开一个上游开关，而实际入口在源卡里 —— 界面上找不到对应配置。
- * 因此下方 alias 表里 parent_pipeline / pipeline 统一落到 AUTO。
- *
- * 刻意不照搬外部 CI 平台的取值表：本平台没有 DAST、ChatOps、多项目流水线这些入口，
- * 把别人的枚举搬过来会让用户去找一个界面上根本没有的功能。
+ * 它和参数取值（pipeline.trigger.type 的七个值）是两个口径，不要混用：
+ * 参数取值是编排里能判断的闭集，界面文案是列表与运行记录给用户看的标签，
+ * 后者把 event / api / mcp / cli 收敛进「自动 / 接口」。
+ * 运行记录、列表列头都从这里取，保证同一处显示口径只有一份定义。
  */
 export interface PipelineTriggerValueDef {
   value: string;
@@ -277,127 +391,6 @@ export const PIPELINE_TRIGGER_SOURCE_VALUES: PipelineTriggerValueDef[] = [
 export function triggerSourceLabel(value: string): string {
   return PIPELINE_TRIGGER_SOURCE_VALUES.find((item) => item.value === value)?.label ?? value;
 }
-
-/* ── AGILE_TRIGGER_EVENT：触发事件取值 ── */
-
-/**
- * 事件取值清单从流水线源的事件定义派生（见 `mockPipelineSources.ts`），
- * 这里只做转出，不再手写第二份 —— 两边各存一份的话，改了源卡上的事件、
- * 忘了改参数文档，用户就会照着一份过期清单去勾一个不存在的选项。
- */
-export {
-  PIPELINE_TRIGGER_EVENT_VALUES,
-  type PipelineTriggerEventValueDef as PipelineTriggerEventDef,
-} from './mockPipelineSources';
-
-/* ── 外部平台的触发方式怎么落到本平台 ── */
-
-export interface PipelineTriggerAliasRow {
-  /** 外部平台的触发方式写法 */
-  alias: string;
-  /** 对应到本平台的触发方式 */
-  mode: string;
-  /** 本平台没有这个入口时，给一句怎么办 */
-  note: string;
-}
-
-/**
- * 用户往往带着别的平台的用法过来（push、merge_request、schedule…）。
- * 与其把那些值直接当成本平台取值，不如明确给一张对应表：
- * 能落地的落到对应方式，落不了地的直接说清楚，免得他配完发现不生效。
- */
-export const PIPELINE_TRIGGER_ALIAS_ROWS: PipelineTriggerAliasRow[] = [
-  { alias: 'push', mode: 'AUTO', note: `事件为「${getTriggerEventLabel('codeCommit')}」` },
-  { alias: 'merge_request', mode: 'AUTO', note: `事件为「${getTriggerEventLabel('createUpdatePR')}」` },
-  { alias: 'external_pull_request', mode: 'AUTO', note: `事件为「${getTriggerEventLabel('createUpdatePR')}」` },
-  { alias: 'createTag', mode: 'AUTO', note: `事件为「${getTriggerEventLabel('createTag')}」` },
-  { alias: 'schedule', mode: 'TIMER', note: '用定时策略配置执行时间' },
-  { alias: 'web', mode: 'MANUAL', note: '界面点「运行」' },
-  { alias: 'webide', mode: 'MANUAL', note: '界面点「运行」' },
-  { alias: 'api', mode: 'WEBHOOK', note: '调流水线接口触发' },
-  { alias: 'trigger', mode: 'WEBHOOK', note: '用访问令牌调接口' },
-  { alias: 'parent_pipeline', mode: 'AUTO', note: `在流水线源上开启自动触发，事件选「${getTriggerEventLabel('pipelineSucceeded')}」` },
-  { alias: 'pipeline', mode: 'AUTO', note: `在流水线源上开启自动触发，事件选「${getTriggerEventLabel('pipelineSucceeded')}」` },
-  { alias: 'chat', mode: '—', note: '本平台暂无 ChatOps 入口' },
-  { alias: 'external', mode: '—', note: '外部 CI 可改用接口调用接入' },
-  { alias: 'ondemand_dast_scan', mode: '—', note: '本平台暂无 DAST 扫描入口' },
-  { alias: 'ondemand_dast_validation', mode: '—', note: '本平台暂无 DAST 验证入口' },
-  { alias: 'security_orchestration_policy', mode: '—', note: '本平台暂无扫描执行策略' },
-];
-
-/* ── 两条参数在不同触发链路下的取值对照 ── */
-
-export interface PipelineTriggerDemoRow {
-  /** 触发链路，用用户能看懂的动作用语 */
-  scenario: string;
-  mode: string;
-  event: string;
-  /** 该链路下触发人取到什么 */
-  triggerUser: string;
-}
-
-export const PIPELINE_TRIGGER_DEMO_ROWS: PipelineTriggerDemoRow[] = [
-  {
-    scenario: '开发把改动直接推到监听分支',
-    mode: 'AUTO',
-    event: getTriggerValue('codeCommit'),
-    triggerUser: '提交人账号',
-  },
-  {
-    scenario: '往监听分支创建或更新 PR',
-    mode: 'AUTO',
-    event: getTriggerValue('createUpdatePR'),
-    triggerUser: '提交人账号',
-  },
-  {
-    scenario: '创建命中规则的标签',
-    mode: 'AUTO',
-    event: getTriggerValue('createTag'),
-    triggerUser: '提交人账号',
-  },
-  {
-    scenario: 'JFrog 制品库命中路径有新版本',
-    mode: 'AUTO',
-    event: getTriggerValue('artifactPush'),
-    triggerUser: '空',
-  },
-  {
-    scenario: '上游流水线跑完触发当前流水线',
-    mode: 'AUTO',
-    event: getTriggerValue('pipelineSucceeded'),
-    triggerUser: '空',
-  },
-  {
-    scenario: '集成交付单状态变化且命中环境规则',
-    mode: 'AUTO',
-    event: getTriggerValue('deliveryChanged'),
-    triggerUser: '空',
-  },
-  {
-    scenario: '在流水线详情页点「运行」',
-    mode: 'MANUAL',
-    event: '—',
-    triggerUser: '当前登录人',
-  },
-  {
-    scenario: '定时策略到点执行',
-    mode: 'TIMER',
-    event: '—',
-    triggerUser: '空',
-  },
-  {
-    scenario: '外部系统调接口地址',
-    mode: 'WEBHOOK',
-    event: '—',
-    triggerUser: '空',
-  },
-  {
-    scenario: '发布平台调流水线接口',
-    mode: 'WEBHOOK',
-    event: '—',
-    triggerUser: '空',
-  },
-];
 
 export const PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS: Record<PipelineGlobalVariableType, string> = {
   text: '文本',
@@ -531,7 +524,7 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
     type: 'credential',
     required: true,
     runtimeParam: true,
-    defaultValue: 'CREDEN_sitRepo',
+    defaultValue: 'sitRepo',
     description: '部署用密钥，取自凭证中心',
   },
 ];

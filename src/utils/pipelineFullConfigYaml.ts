@@ -1,5 +1,11 @@
 import { parse, stringify } from 'yaml';
-import type { NotifyTargetType, PipelineNotifyRule } from '../data/mockPipelines';
+import type {
+  GroupRobotKind,
+  NotifyMethod,
+  NotifyTargetType,
+  PipelineNotifyRule,
+} from '../data/mockPipelines';
+import { GROUP_ROBOT_KIND_OF_METHOD } from '../data/mockPipelineAdvancedConfig';
 import { listPipelineTags } from '../data/mockPipelineTags';
 import {
   SECURITY_LEVELS,
@@ -136,7 +142,10 @@ export function readRuntimeFromYaml(yamlText: string): PipelineRuntimeConfig | u
   };
 }
 
-const NOTIFY_TARGET_TYPES: NotifyTargetType[] = ['triggerUser', 'specified'];
+const NOTIFY_TARGET_TYPES: NotifyTargetType[] = ['triggerUser', 'specified', 'groupChat'];
+
+/** 通知方式取值：脚本里存英文常量，界面翻成中文 */
+const NOTIFY_METHODS: NotifyMethod[] = ['inApp', 'email', 'feishu', 'wecom', 'webhook'];
 
 /** 读通知段；没有该段时返回 undefined，避免把「脚本里没写通知」误判成「通知全删了」 */
 export function readNotifyRulesFromYaml(yamlText: string): PipelineNotifyRule[] | undefined {
@@ -151,6 +160,17 @@ export function readNotifyRulesFromYaml(yamlText: string): PipelineNotifyRule[] 
       NOTIFY_TARGET_TYPES.includes(entry.targetType as NotifyTargetType)
         ? (entry.targetType as NotifyTargetType)
         : 'triggerUser';
+    const methods: NotifyMethod[] = Array.isArray(entry.methods)
+      ? entry.methods.filter(
+          (method): method is NotifyMethod =>
+            typeof method === 'string' && NOTIFY_METHODS.includes(method as NotifyMethod),
+        )
+      : ['inApp'];
+    /* 群机器人类型由「通知方式」里那个群能力方式决定；脚本里也可以显式写 groupRobotKind */
+    const robotKind =
+      typeof entry.groupRobotKind === 'string'
+        ? (entry.groupRobotKind as GroupRobotKind)
+        : GROUP_ROBOT_KIND_OF_METHOD[methods[0]];
     return {
       id: `notify-yaml-${index + 1}`,
       name:
@@ -158,14 +178,29 @@ export function readNotifyRulesFromYaml(yamlText: string): PipelineNotifyRule[] 
           ? entry.name
           : `通知 ${index + 1}`,
       enabled: entry.enabled !== false,
+      /* 从脚本读出来的都是这条流水线自己的配置，不是 one 下发的继承项 */
+      source: 'custom',
       scenes: Array.isArray(entry.scenes)
         ? entry.scenes.filter((scene): scene is string => typeof scene === 'string')
         : [],
       targetType,
+      /* 脚本里没写 methods（历史脚本）时回落站内信：与新建通知的默认值同一口径，
+         不让一次「YAML → 图形化」把通知变成没人收得到的空渠道 */
+      methods,
       targetIds:
         targetType === 'specified' && Array.isArray(entry.targetIds)
           ? entry.targetIds.filter((id): id is string => typeof id === 'string')
           : [],
+      /* 群机器人相关字段只在「通知到群」时有意义，其它对象类型下不带出来 */
+      ...(targetType === 'groupChat'
+        ? {
+            ...(robotKind ? { groupRobotKind: robotKind } : {}),
+            ...(typeof entry.groupWebhook === 'string' ? { groupWebhook: entry.groupWebhook } : {}),
+            ...(typeof entry.groupWebhookSecret === 'string'
+              ? { groupWebhookSecret: entry.groupWebhookSecret }
+              : {}),
+          }
+        : {}),
       content: typeof entry.content === 'string' ? entry.content : '',
     };
   });
@@ -235,8 +270,10 @@ export function mergeFullConfigIntoYaml(yamlText: string, payload: FullConfigPay
       name: rule.name,
       enabled: rule.enabled,
       scenes: rule.scenes,
+      methods: rule.methods,
       targetType: rule.targetType,
       targetIds: rule.targetIds,
+      ...(rule.groupWebhook ? { groupWebhook: rule.groupWebhook } : {}),
       content: rule.content,
     }));
     if (notifyDoc.length > 0) {

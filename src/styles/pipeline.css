@@ -278,6 +278,320 @@
   min-height: 48px;
   padding: 0 24px;
 }
+/* 分支下拉顶部的说明行：解释这一列为什么是这个顺序 */
+.pipeline-filter__dropdown-hint {
+  padding: 6px 12px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #f0f1f5;
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 仓库级流水线：列表上的分支列（仓库即源，剩下的关键维度是分支） */
+.pipeline__branch-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+}
+.pipeline__branch-cell .anticon {
+  color: var(--pipe-text-quaternary);
+}
+.pipeline__branch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 仓库级流水线：当前代码库上下文条。
+   页面已限定在一个代码库内（不提供代码库切换），用一行常驻文字把归属钉死，
+   不做底色卡片，避免在列表上方多出一块没有操作的色块。 */
+.repo-pipeline__scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 12px 24px 0;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+.repo-pipeline__scope-label {
+  color: var(--pipe-text-tertiary);
+}
+.repo-pipeline__scope-repo {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+.repo-pipeline__scope-tip {
+  color: var(--pipe-text-quaternary);
+}
+/* 仓库级流水线：页头多一个「流水线 / 运行」内容切换，标题与切换器靠左，主操作仍靠右 */
+.pipeline__content-header--repo {
+  justify-content: flex-start;
+  gap: 16px;
+}
+.pipeline__content-header--repo .pipeline__header-actions {
+  margin-left: auto;
+}
+.repo-pipeline__mode {
+  flex-shrink: 0;
+}
+
+/* ── 运行总表（对标 GitHub Actions 的 All workflows） ── */
+.repo-run {
+  /* 外层由 .pipeline__filter-section 统一给边距 */
+  padding: 0;
+}
+.repo-run__filter {
+  padding: 0 0 12px;
+}
+/* ── 运行历史表（仓库级混排 与 流水线级历史 共用同一张表） ──
+   两个页面共用 PipelineRunHistoryTable，单元格形态只在这里定义一次；
+   行高节奏对齐列表页表格（上下 8），两边无论套不套 .pipeline__table-wrap 都一致 */
+.run-history__table .ant-table-tbody > tr > td {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+.run-history__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.run-history__status-text {
+  color: var(--pipe-text-primary);
+}
+.run-history__pipeline {
+  font-weight: 500;
+  color: var(--pipe-text-primary);
+}
+.run-history__no-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-history__no {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+/* 「最新」是当前行的标记，不是状态，用淡紫底而非语义色 */
+.run-history__current {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-blue-1);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-primary);
+}
+.run-history__muted {
+  color: var(--pipe-text-secondary);
+}
+.run-history__commit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.run-history__sha {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: var(--pipe-text-secondary);
+  font-family: var(--pipe-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+.run-history__commit-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-history__row:hover .run-history__commit-title {
+  color: var(--pipe-primary);
+}
+/* 当前行：左侧主色竖条 + 极淡底，替代整行高亮 */
+.run-history__table .run-history__row--current > td {
+  background: rgba(96, 73, 231, 0.03);
+}
+.run-history__table .run-history__row--current > td:first-child {
+  box-shadow: inset 2px 0 0 var(--pipe-primary);
+}
+/* 「配置信息」列：点开看这次运行当时用的那一版配置 */
+.run-history__config-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--pipe-primary);
+  cursor: pointer;
+}
+.run-history__config-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.run-history__actions {
+  display: inline-flex;
+  align-items: center;
+}
+.run-history__action {
+  font-size: 13px;
+  color: var(--pipe-primary);
+  cursor: pointer;
+}
+/* ── 配置信息抽屉：复用版本记录页的「配置详情」视图 ── */
+.run-history__config-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.run-history__config-drawer-version {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-blue-1);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--pipe-primary);
+}
+.run-history__config-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+.run-history__config-meta-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #c2c8d2;
+}
+
+/* ── 仓库参数（在代码库这一层定义，本仓库下所有流水线可用） ── */
+.repo-var {
+  padding: 0;
+}
+.repo-var__tips {
+  margin: 0;
+  padding: 0 0 12px;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+  line-height: 21px;
+}
+.repo-var__tips strong {
+  color: var(--pipe-text-primary);
+  font-weight: 600;
+}
+.repo-var__tips code {
+  margin: 0 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: var(--pipe-text-secondary);
+  font-family: var(--pipe-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+.repo-var__filter {
+  padding: 0 0 12px;
+}
+.repo-var__name {
+  color: var(--pipe-text-primary);
+  font-family: var(--pipe-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-weight: 600;
+}
+.repo-var__value {
+  color: var(--pipe-text-secondary);
+}
+.repo-var__value.is-encrypted {
+  letter-spacing: 2px;
+}
+.repo-var__type {
+  background: #f4f5f7;
+  color: var(--pipe-text-secondary);
+}
+.repo-var__desc {
+  color: var(--pipe-text-secondary);
+}
+.repo-var__used {
+  color: var(--pipe-text-secondary);
+}
+.repo-var__unused {
+  color: var(--pipe-text-quaternary);
+}
+.repo-var__muted {
+  color: var(--pipe-text-tertiary);
+  font-size: 12px;
+}
+.repo-var__actions {
+  white-space: nowrap;
+}
+
+/* ── 内容切换器候选对比页（需求走查用，不是产品页面） ── */
+.repo-variants {
+  padding: 24px;
+  background: #fff;
+}
+.repo-variants__title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+.repo-variants__desc {
+  margin: 0 0 20px;
+  max-width: 900px;
+  color: var(--pipe-text-secondary);
+  font-size: 13px;
+  line-height: 21px;
+}
+.repo-variants__row {
+  padding: 16px 0;
+  border-top: 1px solid #f0f1f5;
+}
+.repo-variants__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.repo-variants__label {
+  color: var(--pipe-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.repo-variants__hint {
+  max-width: 900px;
+  color: var(--pipe-text-tertiary);
+  font-size: 12px;
+  line-height: 19px;
+}
+.repo-variants__demo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border: 1px dashed #e4e6ee;
+  border-radius: var(--pipe-radius);
+}
+.repo-variants__demo--tabs {
+  display: block;
+}
+.repo-variants__actions {
+  margin-left: auto;
+}
 .pipeline__group-title {
   margin: 0;
   font-size: 15px;
@@ -375,69 +689,36 @@
 }
 /* ══════════════════════════════════════════════════════════════════
    层1 视图 tab（保存的查询）
-   下边框挂满宽外层（溢出不断线），内层横向滚 + hover 才现滚动条
-   计数实时派生、紧跟文字；选中态用 2px 底线而非整块底色
+   组件本体是家族定稿的 .view-toggle（见 global.css / skill tokens-and-stack）：
+   淡紫胶囊按钮组，无灰底轨道、无下边框。
+   本文件只负责它在列表页的位置与溢出行为 —— 视图条**不画任何分隔线**，
+   否则工具条上方会多出一条没有语义的横线（用户点名返工点）。
    ══════════════════════════════════════════════════════════════════ */
-.pipeline__tabs {
+.pipeline__viewbar {
   flex-shrink: 0;
-  margin-top: 4px;
-  border-bottom: 1px solid var(--pipe-border-secondary);
-}
-.pipeline__tabs-inner {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  padding: 0 24px;
+  padding: 6px 24px 0;
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-.pipeline__tabs-inner::-webkit-scrollbar {
+.pipeline__viewbar::-webkit-scrollbar {
   height: 0;
 }
-.pipeline__tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  height: 38px;
-  padding: 0 14px;
-  font-size: 13px;
-  line-height: 38px;
-  color: var(--pipe-text-tertiary);
+/* 视图多到溢出时按钮不许被压扁折字 */
+.pipeline__viewbar .view-toggle > button {
   white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.15s;
-  user-select: none;
 }
-.pipeline__tab:hover {
-  color: var(--pipe-text-primary);
-}
-.pipeline__tab--active,
-.pipeline__tab--active:hover {
-  color: var(--pipe-text-primary);
-  font-weight: 600;
-}
-.pipeline__tab-count {
+/* 计数紧跟标签，是「这个视图有几条」的定语，不做成独立徽标 */
+.pipeline__view-count {
+  margin-left: 5px;
   font-size: 11.5px;
   font-weight: 400;
   color: var(--pipe-text-quaternary);
   font-feature-settings: 'tnum';
   transition: color 0.15s;
 }
-.pipeline__tab--active .pipeline__tab-count {
-  color: var(--pipe-primary);
-}
-/* 选中底线：比下边框内缩，避免与分隔线粘成一条粗线 */
-.pipeline__tab-underline {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--pipe-primary);
+.pipeline__viewbar .view-toggle > button.active .pipeline__view-count {
+  color: var(--pipe-blue-5);
 }
 /* ══════════════════════════════════════════════════════════════════
    层3 工具条：一行 flex gap 12，控件统一 32 高
@@ -625,17 +906,6 @@
 .pipeline__table-name.is-static:hover {
   color: var(--pipe-text-primary);
 }
-/* 行内小标记（复制件等）：灰底无描边，不与语义标签抢色 */
-.pipeline__mini-tag {
-  flex-shrink: 0;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--pipe-radius-tag);
-  background: var(--pipe-gray-3);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--pipe-text-tertiary);
-}
 /* ── 名称副行的标签组：最多两枚胶囊 + 溢出计数（与「—」占位同高 18px） ── */
 .pipeline__tags-cell {
   display: flex;
@@ -667,26 +937,6 @@
   color: var(--pipe-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* ── 运行详情页的状态标签（列表页已改用下方 .pipeline-run-badge，无底色） ── */
-.pipeline-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 6px;
-  border: none;
-  border-radius: var(--pipe-radius-tag);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 22px;
-  white-space: nowrap;
-}
-.pipeline-status__icon {
-  display: inline-flex;
-  font-size: 11px;
-  line-height: 1;
 }
 /* ── 最新运行列：无底色 icon + 中性文字，构建号另起第二行 ──
    一屏十几行扫下来只有 icon 带语义色，比整块淡底徽标安静得多；
@@ -771,12 +1021,21 @@
 .pipeline__source-branch-link:hover {
   color: var(--pipe-primary);
 }
-/* ── 触发来源：图标 + 方式，语义色只给图标 ── */
+/* ── 触发方式：两行 —— 第一行方式（图标 + 语义色），第二行触发事件 ──
+   图标色只作语义信号（自动触发绿 / 接口调用紫 / 手动与定时中性），文字一律中性灰；
+   事件行是 11.5px 灰字，与「触发信息」列的时间行同字号，两列副行在同一水平线上 */
+.pipeline__trigger-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
 .pipeline__trigger-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 12.5px;
+  line-height: 18px;
   color: var(--pipe-text-secondary);
   white-space: nowrap;
 }
@@ -790,31 +1049,40 @@
 .pipeline__trigger-tag:not(.is-plain):not(.is-success) .anticon {
   color: var(--pipe-primary);
 }
-/* ── 触发信息：头像 + 人 + 时间 ── */
+.pipeline__trigger-event {
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ── 触发信息：头像（16px）+ 人 一行，时间另起一行 ── */
 .pipeline__trigger-info {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
+.pipeline__trigger-userline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* 头像半径走家族梯度（size*0.25），16px → 4，与 Tag/Badge 同档 */
 .pipeline__trigger-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  font-size: 11px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 9px;
   font-weight: 600;
   line-height: 1;
   color: #fff;
-}
-.pipeline__trigger-info-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
 }
 .pipeline__trigger-user {
   overflow: hidden;
@@ -867,11 +1135,14 @@
   line-height: 1;
   display: inline-flex;
 }
+/* ── 运行阶段圆点：与「最新运行」列共用同一套语义色 ──
+   同一个「失败」在两列必须是同一个红（--pipe-danger），否则一屏里出现两种红即为不协调；
+   等待中不再用硬编码 #d9d9d9（比全站灰阶浅一档、像没上色），改用第四级灰与「未运行」同色 */
 .pipeline-run-stage__dot--success { color: var(--pipe-success); }
 .pipeline-run-stage__dot--failed { color: var(--pipe-danger); }
 .pipeline-run-stage__dot--cancelled,
 .pipeline-run-stage__dot--skipped { color: var(--pipe-text-tertiary); }
-.pipeline-run-stage__dot--pending { color: #d9d9d9; }
+.pipeline-run-stage__dot--pending { color: var(--pipe-text-quaternary); }
 .pipeline-run-stage__empty {
   color: var(--pipe-text-tertiary);
 }
@@ -1401,135 +1672,85 @@
   line-height: 1.6;
 }
 
-/* ── 触发方式一览：只读汇总，把分散在两处的触发入口并排摆出来 ── */
-/* 行式布局：左标签定宽成一条竖线，右值自适应，行间无分隔线（靠 8px 间距区分行） */
-.pipeline-trigger-overview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* ── 通知：一张通知一个区块卡，卡头摘要 + 卡体左标签右控件（飞书开放平台形态） ── */
+/* 分区：继承自全局 / 本流水线自定义。
+   两个分区不换卡样式、只换分区头：继承卡靠「继承」标签与锁图标区分，
+   避免同一份配置出现两套视觉语言 */
+.pipeline-notify__section + .pipeline-notify__section {
+  margin-top: 20px;
 }
-.pipeline-trigger-overview__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-height: 22px;
-}
-.pipeline-trigger-overview__label {
-  flex: none;
-  width: 72px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--pipe-text-secondary);
-}
-.pipeline-trigger-overview__value {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--pipe-text-primary);
-}
-/* 一个源的自动触发占一行：源名在前定宽截断，事件列表在后可换行 */
-.pipeline-trigger-overview__source {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-.pipeline-trigger-overview__source-name {
-  flex: none;
-  max-width: 210px;
-  overflow: hidden;
-  font-weight: 500;
-  color: var(--pipe-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pipeline-trigger-overview__source-events {
-  min-width: 0;
-  font-size: 13px;
-  color: var(--pipe-text-tertiary);
-}
-/* 未配置态与说明句统一走三级灰：它们是「没有值」，不和真值抢注意力 */
-.pipeline-trigger-overview__muted {
-  font-size: 13px;
-  color: var(--pipe-text-quaternary);
-}
-/* 定时表达式与接口地址是「照抄核对」类内容，用等宽便于逐字符比对 */
-.pipeline-trigger-overview__mono {
-  overflow: hidden;
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 13px;
-  color: var(--pipe-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 行尾跳转入口：文字链形态，与值同一基线，点击回到源配置抽屉 */
-.pipeline-trigger-overview__action {
-  flex: none;
-  padding: 0;
-  border: none;
-  background: none;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 22px;
-  color: var(--pipe-primary);
-  cursor: pointer;
-  transition: color 0.15s;
-}
-.pipeline-trigger-overview__action:hover {
-  color: var(--pipe-primary-hover);
-  text-decoration: underline;
-}
-
-/* ── 通知：一条流水线多条通知，行式列表（行内读完，点开才编辑） ── */
-/* 组标题行：左「通知」，右「添加通知」——按钮与组标题同一基线，不再是个 15px 的小链接 */
-.pipeline-notify__head {
+.pipeline-notify__section-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin-bottom: 8px;
 }
-.pipeline-notify__head .pipeline-config__group-title {
-  margin: 0;
+.pipeline-notify__section-icon {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
 }
-/* 列表容器：一条外框包住所有行，行间只有内部分隔线——不再每行顶上悬一条线 */
-.pipeline-notify-list {
+.pipeline-notify__section-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+/* 分区说明：与标题同一基线，灰一档、字号小一档，不抢标题 */
+.pipeline-notify__section-hint {
+  min-width: 0;
   overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 卡片之间靠 8px 间距分隔：一张通知是一个独立对象，不用共享外框那套 */
+.pipeline-notify__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pipeline-notify-card {
   border: 1px solid var(--pipe-border-secondary);
   border-radius: var(--pipe-radius);
   background: #fff;
+  transition: border-color 0.15s;
 }
-.pipeline-notify + .pipeline-notify {
-  border-top: 1px solid var(--pipe-border-secondary);
+.pipeline-notify-card.is-expanded {
+  border-color: var(--pipe-border);
 }
-/* 行首：场景徽标 + 名称 + 对象摘要，行尾开关与箭头；整行可点展开 */
-.pipeline-notify__row {
+/* 卡头：场景徽标 + 名称 + 方式·对象摘要 + 开关 + 折叠箭头，定高 44 */
+.pipeline-notify-card__head {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 12px;
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.pipeline-notify__row:hover {
+.pipeline-notify-card__head:hover {
   background: var(--pipe-gray-3);
 }
-.pipeline-notify__row:focus-visible {
+.pipeline-notify-card__head:focus-visible {
   outline: 2px solid var(--pipe-blue-4);
   outline-offset: -2px;
 }
-/* 场景徽标：定宽 44，让多行名称与对象摘要都落在同一条竖线上 */
+/* 继承卡不可点开：去掉 hover 底色与手型，避免给出「点一下能编辑」的错误暗示 */
+.pipeline-notify-card__head--static {
+  cursor: default;
+}
+.pipeline-notify-card__head--static:hover {
+  background: transparent;
+}
+/* 场景徽标：定宽，让多张卡的名称与摘要都落在同一条竖线上 */
 .pipeline-notify__scene {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 44px;
+  width: 52px;
   height: 20px;
   padding: 0 6px;
   overflow: hidden;
@@ -1557,7 +1778,7 @@
   background: var(--pipe-gray-3);
 }
 /* 名称：主信息，14px/500 深色；占满剩余空间后截断 */
-.pipeline-notify__name {
+.pipeline-notify-card__title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -1568,8 +1789,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 对象摘要：行尾次级信息，与名称同一基线；窄屏整段让位给名称（见文末窄屏规则） */
-.pipeline-notify__target {
+/* 摘要：卡头次级信息，右对齐成一列，窄屏整段让位给名称 */
+.pipeline-notify-card__meta {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 42%;
@@ -1577,14 +1798,15 @@
   font-size: 12px;
   line-height: 22px;
   color: var(--pipe-text-quaternary);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 停用的行整体降一档：状态不靠开关颜色传达，靠整行灰度 */
-.pipeline-notify.is-off .pipeline-notify__name {
+/* 停用的卡整体降一档：状态不靠开关颜色传达，靠整卡灰度 */
+.pipeline-notify-card.is-off .pipeline-notify-card__title {
   color: var(--pipe-text-tertiary);
 }
-.pipeline-notify.is-off .pipeline-notify__scene {
+.pipeline-notify-card.is-off .pipeline-notify__scene {
   filter: grayscale(1);
   opacity: 0.7;
 }
@@ -1593,75 +1815,160 @@
   display: inline-flex;
   align-items: center;
 }
-.pipeline-notify__arrow {
+.pipeline-notify-card__arrow {
   flex: none;
   margin-left: 2px;
   font-size: 10px;
   color: var(--pipe-text-quaternary);
   transition: transform 0.2s;
 }
-.pipeline-notify__arrow.is-expanded {
+.pipeline-notify-card__arrow.is-expanded {
   transform: rotate(180deg);
 }
-/* 展开体：浅底整宽铺开，缩进与行首徽标同一条左缘（不再额外缩进，否则字段被挤窄） */
-.pipeline-notify__body {
-  padding: 16px 12px;
-  border-top: 1px dashed var(--pipe-border-secondary);
-  background: var(--pipe-bg-subtle);
+/* 「继承」标签：定宽浅灰底，让继承卡与自定义卡在同一列上可扫读区分 */
+.pipeline-notify__inherit-tag {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-3);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
 }
-.pipeline-notify__body .ant-form-item:last-of-type {
-  margin-bottom: 0;
+/* 卡体：顶部一条实线分隔，浅底整宽铺开 —— 虚线是原型味，实线才是这套界面的分割语言 */
+.pipeline-notify-card__body {
+  padding: 16px 12px 12px;
+  border-top: 1px solid var(--pipe-border-secondary);
 }
-/* 通知对象：类型下拉 + 指定对象选择器同一行 */
-.pipeline-notify__target-row {
+/* 左标签右控件：标签定宽 88、控件占满右侧，多行字段左缘对齐成一条竖线 */
+.pipeline-notify-card__body .ant-form-item {
+  margin-bottom: 14px;
+}
+.pipeline-notify-card__body .ant-form-item-label {
+  padding-bottom: 0;
+}
+.pipeline-notify-card__body .ant-form-item-label > label {
+  height: 32px;
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+.pipeline-notify-card__body .ant-form-item-label > label::after {
+  display: none;
+}
+/* 字段说明小字：13→12 一档，与标签拉开层级 */
+.pipeline-notify-card__body .ant-form-item-extra {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+/* 场景两行：前缀定宽 44，让两行勾选框左缘对齐 */
+.pipeline-notify__scene-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pipeline-notify__scene-row {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 32px;
 }
-.pipeline-notify__target-row > .ant-form-item:first-child {
+.pipeline-notify__scene-prefix {
   flex: none;
-  width: 168px;
-}
-.pipeline-notify__target-row > .ant-form-item:last-child {
-  flex: 1;
-  min-width: 0;
-}
-/* 「操作人」时的说明文字：与只读摘要同一灰阶，但不加边框免得像可编辑控件 */
-.pipeline-notify__target-hint {
-  font-size: 13px;
+  width: 44px;
+  font-size: 12px;
+  line-height: 20px;
   color: var(--pipe-text-quaternary);
-  line-height: 32px;
 }
-/* 展开体底部操作：删除收在这里，收起态不给误点机会 */
-.pipeline-notify__actions {
+.pipeline-notify__scene-row .ant-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.pipeline-notify__scene-row .ant-checkbox-wrapper,
+.pipeline-notify-card__body .ant-checkbox-wrapper {
+  margin-inline-start: 0;
+  font-size: 13px;
+}
+.pipeline-notify-card__body .ant-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+/* 通知内容：内置模板降为一行只读灰字（它不可改，不配占一个边框容器） */
+.pipeline-notify__content-item .ant-form-item-control-input {
+  min-height: auto;
+}
+.pipeline-notify__builtin-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--pipe-border);
+}
+.pipeline-notify__builtin-tag {
+  flex: none;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-notify__builtin-text {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+  word-break: break-word;
+}
+.pipeline-notify__append {
+  font-size: 13px;
+}
+/* 插入参数：跟着增补输入框走，右对齐成一行操作 */
+.pipeline-notify__content-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 4px;
 }
+.pipeline-notify__param-btn.ant-btn {
+  height: 22px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 22px;
+}
+/* 卡脚：删除收在这里，收起态不给误点机会 */
+.pipeline-notify-card__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pipe-border-secondary);
+}
 .pipeline-notify__remove.ant-btn {
   font-size: 13px;
 }
-/* 空态：整块可点，点了就加一条（比一句「右键角按钮」的说明更直接） */
-.pipeline-notify__empty {
+/* 添加：通栏虚线块 —— 一块能点的区域比右上角一行小链接更好找 */
+.pipeline-notify__add {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: 100%;
-  height: 64px;
+  height: 40px;
+  margin-top: 8px;
   border: 1px dashed var(--pipe-border);
   border-radius: var(--pipe-radius);
   background: transparent;
   font-family: inherit;
   font-size: 13px;
-  color: var(--pipe-text-quaternary);
+  color: var(--pipe-text-tertiary);
   cursor: pointer;
   transition:
     color 0.15s,
     border-color 0.15s,
     background-color 0.15s;
 }
-.pipeline-notify__empty:hover {
+.pipeline-notify__add:hover {
   border-color: var(--pipe-blue-4);
   background: var(--pipe-blue-1);
   color: var(--pipe-primary);
@@ -1851,6 +2158,13 @@
   line-height: 1.7;
   color: var(--pipe-text-secondary);
 }
+/* 说明拆成三段，段间留一行间距；首尾不留，免得提示框被撑高 */
+.pipeline-param-design__intro-text p {
+  margin: 0;
+}
+.pipeline-param-design__intro-text p + p {
+  margin-top: 6px;
+}
 .pipeline-param-design__intro-text code {
   padding: 1px 5px;
   border-radius: 4px;
@@ -1863,9 +2177,8 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-/* ══ 参数分类切换（全局参数 / 系统参数 / 资源参数） ══
-   三类参数的来源不同：全局参数由用户定义、可增删改；系统参数由平台注入、只读；
-   资源参数在凭证/主机/板载各自的管理页维护，这里只给引用写法。
+/* ══ 参数分类切换（全局参数 / 系统参数） ══
+   两类参数的来源不同：全局参数由用户定义、可增删改；系统参数由平台注入、只读。
 
    ★ 这里刻意不用二级页签：外层已经是「基础配置 / 参数设计 / 流程编排」一排下划线，
      里面再来一排下划线，两级看起来是同一层，分不清谁是页面谁是页内筛选。
@@ -1935,7 +2248,7 @@
 .pipeline-param-design__pane {
   padding-top: 0;
 }
-/* 只读说明表（系统参数 / 资源参数）：与全局参数表同一套外框语言 */
+/* 只读说明表（系统参数）：与全局参数表同一套外框语言 */
 .pipeline-param-design__table {
   width: 100%;
   border: 1px solid var(--pipe-border);
@@ -1963,20 +2276,17 @@
   font-weight: 500;
   color: var(--pipe-text-quaternary);
 }
-/* 系统参数三列：变量名 / 说明 / 示例值。示例值可能折成两行，所以行内改为顶端对齐 */
+/* 系统参数三列：变量名 / 说明 / 示例值。示例值可能折成两行，所以行内改为顶端对齐
+   名称列放宽到 360：最长一条是 pipeline.source.<源标识>.artifact_version（38 字符），
+   240 时 27 条里有 16 条被迫折行，名称折行后不易逐字核对，也不便整串对照。 */
 .pipeline-param-design__table-row--builtin {
-  grid-template-columns: minmax(180px, 240px) minmax(200px, 1fr) minmax(160px, 260px);
+  grid-template-columns: minmax(280px, 360px) minmax(170px, 1fr) minmax(150px, 240px);
   align-items: start;
 }
 /* 说明与示例的基线要一致：单行时靠上留白，视觉上仍与左列齐平 */
 .pipeline-param-design__table-row--builtin .pipeline-param-design__cell-name,
 .pipeline-param-design__table-row--builtin .pipeline-param-design__cell-example {
   padding-top: 4px;
-}
-/* 资源参数三列：资源类型 / 引用写法 / 运行时行为 */
-.pipeline-param-design__table-row--resource {
-  grid-template-columns: 88px minmax(190px, 240px) minmax(240px, 1fr);
-  align-items: start;
 }
 .pipeline-param-design__cell-name {
   color: var(--pipe-text-primary);
@@ -2021,6 +2331,36 @@
   font-weight: 500;
   color: var(--pipe-text-tertiary);
 }
+/* 分组标题整行可点（折叠 / 展开），所以要清掉按钮的默认外观：
+   它长得像标题而不像按钮，用户点标题任意位置都能收合才是符合预期的。 */
+.pipeline-param-design__group-title--source {
+  gap: 10px;
+  padding: 10px 16px 10px 10px;
+  width: 100%;
+  border-top: none;
+  border-right: none;
+  border-bottom: 1px solid var(--pipe-border-secondary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pipeline-param-design__group-title--source:hover {
+  background: rgba(96, 73, 231, 0.04);
+}
+/* 搜索时分组强制展开，此时标题不再是折叠开关，鼠标样式跟着收回去 */
+.pipeline-param-design__group-title--source:disabled {
+  cursor: default;
+  background: #fff;
+}
+/* 折叠箭头：与深色文字同色，比计数更靠前，一眼能看出这行可收合 */
+.pipeline-param-design__group-caret {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  color: var(--pipe-text-quaternary);
+}
 .pipeline-param-design__group-count {
   min-width: 16px;
   padding: 0 5px;
@@ -2032,135 +2372,136 @@
   line-height: 16px;
   text-align: center;
 }
-/* 「本期新增」角标：贴在变量名后面，不占独立列，避免表格多出一条空列 */
-.pipeline-param-design__new-badge {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--pipe-radius-tag);
-  background: var(--pipe-bg-active);
-  color: var(--pipe-primary);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 18px;
-  vertical-align: middle;
-}
-/* ── 触发方式 / 触发事件取值说明 ── */
-.pipeline-trigger-doc {
-  margin-top: 24px;
-}
-.pipeline-param-design__subhead {
-  display: flex;
+
+/* ══ 系统参数按来源分段（pipeline.info / trigger / source / output） ══
+   来源是命名结构的第二段，也是判断「值从哪来」的唯一依据，所以段标题上
+   除来源名外还要带两样东西：这一档的产出时机、以及该段收录什么。 */
+.pipeline-param-design__group-name {
+  display: inline-flex;
   align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-bottom: 8px;
-}
-.pipeline-param-design__subhead-title {
-  font-size: 13px;
+  gap: 6px;
+  flex: none;
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--pipe-text-primary);
 }
-.pipeline-param-design__subhead-title code {
-  padding: 1px 6px;
+.pipeline-param-design__group-label {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pipe-text-tertiary);
+}
+/* 产出时机标签：三档三种色，靠色调区分而不是靠读字
+   ① 静态（灰，已确定）② 启动时就绪（蓝，运行开始前有）③ 运行中写入（橙，要看进度） */
+.pipeline-param-design__timing {
+  flex: none;
+  padding: 0 7px;
   border-radius: var(--pipe-radius-tag);
-  background: var(--pipe-bg-subtle);
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12.5px;
-  color: var(--pipe-primary);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: default;
 }
-.pipeline-param-design__subhead-note {
+.pipeline-param-design__timing--static {
+  background: #f2f3f5;
+  color: #61666d;
+}
+.pipeline-param-design__timing--startup {
+  background: #e8f3ff;
+  color: #1668dc;
+}
+.pipeline-param-design__timing--runtime {
+  background: #fff4e6;
+  color: #d46b08;
+}
+/* 段说明：解释这一段收录什么，用轻字重，不与来源名抢 */
+.pipeline-param-design__group-desc {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
+  font-weight: 400;
   color: var(--pipe-text-quaternary);
 }
-/* 触发方式三列：取值 / 触发方式 / 说明 */
-.pipeline-param-design__table-row--trigger-value {
-  grid-template-columns: minmax(210px, 250px) minmax(96px, 120px) minmax(240px, 1fr);
-  align-items: center;
-}
-/* 触发事件四列：取值 / 事件 / 出自哪类源 / 说明。
-   加了「来源」列后，用户才能把参数取值对回源卡上到底该勾哪一项 */
-.pipeline-param-design__table-row--trigger-event {
-  grid-template-columns: minmax(150px, 180px) minmax(120px, 150px) minmax(120px, 150px) minmax(200px, 1fr);
-  align-items: center;
-}
-/* 外部平台对照三列：原取值 / 本平台 / 说明 */
-.pipeline-param-design__table-row--trigger-alias {
-  grid-template-columns: minmax(210px, 250px) minmax(96px, 120px) minmax(240px, 1fr);
-  align-items: center;
-}
-/* 取值是下划线命名的长串，没有空格可断，只能允许任意位置折行兜底 */
-.pipeline-param-design__table-row--trigger-value .pipeline-param-design__cell-name,
-.pipeline-param-design__table-row--trigger-event .pipeline-param-design__cell-name,
-.pipeline-param-design__table-row--trigger-demo .pipeline-param-design__cell-name,
-.pipeline-param-design__table-row--trigger-alias > span,
-.pipeline-param-design__table-row--builtin .pipeline-param-design__cell-name {
-  overflow-wrap: anywhere;
-}
-/* 对照表的表头直接写参数名，和下划线取值一样不可断，同样要给折行 */
-.pipeline-param-design__table-row--trigger-demo > span {
-  overflow-wrap: anywhere;
-}
-/* 取值对照四列 */
-.pipeline-param-design__table-row--trigger-demo {
-  grid-template-columns: minmax(200px, 1fr) minmax(140px, 180px) minmax(140px, 180px) 86px;
-  align-items: center;
-}
-.pipeline-trigger-doc__label {
-  font-size: 12.5px;
-  color: var(--pipe-text-secondary);
-}
-/* 外部平台对照表：本平台落不到的项显示为 —，弱化成灰，避免被当成有效取值 */
-.pipeline-trigger-doc__alias-mode {
-  color: var(--pipe-text-quaternary);
-}
-.pipeline-trigger-doc__fold-head {
-  margin-top: 16px;
-}
-.pipeline-trigger-doc__body {
-  padding: 4px 10px 2px;
-}
-.pipeline-trigger-doc__block-title {
-  margin: 14px 0 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--pipe-text-secondary);
-}
-.pipeline-trigger-doc__code {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--pipe-border);
-  border-radius: 8px;
-  background: #fbfbfd;
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.85;
-  overflow-x: auto;
-}
-.pipeline-trigger-doc__line {
+/* 适用范围：只对个别物料源生效时补一句，跟在含义后面 */
+.pipeline-param-design__cell-scope {
   display: block;
-  white-space: pre;
-  color: var(--pipe-text-primary);
-}
-.pipeline-trigger-doc__line--comment {
+  margin-top: 2px;
+  font-size: 12px;
   color: var(--pipe-text-quaternary);
 }
-/* 说明用左侧竖线，不再套一层卡片边框 */
-.pipeline-trigger-doc__callout {
+/* 名称占用保留前缀时的行内报错 */
+.pipeline-global-variables__name-error {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #d4380d;
+}
+/* ── 系统参数页的模糊查询 ──
+   搜索框只在这一页出现，宽度不铺满：铺满会被读成「整页的筛选器」，
+   而它实际只作用于下面这张清单。 */
+.pipeline-param-design__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.pipeline-param-design__search .ant-input-affix-wrapper {
+  max-width: 340px;
+}
+.pipeline-param-design__search-icon {
+  color: var(--pipe-text-quaternary);
+}
+.pipeline-param-design__search-count {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+/* 搜索无命中：给一句话，不铺一张只剩表头的空表 */
+.pipeline-param-design__table-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--pipe-text-quaternary);
+}
+/* 参数名 + 复制按钮同处一格：按钮常态隐藏，悬停整行才出现，
+   27 行都挂一个常显图标会把参数名这列挤得很吵。 */
+.pipeline-param-design__cell-name-wrap {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  margin-top: 12px;
-  padding-left: 10px;
-  border-left: 2px solid var(--pipe-border);
-  font-size: 12px;
-  line-height: 1.75;
-  color: var(--pipe-text-tertiary);
+  min-width: 0;
 }
-.pipeline-trigger-doc__callout-icon {
+.pipeline-param-design__cell-name-wrap .pipeline-param-design__cell-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pipeline-param-design__copy-btn {
   flex: none;
-  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+.pipeline-param-design__table-row--builtin:hover .pipeline-param-design__copy-btn,
+.pipeline-param-design__copy-btn:focus-visible {
+  opacity: 1;
+}
+.pipeline-param-design__copy-btn:hover {
+  background: rgba(96, 73, 231, 0.08);
+  color: var(--pipe-primary);
+}
+.pipeline-param-design__cell-name {
+  overflow-wrap: anywhere;
 }
 /*
  * 窄屏：改成 fr 分配。
@@ -2169,307 +2510,12 @@
  * 改成 fr 分配后每列都能继续压缩，靠 overflow-wrap 折行兜底。
  */
 @media (max-width: 1180px) {
+  /* 窄屏下名称列优先：它是这一页的检索键，折行后逐字比对很费劲；
+     含义与示例可以折，名称尽量不折，所以给名称更大的权重。 */
   .pipeline-param-design__table-row--builtin {
-    grid-template-columns: minmax(120px, 1.1fr) minmax(0, 2fr) minmax(96px, 1fr);
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.15fr) minmax(84px, 0.8fr);
     gap: 12px;
   }
-  .pipeline-param-design__table-row--trigger-value,
-  .pipeline-param-design__table-row--trigger-alias {
-    grid-template-columns: minmax(130px, 1.3fr) minmax(0, 0.9fr) minmax(0, 2.4fr);
-    gap: 12px;
-  }
-  .pipeline-param-design__table-row--trigger-event {
-    grid-template-columns: minmax(110px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr);
-    gap: 12px;
-  }
-  .pipeline-param-design__table-row--trigger-demo {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
-    gap: 12px;
-  }
-  .pipeline-param-design__table-row--resource {
-    grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1.4fr);
-    gap: 12px;
-  }
-}
-.pipeline-param-design__resource-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-/* 引用写法是格式模板（唯一标识每人不同），只做展示，不做可复制的交互 */
-.pipeline-param-design__ref-code {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid rgba(96, 73, 231, 0.16);
-  border-radius: var(--pipe-radius-tag);
-  background: rgba(96, 73, 231, 0.06);
-  color: var(--pipe-primary);
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pipeline-param-design__ref-example {
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-}
-/* 唯一标识的来源：告诉用户「去哪儿拿」，替代原先的一键复制 */
-.pipeline-param-design__ref-source {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-tertiary);
-}
-/* ══ 凭证使用示例：表格讲「怎么写」，这块讲「跑起来什么样」 ══ */
-.pipeline-credential-demo {
-  margin-top: 12px;
-}
-/*
- * 折叠头：整行可点，hover 才浮出底色。
- * 它是个 <button>，必须显式清掉 UA 默认的边框/灰底，否则会出现原生控件外观。
- */
-.pipeline-param-design__fold-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: var(--pipe-radius-sm);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.pipeline-param-design__fold-head:hover {
-  background: var(--pipe-bg-subtle);
-}
-.pipeline-param-design__fold-head:focus-visible {
-  outline: 2px solid var(--pipe-primary);
-  outline-offset: 1px;
-}
-.pipeline-param-design__fold-caret {
-  flex: none;
-  font-size: 11px;
-  color: var(--pipe-text-quaternary);
-  transition: transform 0.18s ease;
-}
-.pipeline-param-design__fold-caret--open {
-  transform: rotate(180deg);
-}
-.pipeline-param-design__fold-title {
-  flex: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--pipe-text-primary);
-}
-.pipeline-param-design__fold-subtitle {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.pipeline-param-design__fold-action {
-  flex: none;
-  font-size: 12px;
-  color: var(--pipe-primary);
-}
-.pipeline-credential-demo__body {
-  /* 折叠头无外框，所以 body 不用分隔线；靠缩进和间距表达「它属于上面那一行」 */
-  padding: 4px 10px 2px;
-}
-.pipeline-credential-demo__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: 12px;
-  color: var(--pipe-text-tertiary);
-}
-.pipeline-credential-demo__meta-item code {
-  padding: 1px 6px;
-  border-radius: var(--pipe-radius-tag);
-  background: var(--pipe-bg-subtle);
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
-}
-.pipeline-credential-demo__meta-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--pipe-text-quaternary);
-}
-.pipeline-credential-demo__block-title {
-  margin: 14px 0 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--pipe-text-secondary);
-}
-/* 首个小标题紧贴 meta 行：meta 自己已有下间距，这里不再叠加 */
-.pipeline-credential-demo__meta + .pipeline-credential-demo__block-title {
-  margin-top: 0;
-}
-/* 脚本块：竖排逐行，注释弱化，引用高亮 */
-.pipeline-credential-demo__code {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--pipe-border);
-  border-radius: 8px;
-  background: #fbfbfd;
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.85;
-  overflow-x: auto;
-}
-.pipeline-credential-demo__line {
-  display: block;
-  white-space: pre;
-  color: var(--pipe-text-primary);
-}
-.pipeline-credential-demo__line--comment {
-  color: var(--pipe-text-quaternary);
-}
-.pipeline-credential-demo__ref {
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(96, 73, 231, 0.1);
-  color: var(--pipe-primary);
-  font-style: normal;
-  font-weight: 500;
-}
-/* 运行时对照：引用 → 实际值 */
-.pipeline-credential-demo__table {
-  border: 1px solid var(--pipe-border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.pipeline-credential-demo__table-row {
-  display: grid;
-  grid-template-columns: minmax(160px, 220px) 20px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--pipe-border-secondary);
-}
-.pipeline-credential-demo__table-row:last-child {
-  border-bottom: none;
-}
-.pipeline-credential-demo__table-ref {
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--pipe-primary);
-  word-break: break-all;
-}
-.pipeline-credential-demo__table-arrow {
-  color: var(--pipe-text-quaternary);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.pipeline-credential-demo__table-value {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.pipeline-credential-demo__table-resolved {
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--pipe-text-primary);
-}
-.pipeline-credential-demo__table-note {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--pipe-text-quaternary);
-}
-/* 三个时机 */
-.pipeline-credential-demo__steps {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.pipeline-credential-demo__step {
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--pipe-text-secondary);
-}
-.pipeline-credential-demo__step-title {
-  margin-right: 6px;
-  color: var(--pipe-text-primary);
-  font-weight: 500;
-}
-/* 日志块：比脚本块更「安静」，它是结果而不是可改的内容 */
-.pipeline-credential-demo__code--log {
-  background: var(--pipe-bg-subtle);
-  border-color: var(--pipe-border-secondary);
-  line-height: 1.75;
-}
-.pipeline-credential-demo__code--log .pipeline-credential-demo__line {
-  color: var(--pipe-text-secondary);
-}
-.pipeline-credential-demo__code--log .pipeline-credential-demo__line--comment {
-  color: var(--pipe-text-quaternary);
-}
-/* 脱敏说明：左侧竖线而不是整块卡片，避免页面上再冒出一个方框 */
-.pipeline-credential-demo__callout {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 10px;
-  padding-left: 10px;
-  border-left: 2px solid rgba(96, 73, 231, 0.35);
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--pipe-text-tertiary);
-}
-.pipeline-credential-demo__callout code {
-  padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(96, 73, 231, 0.1);
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12px;
-  color: var(--pipe-primary);
-}
-.pipeline-credential-demo__callout-icon {
-  margin-top: 3px;
-  flex: none;
-  color: var(--pipe-primary);
-}
-/* 报错样例：和正文区分开，让人一眼看出这是任务失败时的原话 */
-.pipeline-credential-demo__failure {
-  display: block;
-  margin-top: 4px;
-  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--pipe-text-secondary);
-  word-break: break-all;
-}
-.pipeline-credential-demo__foot {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--pipe-text-quaternary);
-}
-.pipeline-credential-demo__foot-icon {
-  margin-top: 2px;
-  flex: none;
 }
 /* 底部加密边界说明 */
 .pipeline-param-design__note {
@@ -3157,21 +3203,64 @@
   overflow: auto;
 }
 .pipeline-yaml__completion {
-  position: absolute;
-  z-index: 10;
+  /* 挂在 body 上，用视口坐标定位；fixed 才不会被外层滚动容器带着跑 */
+  position: fixed;
+  z-index: 1100;
   background: #fff;
   border: 1px solid var(--pipe-border);
   border-radius: var(--pipe-radius);
   box-shadow: var(--pipe-shadow-popup);
   min-width: 240px;
   max-width: 400px;
+  /* 最多 8 条，超出这条线才滚 —— 正常情况下不需要滚，滚了说明该继续打字收窄 */
+  max-height: 360px;
+  overflow-y: auto;
 }
 .pipeline-yaml__completion-item {
   cursor: pointer;
-  padding: 4px 8px !important;
+  padding: 5px 8px !important;
+  /* antd List.Item 默认横向 flex，两行展示要改成纵排，否则说明会被挤到名字右边 */
+  display: block !important;
 }
-.pipeline-yaml__completion-item:hover {
+.pipeline-yaml__completion-item:hover,
+.pipeline-yaml__completion-item--active {
   background: var(--pipe-bg-active);
+}
+/* 空态提示（如「当前流水线还没有添加源」）：不是可选项，不给悬停高亮 */
+.pipeline-yaml__completion-item--disabled,
+.pipeline-yaml__completion-item--disabled:hover {
+  cursor: default;
+  background: transparent;
+}
+/*
+ * 参数补全项改成两行：第一行「种类 + 参数名 + 产出时机」，第二行说明。
+ * 一行放不下 pipeline.source.x.x 这种长名加解释，压成一行只能截断。
+ */
+.pipeline-yaml__completion-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pipeline-yaml__completion-timing {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  padding: 0 5px;
+  border-radius: var(--pipe-radius-tag);
+}
+.pipeline-yaml__completion-timing--static {
+  background: #f2f3f5;
+  color: #61666d;
+}
+.pipeline-yaml__completion-timing--startup {
+  background: #e8f3ff;
+  color: #1668dc;
+}
+.pipeline-yaml__completion-timing--runtime {
+  background: #fff4e6;
+  color: #d46b08;
 }
 .pipeline-yaml__completion-kind {
   flex-shrink: 0;
@@ -3534,6 +3623,11 @@
 .pipeline-orch__source:focus-visible {
   outline: 2px solid var(--pipe-primary);
   outline-offset: 2px;
+}
+/* 仓库级流水线：源固定为当前代码库 —— 阶段上的加锁提示（源卡仍可点开改触发与工作目录） */
+.pipeline-orch__icon-btn--locked {
+  color: var(--pipe-text-quaternary);
+  cursor: default;
 }
 /* 源之间是并行关系：不画串联线，只用固定间距分开（画线会被读成「一个接一个」） */
 .pipeline-orch__source-list .pipeline-orch__source + .pipeline-orch__source {
@@ -5392,9 +5486,6 @@
 .pipe-ai-create__link:hover {
   text-decoration: underline;
 }
-.pipeline-status--clickable {
-  cursor: pointer;
-}
 /* ── 图形可视化运行详情（严格对齐产品 UI） ── */
 /* ── 运行详情页（对齐系统构建详情：页头 + 统计 + 三页签 + 阶段箭头画布） ── */
 .pipeline-visual-run {
@@ -5815,225 +5906,6 @@
   padding: 0 10px;
   font-size: 12px;
   line-height: 24px;
-}
-/* 表头：浅底、无竖线、字距拉开 */
-.pipeline-run-history__table .ant-table-thead > tr > th {
-  height: 38px;
-  padding: 0 12px !important;
-  font-size: 12px !important;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-}
-.pipeline-run-history__table .ant-table-tbody > tr > td {
-  height: 52px;
-  padding: 8px 12px !important;
-  vertical-align: middle;
-}
-/* 当前行：左侧主色竖条 + 极淡底，替代整行高亮 */
-.pipeline-run-history__table .pipeline-run-history__row--current > td {
-  background: rgba(96, 73, 231, 0.03);
-}
-.pipeline-run-history__table .pipeline-run-history__row--current > td:first-child {
-  box-shadow: inset 2px 0 0 var(--pipe-primary);
-}
-/* 运行号 */
-.pipeline-run-history__no-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pipeline-run-history__no {
-  padding: 0;
-  border: none;
-  background: none;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-  cursor: pointer;
-  transition: color 0.15s;
-}
-.pipeline-run-history__no:hover {
-  color: var(--pipe-primary);
-}
-.pipeline-run-history__current {
-  padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(96, 73, 231, 0.1);
-  color: var(--pipe-primary);
-  font-size: 11px;
-  line-height: 16px;
-}
-/* 触发来源：图标 + 两行文字 */
-.pipeline-run-history__trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.pipeline-run-history__trigger-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  font-size: 12px;
-  background: var(--pipe-gray-3);
-  color: var(--pipe-text-tertiary);
-}
-.pipeline-run-history__trigger-icon--schedule {
-  background: #edf4ff;
-  color: #2f6bff;
-}
-.pipeline-run-history__trigger-icon--push {
-  background: #eefbf5;
-  color: var(--pipe-success);
-}
-/* PR 门禁与直推构建是两条流程，配色必须分开，否则扫一眼读成同一件事 */
-.pipeline-run-history__trigger-icon--pr {
-  background: #f3f0ff;
-  color: #6049e7;
-}
-.pipeline-run-history__trigger-icon--gerrit {
-  background: #f3f0ff;
-  color: #6049e7;
-}
-.pipeline-run-history__trigger-icon--webhook {
-  background: #fff5e8;
-  color: #b25e00;
-}
-.pipeline-run-history__trigger-icon--upstream {
-  background: #f0f7ff;
-  color: #0ea5e9;
-}
-.pipeline-run-history__trigger-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 17px;
-}
-.pipeline-run-history__trigger-label {
-  font-size: 13px;
-  color: var(--pipe-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pipeline-run-history__trigger-user {
-  font-size: 11px;
-  color: var(--pipe-text-quaternary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* ══ 历史行「触发来源」里的外部触发徽标 ══
-   外部触发时用可点的源徽标替代「标签 + 用户」两行，点开看事件明细。
-   列宽 210px 很紧，徽标只放「短标签 + 摘要」，摘要超长省略，明细靠 popover。 */
-.pipeline-run-history__trigger-source {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  height: 24px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 4px;
-  background: var(--pipe-gray-3);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--pipe-text-secondary);
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.pipeline-run-history__trigger-source:hover {
-  background: #e8eaf0;
-}
-.pipeline-run-history__trigger-source--push {
-  background: #eefbf5;
-  color: var(--pipe-success-text, #00784f);
-}
-.pipeline-run-history__trigger-source--push:hover {
-  background: #ddf5e9;
-}
-.pipeline-run-history__trigger-source--pr {
-  background: #f3f0ff;
-  color: #6049e7;
-}
-.pipeline-run-history__trigger-source--pr:hover {
-  background: #eae5ff;
-}
-.pipeline-run-history__trigger-source--schedule {
-  background: #edf4ff;
-  color: #2f6bff;
-}
-.pipeline-run-history__trigger-source--schedule:hover {
-  background: #e0ebff;
-}
-.pipeline-run-history__trigger-source--gerrit {
-  background: #f3f0ff;
-  color: #6049e7;
-}
-.pipeline-run-history__trigger-source--gerrit:hover {
-  background: #eae5ff;
-}
-.pipeline-run-history__trigger-source--webhook {
-  background: #fff5e8;
-  color: #b25e00;
-}
-.pipeline-run-history__trigger-source--webhook:hover {
-  background: #ffeacc;
-}
-.pipeline-run-history__trigger-source--upstream {
-  background: #f0f7ff;
-  color: #0ea5e9;
-}
-.pipeline-run-history__trigger-source--upstream:hover {
-  background: #e2f1fc;
-}
-.pipeline-run-history__trigger-source-name {
-  flex: none;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.pipeline-run-history__trigger-summary {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding-left: 6px;
-  border-left: 1px solid currentColor;
-  opacity: 0.72;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 时间：日期 + 等宽时分秒，两级灰 */
-.pipeline-run-history__time {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-.pipeline-run-history__time-date {
-  font-size: 13px;
-  color: var(--pipe-text-secondary);
-  font-feature-settings: 'tnum';
-}
-.pipeline-run-history__time-clock {
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-}
-.pipeline-run-history__duration {
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
-}
-.pipeline-run-history__actions {
-  white-space: nowrap;
-}
-.pipeline-run-history__action {
-  font-size: 12px;
-  white-space: nowrap;
 }
 /* ── 版本记录：配置页的整页子视图（配置历史不属于运行记录） ── */
 .pipeline-ov-page {
@@ -7900,6 +7772,46 @@
   font-size: 13px;
   color: var(--pipe-text-secondary);
 }
+/* 来源标注：角色与成员来自底座 ONE */
+.group-permission__origin {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+/* 继承态的两段列表：继承自上级（只读）/ 本分组额外补充（可增删改） */
+.group-permission__section + .group-permission__section {
+  margin-top: 20px;
+}
+.group-permission__section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+/* 只读行的操作列占位文案，与可编辑的「移除」形成对比 */
+.group-permission__row-locked {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+/* 添加授权弹窗底部说明 */
+.group-permission__modal-tip {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+/* 模式切换确认弹窗正文 */
+.group-permission__confirm {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--pipe-text-primary);
+}
+.group-permission__confirm-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
 
 /* ══════════════════════════════════════════════════════════════════
    创建入口的两个弹窗：使用模板创建 / 导入配置文件
@@ -8379,6 +8291,16 @@
   line-height: 17px;
   color: var(--pipe-text-tertiary);
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 群机器人地址：等宽便于逐字符核对，超长靠省略号（完整值走 title） */
+.pipeline-ov__notify-webhook {
+  display: block;
+  overflow: hidden;
+  font-family: var(--pipe-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

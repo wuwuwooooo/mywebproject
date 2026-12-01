@@ -36,7 +36,6 @@ import {
   RuntimeConfigGroup,
   TemplateSyncGroup,
   TriggerConfigGroup,
-  TriggerOverviewGroup,
   TriggerScheduleGroup,
 } from './PipelineAdvancedConfigPanel';
 import { DEFAULT_PIPELINE_GLOBAL_VARIABLES } from '../../data/mockPipelineGlobalVariables';
@@ -152,6 +151,13 @@ interface PipelineConfigPageProps {
   initialVersionsView?: { versionLabel?: string };
   /** 创建入口带来的初始状态（空白 / 模板 / 导入），仅新建时传 */
   createSeed?: PipelineCreateSeed;
+  /**
+   * 仓库级流水线：进入编排时当前代码库已经确定。
+   * - 源的初始值就是这个代码库（新建也直接立好源卡），源阶段只读，不能添加 / 删除 / 更换；
+   * - 不再打开「编辑源信息」抽屉。
+   * 其余编排能力（参数 / 触发与运行 / 通知 / 阶段与任务 / 后置调用 / 版本记录）与平台级流水线一致。
+   */
+  repoScope?: { repoName: string; defaultBranch: string; space?: string };
   onBack: () => void;
   onSave: (updates: Partial<PipelineItem>, options?: { silent?: boolean }) => void;
 }
@@ -244,9 +250,31 @@ function buildInitialYaml(pipeline?: PipelineItem, createSeed?: PipelineCreateSe
  * 新建流水线的 sourceRepo 是占位符 `-`，必须先排掉，
  * 否则画布上会立一个名叫「-」的源卡，用户以为代码库已经绑好了。
  */
-function buildInitialSources(pipeline: PipelineItem | undefined, yamlText: string): PipelineSource[] {
+function buildInitialSources(
+  pipeline: PipelineItem | undefined,
+  yamlText: string,
+  repoSource?: { repoName: string; defaultBranch: string; space?: string },
+): PipelineSource[] {
   const fromYaml = parseSourcesFromYaml(yamlText);
   if (fromYaml.length > 0) return fromYaml;
+
+  /* 仓库级流水线：源就是当前代码库，新建时也要直接立好这张卡（只读） */
+  if (repoSource) {
+    return [
+      {
+        id: `source-${repoSource.repoName}`,
+        order: 1,
+        kind: 'code',
+        displayName: repoSource.repoName,
+        space: repoSource.space,
+        refKey: repoSource.repoName,
+        defaultBranch: repoSource.defaultBranch,
+        trigger: createDefaultTriggerConfig(false),
+        workspaceId: repoSource.repoName,
+        workspaceDir: './',
+      },
+    ];
+  }
 
   const repo = pipeline?.sourceRepo;
   if (repo && repo !== '-') {
@@ -290,6 +318,7 @@ export function PipelineConfigPage({
   onFixRequestConsumed,
   initialVersionsView,
   createSeed,
+  repoScope,
   onBack,
   onSave,
 }: PipelineConfigPageProps) {
@@ -387,7 +416,7 @@ export function PipelineConfigPage({
    * 初始值取 YAML 的 sources 段（与画布 / YAML 三处同源），保存时再写回 YAML。
    */
   const [sources, setSources] = useState<PipelineSource[]>(() =>
-    buildInitialSources(pipeline, buildInitialYaml(pipeline, createSeed)),
+    buildInitialSources(pipeline, buildInitialYaml(pipeline, createSeed), repoScope),
   );
   /**
    * 本流水线引用的模板（模板同步配置里展示模板名称、版本与最近下发时间）。
@@ -1118,16 +1147,10 @@ export function PipelineConfigPage({
           <div hidden={activeTab !== 'trigger'}>
             {/*
               触发能力按归属分层，不合并成一个方式列表：
-              顶端「触发方式一览」只读汇总源级自动触发 + 本页的定时 / 接口调用 + 常驻的手动运行，
-              让人一眼读完「有哪些入口能把它叫起来」；改值仍回各自入口（源卡 / 下方字段）。
+              源级自动触发在源卡上（事件挂在源上），本页只管流水线级的定时 / 接口调用，
+              手动运行常驻在运行页。原先本页顶端还有一块只读的「触发方式一览」汇总，
+              与下方字段重复了一遍信息，已去掉。
             */}
-            <TriggerOverviewGroup
-              sources={sources}
-              onOpenSourceDrawer={() => {
-                setSourceDrawerSourceId(undefined);
-                setSourceDrawerOpen(true);
-              }}
-            />
             <TriggerConfigGroup
               onOpenSourceDrawer={() => {
                 setSourceDrawerSourceId(undefined);
@@ -1177,6 +1200,7 @@ export function PipelineConfigPage({
                   stages={orchestrationStages}
                   sources={sources}
                   dirty={orchestrationDirty}
+                  repoScoped={repoScope != null}
                   /*
                    * 阶段配置抽屉要拿流水线级参数名来判定阶段参数是「覆盖」还是「新增」。
                    * 用当前表单里的参数（而非流水线记录里的），保证刚在「参数设计」页
@@ -1521,6 +1545,7 @@ export function PipelineConfigPage({
         className="pipeline-config__source-drawer"
       >
         <PipelineSourcePanel
+          repoScoped={repoScope != null}
           onClose={() => setSourceDrawerOpen(false)}
           initialSourceId={sourceDrawerSourceId}
           sources={sources}

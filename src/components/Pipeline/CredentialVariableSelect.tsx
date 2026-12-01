@@ -10,7 +10,7 @@ import {
 } from '../../data/mockCredentials';
 
 interface CredentialVariableSelectProps {
-  /** 凭证标识，如 CREDEN_sitRepo */
+  /** 凭证标识，如 osc_giteeCodeToken（旧格式标识如 sitRepo 同样有效） */
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -22,6 +22,8 @@ interface CredentialVariableSelectProps {
  *
  * 分组是必要的：个人 / 空间 / 企业三级凭证混在一个平铺列表里，
  * 用户看到两个都叫「部署密钥」的条目根本没法判断该选哪个。
+ * 标识里的命名空间段（个人=用户名，空间=空间标识，企业=企业标识）
+ * 虽然能区分归属，但对人来说不如「个人 / 空间 / 企业」这层分组直观，两者一起给。
  */
 function buildOptions(credentials: Credential[]) {
   return CREDENTIAL_SCOPES.map((scope) => {

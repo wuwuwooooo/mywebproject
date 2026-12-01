@@ -1,5 +1,6 @@
 import { stringify } from 'yaml';
-import type { NotifyTargetType, PipelineItem } from '../data/mockPipelines';
+import type { NotifyMethod, NotifyTargetType, PipelineItem } from '../data/mockPipelines';
+import { notifyMethodValuesOf } from '../data/mockPipelineAdvancedConfig';
 import type { PipelineChangeItem, PipelineVersionItem } from '../data/mockPipelineVersions';
 import type { StageExecutionMode } from '../data/mockPipelineOrchestration';
 import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../data/mockPipelineAdvancedConfig';
@@ -69,8 +70,12 @@ export interface VersionNotifyRule {
   enabled: boolean;
   /** 通知场景：编辑 / 成功 / 失败 / 取消 */
   scenes: string[];
+  /** 通知方式：站内信 / 飞书 / 微信 / 邮箱；通知到群时为空 */
+  methods: NotifyMethod[];
   targetType: NotifyTargetType;
   targetIds: string[];
+  /** 通知到群时的群机器人 Webhook 地址 */
+  groupWebhook?: string;
   content: string;
 }
 
@@ -370,6 +375,7 @@ function applyChange(state: DocState, change: PipelineChangeItem, phase: 'before
               name: raw ?? change.target,
               enabled: true,
               scenes: [],
+              methods: ['inApp'],
               targetType: 'triggerUser',
               targetIds: [],
               content: '',
@@ -384,8 +390,22 @@ function applyChange(state: DocState, change: PipelineChangeItem, phase: 'before
         rule.scenes = raw === '—' ? [] : raw.split('、').map((s) => s.trim()).filter(Boolean);
         return;
       }
+      if (change.field === '通知方式') {
+        rule.methods =
+          raw === '—' || raw === '未设置' ? [] : notifyMethodValuesOf(raw);
+        return;
+      }
       if (change.field === '通知对象') {
-        rule.targetType = raw.includes('操作人') ? 'triggerUser' : 'specified';
+        /* 三种对象类型的判定顺序：先认「通知到群」，再认「操作人」，其余归指定名单 */
+        rule.targetType = raw.includes('通知到群')
+          ? 'groupChat'
+          : raw.includes('操作人')
+            ? 'triggerUser'
+            : 'specified';
+        return;
+      }
+      if (change.field === '群机器人地址') {
+        rule.groupWebhook = raw === '—' ? undefined : raw;
         return;
       }
       if (change.field === '通知内容') {

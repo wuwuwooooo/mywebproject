@@ -9,6 +9,7 @@ import {
   EditOutlined,
   ExperimentOutlined,
   InboxOutlined,
+  LockOutlined,
   PictureOutlined,
   PlusOutlined,
   SafetyOutlined,
@@ -70,6 +71,12 @@ interface PipelineVisualPlaceholderProps {
    * 同名即覆盖，判定权在参数名上，不需要用户再选一次。
    */
   pipelineVariableNames?: string[];
+  /**
+   * 仓库级流水线：源固定为当前代码库。
+   * 阶段上不出「添加源」、不出「管理源」（源不能增删换），
+   * 但**源卡依然可点开** —— 进去只能改自动触发与工作目录，改不了源本身。
+   */
+  repoScoped?: boolean;
 }
 
 /** 任务类型 → 图标 */
@@ -219,10 +226,13 @@ function triggerSummary(source: PipelineSource): string | null {
 function OrchestrationSourceCard({
   source,
   showBadge,
+  repoScoped,
   onOpen,
 }: {
   source: PipelineSource;
   showBadge: boolean;
+  /** 仓库级流水线：源固定为当前代码库（卡上换标记，但依然可点进去改触发与工作目录） */
+  repoScoped?: boolean;
   onOpen?: () => void;
 }) {
   const meta = PIPELINE_SOURCE_KIND_META[source.kind];
@@ -249,7 +259,11 @@ function OrchestrationSourceCard({
         <span className="pipeline-orch__source-name" title={source.displayName || meta.label}>
           {source.displayName || `未选择${meta.label}`}
         </span>
-        {showBadge && <span className="pipeline-orch__source-badge">默认源</span>}
+        {repoScoped ? (
+          <span className="pipeline-orch__source-badge">当前代码库</span>
+        ) : (
+          showBadge && <span className="pipeline-orch__source-badge">默认源</span>
+        )}
         {needWebhook && <span className="pipeline-orch__source-warn">需配 Webhook</span>}
       </div>
 
@@ -367,6 +381,7 @@ export function PipelineVisualPlaceholder({
   postCalls,
   onPostCallsChange,
   pipelineVariableNames,
+  repoScoped,
 }: PipelineVisualPlaceholderProps) {
   const [innerStages, setInnerStages] = useState<OrchestrationStage[]>(
     () => controlledStages ?? DEMO_ORCHESTRATION_STAGES,
@@ -577,18 +592,26 @@ export function PipelineVisualPlaceholder({
             <div className="pipeline-orch__stage pipeline-orch__stage--source">
               <div className="pipeline-orch__stage-name">源</div>
               <div className="pipeline-orch__stage-sub">
-                {sources.length} 个源 · 并行拉取
+                {repoScoped ? '当前代码库 · 不可更换' : `${sources.length} 个源 · 并行拉取`}
               </div>
               <span className="pipeline-orch__stage-tools">
-                <Tooltip title="管理源">
-                  <button
-                    type="button"
-                    className="pipeline-orch__icon-btn"
-                    onClick={() => onOpenSourceDrawer?.()}
-                  >
-                    <EditOutlined />
-                  </button>
-                </Tooltip>
+                {repoScoped ? (
+                  <Tooltip title="仓库级流水线的源固定为当前代码库，不能添加或更换；点源卡可改触发事件与工作目录">
+                    <span className="pipeline-orch__icon-btn pipeline-orch__icon-btn--locked">
+                      <LockOutlined />
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <Tooltip title="管理源">
+                    <button
+                      type="button"
+                      className="pipeline-orch__icon-btn"
+                      onClick={() => onOpenSourceDrawer?.()}
+                    >
+                      <EditOutlined />
+                    </button>
+                  </Tooltip>
+                )}
               </span>
             </div>
 
@@ -598,17 +621,21 @@ export function PipelineVisualPlaceholder({
                   key={src.id}
                   source={src}
                   showBadge={index === 0}
+                  repoScoped={repoScoped}
                   onOpen={() => onOpenSourceDrawer?.(src.id)}
                 />
               ))}
-              <button
-                type="button"
-                className="pipeline-orch__add pipeline-orch__source-add"
-                onClick={() => onOpenSourceDrawer?.()}
-              >
-                <PlusOutlined />
-                <span>添加源</span>
-              </button>
+              {/* 仓库级流水线：源固定为当前代码库，不提供「添加源」入口 */}
+              {!repoScoped && (
+                <button
+                  type="button"
+                  className="pipeline-orch__add pipeline-orch__source-add"
+                  onClick={() => onOpenSourceDrawer?.()}
+                >
+                  <PlusOutlined />
+                  <span>添加源</span>
+                </button>
+              )}
             </div>
           </div>
 

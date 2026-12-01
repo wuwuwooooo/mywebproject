@@ -203,7 +203,7 @@ export interface TriggerEventDef {
   key: TriggerEventKey;
   label: string;
   /**
-   * 写进构建上下文 `AGILE_TRIGGER_EVENT` 的取值。
+   * 写进构建上下文 `pipeline.trigger.event` 的取值。
    * 与 label 分开是因为界面文案要读得通（「创建/更新合并请求」），
    * 而取值要让脚本里写 case 时更短（`创建/更新PR`）。改取值等于改对外契约，
    * 因此必须显式写在这里，不能靠 label 拼接。
@@ -469,7 +469,7 @@ export function describeEventSourceKinds(triggerValue: string): string {
 const PARAM_DOC_HIDDEN_KINDS: PipelineSourceKind[] = ['gerrit'];
 
 /**
- * 触发事件取值清单（`AGILE_TRIGGER_EVENT` 的枚举）。
+ * 触发事件取值清单（`pipeline.trigger.event` 的枚举）。
  *
  * 直接从源的事件定义派生：清单就是各类源上能勾选的事件，
  * 两边各写一份必然漂移（改了一处忘了另一处，参数文档就会教用户勾一个不存在的选项）。
@@ -502,7 +502,7 @@ export const PIPELINE_TRIGGER_EVENT_VALUES: PipelineTriggerEventValueDef[] = (()
 })();
 
 /**
- * 按 key 取事件取值（`AGILE_TRIGGER_EVENT` 的对外字符串）。
+ * 按 key 取事件取值（`pipeline.trigger.event` 的对外字符串）。
  *
  * 运行记录里要写「这次是代码提交还是 PR 触发的」，写字符串很容易和源上的 label 漂移；
  * 这里给一份 key → triggerValue 的索引，运行侧取的都是同一份定义。
@@ -518,7 +518,7 @@ export function getTriggerValue(key: TriggerEventKey): string {
 /**
  * 按**取值**取事件展示名。
  *
- * `AGILE_TRIGGER_EVENT` 的取值已经改成英文常量（`CODE_COMMIT` 这类），
+ * `pipeline.trigger.event` 的取值是英文常量（`CODE_COMMIT` 这类），
  * 界面上不能直接甩给用户看，展示前要用这个翻回中文。
  * 查的是 `TRIGGER_EVENTS_BY_KIND` 全量定义而不是参数文档清单 ——
  * 后者为 Gerrit 做了过滤，用它会导致 Gerrit 运行记录的触发事件显示成英文常量。

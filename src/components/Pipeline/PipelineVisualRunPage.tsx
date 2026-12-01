@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Drawer, Dropdown, Empty, Popover, Segmented, Space, Table, Tabs, Tag, Tooltip, message } from 'antd';
+import { Button, Drawer, Dropdown, Empty, Popover, Segmented, Space, Tabs, Tag, message } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -16,12 +16,10 @@ import {
   PullRequestOutlined,
   RightOutlined,
   SolutionOutlined,
-  SyncOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
-import type { PipelineItem, PipelineRunStatus } from '../../data/mockPipelines';
+import type { PipelineItem } from '../../data/mockPipelines';
 import { PIPELINE_RUN_STATUS_LABELS } from '../../data/mockPipelines';
 import {
   buildPipelineRunDetail,
@@ -34,9 +32,11 @@ import {
   type PipelineRunTrigger,
   type RunTriggerSourceKind,
 } from '../../data/mockPipelineRunDetail';
+import { buildPipelineRunRows, type RunHistoryRow } from '../../data/runHistory';
 import { simulatePipelineRunAsync } from '../../utils/aiPipelineRunSimulator';
 import { PipelineRunGraphView } from './PipelineRunGraphView';
 import { PipelineRunDevtoolPanel } from './PipelineRunDevtoolPanel';
+import { PipelineRunHistoryTable } from './PipelineRunHistoryTable';
 import { getPipelineVersions } from '../../data/mockPipelineVersions';
 import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 
@@ -55,29 +55,7 @@ type RunSubTab = 'latest' | 'history';
 type StatsDrawerKey = 'params' | 'artifacts' | 'reports';
 type HistoryFilter = 'all' | 'success' | 'failed' | 'cancelled';
 
-/** 运行历史一行：只留「这次是谁、怎么触发、什么时候、跑了多久、成没成」，结束信息放 tooltip */
-interface RunHistoryRow {
-  key: string;
-  no: number;
-  status: PipelineRunStatus;
-  /** 触发源与触发事件（手动触发时 fields 为空） */
-  trigger: PipelineRunTrigger;
-  /** 仅手动运行时展示的触发人；外部触发的人已在事件明细里，这里不重复挂 chip */
-  triggerUser?: string;
-  start: string;
-  duration: string;
-  endInfo: string;
-  isCurrent?: boolean;
-}
-
-/** 状态展示与流水线列表页保持一致：彩色状态图标 + 同色文字（不用 Tag 底色块） */
-const RUN_STATUS_RENDER: Record<PipelineRunStatus, { icon: React.ReactNode; className: string }> = {
-  success: { icon: <CheckCircleFilled />, className: 'pipeline-status--success' },
-  failed: { icon: <CloseCircleFilled />, className: 'pipeline-status--failed' },
-  running: { icon: <SyncOutlined spin />, className: 'pipeline-status--running' },
-  idle: { icon: <MinusCircleFilled />, className: 'pipeline-status--idle' },
-  cancelled: { icon: <MinusCircleFilled />, className: 'pipeline-status--cancelled' },
-};
+/** 运行历史一行：字段口径见 `data/runHistory.ts`（与仓库级运行历史同一张表） */
 
 /** 报告统计抽屉的 mock 报告列表（口径：与画布上的扫描/单测/覆盖率任务一一对应） */
 const MOCK_REPORTS = [
@@ -258,239 +236,21 @@ export function PipelineVisualRunPage({
     message.info(`演示：跳过任务「${job.name}」`);
   };
 
-  /* 运行历史：当前运行 + 既往 mock 记录（按时间倒序，序号与时间必须同向） */
-  const historyRows = useMemo<RunHistoryRow[]>(() => {
-    const n = runDetail.runNumber;
-    const repo = pipeline.sourceRepo || 'core-service';
-    const branch = pipeline.sourceBranch || 'develop';
-    return [
-      {
-        key: 'current',
-        no: n,
-        status: pipeline.lastRunStatus,
-        /*
-         * 当前运行这一行的触发方式改用推导出的触发源，不再靠 triggerInfo 里有没有「定时」二选一。
-         * 原写法会把所有非定时流水线的当前运行都写成「手动触发」——
-         * 一条代码推送触发的流水线，它的最新一次运行在历史里显示成人工点的，是错的。
-         */
-        trigger: runDetail.trigger,
-        triggerUser: runDetail.trigger.mode === 'manual' ? runDetail.triggeredBy : undefined,
-        start: runDetail.triggeredAt,
-        duration: runDetail.duration,
-        endInfo: pipeline.endInfo,
-        isCurrent: true,
-      },
-      {
-        key: 'h1',
-        no: Math.max(n - 1, 1),
-        status: 'success',
-        trigger: { mode: 'manual', kind: 'manual', sourceName: '手动运行' },
-        triggerUser: 'osc-admin',
-        start: '2026-06-27 16:12:33',
-        duration: '21m 47s',
-        endInfo: 'osc-admin 在 2026-06-27 16:34:20 运行成功',
-      },
-      {
-        key: 'h2',
-        no: Math.max(n - 2, 1),
-        status: 'success',
-        trigger: {
-          mode: 'schedule',
-          kind: 'schedule',
-          sourceName: '定时任务',
-          summary: '按计划 0 2 * * * 到点触发',
-          fields: [
-            { label: '计划', value: '0 2 * * *', mono: true },
-            { label: '触发时间', value: '2026-06-27 02:00:05' },
-          ],
-        },
-        start: '2026-06-27 02:00:05',
-        duration: '20m 55s',
-        endInfo: '定时任务在 2026-06-27 02:21:00 运行成功',
-      },
-      {
-        key: 'h3',
-        no: Math.max(n - 3, 1),
-        status: 'failed',
-        trigger: { mode: 'manual', kind: 'manual', sourceName: '手动运行' },
-        triggerUser: 'osc-admin',
-        start: '2026-06-26 15:41:10',
-        duration: '8m 12s',
-        endInfo: 'osc-admin 在 2026-06-26 15:49:22 运行失败',
-      },
-      {
-        key: 'h4',
-        no: Math.max(n - 4, 1),
-        status: 'cancelled',
-        trigger: {
-          mode: 'source',
-          event: '创建/更新PR',
-          kind: 'pr',
-          sourceName: 'Gitee 代码库',
-          sourceRef: repo,
-          summary: `osc-admin 向 ${branch} 提交了合并请求`,
-          fields: [
-            { label: '合并请求', value: '!1287', mono: true },
-            { label: '源分支', value: 'feature/order-split', mono: true },
-            { label: '目标分支', value: branch, mono: true },
-            { label: '提交人', value: 'osc-admin' },
-          ],
-        },
-        start: '2026-06-25 11:02:41',
-        duration: '3m 06s',
-        endInfo: 'osc-admin 在 2026-06-25 11:05:47 取消运行',
-      },
-    ];
-  }, [pipeline, runDetail]);
+  /**
+   * 运行历史：当前运行 + 既往 mock 记录（按时间倒序，序号与时间必须同向）。
+   * 行数据由 `data/runHistory.ts` 统一构造 —— 与仓库级运行历史同一套字段，
+   * 这条流水线自己的页面上不再私增 / 私减字段（字段口径以仓库级为准）。
+   */
+  const historyRows = useMemo<RunHistoryRow[]>(
+    () => buildPipelineRunRows(pipeline, runDetail),
+    [pipeline, runDetail],
+  );
 
   /** 时长文案（21m 47s / 12s）→ 秒，用于算平均 */
-  const parseDuration = (text: string): number => {
-    const m = text.match(/(?:(\d+)m)?\s*(?:(\d+)s)?/);
-    if (!m) return 0;
-    return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0);
-  };
-
-  const successRate = useMemo(() => {
-    if (historyRows.length === 0) return 0;
-    const ok = historyRows.filter((row) => row.status === 'success').length;
-    return Math.round((ok / historyRows.length) * 100);
-  }, [historyRows]);
-
-  const avgDuration = useMemo(() => {
-    if (historyRows.length === 0) return '—';
-    const total = historyRows.reduce((sum, row) => sum + parseDuration(row.duration), 0);
-    const avg = Math.round(total / historyRows.length);
-    const min = Math.floor(avg / 60);
-    const sec = avg % 60;
-    return min > 0 ? `${min}m ${String(sec).padStart(2, '0')}s` : `${sec}s`;
-  }, [historyRows]);
-
   const visibleHistoryRows = useMemo(
     () => (historyFilter === 'all' ? historyRows : historyRows.filter((row) => row.status === historyFilter)),
     [historyRows, historyFilter],
   );
-
-  const historyColumns: ColumnsType<RunHistoryRow> = [
-    {
-      title: '运行号',
-      dataIndex: 'no',
-      width: 116,
-      render: (no: number, row) => (
-        <span className="pipeline-run-history__no-cell">
-          <button
-            type="button"
-            className="pipeline-run-history__no mono"
-            onClick={() => message.info(`演示：查看 #${no} 的运行详情`)}
-          >
-            #{no}
-          </button>
-          {row.isCurrent && <span className="pipeline-run-history__current">最新</span>}
-        </span>
-      ),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      width: 120,
-      render: (status: PipelineRunStatus, row) => {
-        const cfg = RUN_STATUS_RENDER[status];
-        return (
-          /* 结束信息是「状态 + 人 + 时间」的拼句，与相邻列完全重复，只留 hover 提示 */
-          <Tooltip title={row.endInfo} placement="topLeft">
-            <span className={`pipeline-status ${cfg.className}`}>
-              <span className="pipeline-status__icon">{cfg.icon}</span>
-              <span className="pipeline-status__text">{PIPELINE_RUN_STATUS_LABELS[status]}</span>
-            </span>
-          </Tooltip>
-        );
-      },
-    },
-    {
-      title: '触发来源',
-      dataIndex: 'trigger',
-      width: 250,
-      render: (_: PipelineRunTrigger, row) => {
-        const { trigger } = row;
-        return (
-          <div className="pipeline-run-history__trigger">
-            <span className={`pipeline-run-history__trigger-icon pipeline-run-history__trigger-icon--${trigger.kind}`}>
-              {TRIGGER_ICON[trigger.kind]}
-            </span>
-            {isExternalTrigger(trigger) ? (
-              /*
-               * 外部事件触发：方式 + 渠道 + 事件摘要，点开看明细。
-               * 方式是主标签（「自动触发」「定时触发」「接口调用」），渠道与摘要作为副行 ——
-               * 先答「哪种方式」，再答「哪条渠道、带了什么」。
-               */
-              <Popover
-                trigger="click"
-                placement="bottomLeft"
-                title="触发链路"
-                content={renderTriggerEventDetail(trigger)}
-              >
-                <button
-                  type="button"
-                  className={`pipeline-run-history__trigger-source pipeline-run-history__trigger-source--${trigger.kind}`}
-                >
-                  <span className="pipeline-run-history__trigger-source-name">
-                    {describeTrigger(trigger)}
-                  </span>
-                  {trigger.summary && (
-                    <span className="pipeline-run-history__trigger-summary">{trigger.summary}</span>
-                  )}
-                </button>
-              </Popover>
-            ) : (
-              <span className="pipeline-run-history__trigger-text">
-                <span className="pipeline-run-history__trigger-label">
-                  {PIPELINE_TRIGGER_MODE_LABELS[trigger.mode]}
-                </span>
-                {row.triggerUser && <span className="pipeline-run-history__trigger-user">{row.triggerUser}</span>}
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      title: '开始时间',
-      dataIndex: 'start',
-      width: 176,
-      render: (start: string) => (
-        <span className="pipeline-run-history__time">
-          <span className="pipeline-run-history__time-date">{start.slice(0, 10)}</span>
-          <span className="pipeline-run-history__time-clock mono">{start.slice(11)}</span>
-        </span>
-      ),
-    },
-    {
-      title: '运行时长',
-      dataIndex: 'duration',
-      width: 110,
-      align: 'right',
-      render: (duration: string) => <span className="pipeline-run-history__duration mono">{duration}</span>,
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 132,
-      align: 'right',
-      render: (_, row) => (
-        <Space size={12} className="pipeline-run-history__actions">
-          <a className="pipeline-run-history__action" onClick={() => message.info(`演示：查看 #${row.no} 的运行详情`)}>
-            详情
-          </a>
-          <a
-            className="pipeline-run-history__action"
-            /* 当前行是「重试」（补跑本次失败 / 跳过），历史行是「重新运行」（复现那一行当时的配置） */
-            onClick={() => (row.isCurrent ? handleRetryRun() : handleRetryDemo(`重新运行 #${row.no}`))}
-          >
-            {row.isCurrent ? '重试' : '重新运行'}
-          </a>
-        </Space>
-      ),
-    },
-  ];
 
   /** 页头状态：彩色图标 + 同色文字，与列表页「最新运行」列同一套语义色 */
   const stateIcon =
@@ -786,19 +546,6 @@ export function PipelineVisualRunPage({
         <div className="pipeline-visual-run__history">
           <div className="pipeline-run-history">
             <div className="pipeline-run-history__head">
-              <div className="pipeline-run-history__summary">
-                <span className="pipeline-run-history__summary-item">
-                  近 <b>{historyRows.length}</b> 次运行
-                </span>
-                <i className="pipeline-run-history__summary-dot" aria-hidden />
-                <span className="pipeline-run-history__summary-item">
-                  成功率 <b className={successRate >= 80 ? 'is-good' : 'is-warn'}>{successRate}%</b>
-                </span>
-                <i className="pipeline-run-history__summary-dot" aria-hidden />
-                <span className="pipeline-run-history__summary-item">
-                  平均时长 <b>{avgDuration}</b>
-                </span>
-              </div>
               <Segmented<HistoryFilter>
                 size="small"
                 value={historyFilter}
@@ -812,16 +559,33 @@ export function PipelineVisualRunPage({
               />
             </div>
 
-            <Table
-              className="pipeline-run-history__table"
-              size="small"
-              rowKey="key"
-              dataSource={visibleHistoryRows}
-              pagination={false}
-              columns={historyColumns}
-              scroll={{ x: 844 }}
-              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该状态下暂无运行记录" /> }}
-              rowClassName={(row) => (row.isCurrent ? 'pipeline-run-history__row--current' : '')}
+            <PipelineRunHistoryTable
+              rows={visibleHistoryRows}
+              /* 本页只见一条流水线的运行，配置快照也从这一条上回溯 */
+              pipelines={[pipeline]}
+              /*
+               * 操作列是流水线级历史特有的：行点击进快照，而「重试 / 重新运行」是
+               * 「这一条流水线再跑一次」的动作，仓库级混排视图没有这个语义。
+               */
+              renderActions={(row) => (
+                <Space size={12} className="run-history__actions">
+                  <a
+                    className="run-history__action"
+                    onClick={() => message.info(`演示：查看 #${row.runNumber} 的运行详情`)}
+                  >
+                    详情
+                  </a>
+                  <a
+                    className="run-history__action"
+                    /* 当前行是「重试」（补跑本次失败 / 跳过），历史行是「重新运行」（复现那一行当时的配置） */
+                    onClick={() =>
+                      row.isCurrent ? handleRetryRun() : handleRetryDemo(`重新运行 #${row.runNumber}`)
+                    }
+                  >
+                    {row.isCurrent ? '重试' : '重新运行'}
+                  </a>
+                </Space>
+              )}
             />
           </div>
         </div>

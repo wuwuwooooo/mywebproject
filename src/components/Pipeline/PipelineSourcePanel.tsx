@@ -146,6 +146,12 @@ interface PipelineSourcePanelProps {
   onSourcesChange: (next: PipelineSource[]) => void;
   /** 打开时定位到哪个源；不传默认第一个 */
   initialSourceId?: string;
+  /**
+   * 仓库级流水线：源已固定为当前代码库。
+   * 抽屉里不出现加源 / 删源 / 源切换，也不出现「源配置」（源类型、具体对象、默认分支），
+   * 于是用户改不了源本身；仍可改的是**自动触发配置**与**工作目录**。
+   */
+  repoScoped?: boolean;
 }
 
 /**
@@ -165,6 +171,7 @@ export function PipelineSourcePanel({
   sources,
   onSourcesChange,
   initialSourceId,
+  repoScoped,
 }: PipelineSourcePanelProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(
     () => initialSourceId ?? sources[0]?.id,
@@ -284,11 +291,17 @@ export function PipelineSourcePanel({
 
   return (
     <div className="pipeline-source-edit">
-      {/* ── 抽屉头部：标题 + 源数量 + 加源 / 删源 / 关闭 ── */}
+      {/* ── 抽屉头部：标题 + 源数量 + 加源 / 删源 / 关闭（仓库级只保留关闭） ── */}
       <div className="pipeline-source-edit__header">
-        <span className="pipeline-source-edit__title">编辑源信息</span>
-        <span className="pipeline-source-edit__count">{sources.length} 个源</span>
+        <span className="pipeline-source-edit__title">
+          编辑源信息
+        </span>
+        {!repoScoped && (
+          <span className="pipeline-source-edit__count">{sources.length} 个源</span>
+        )}
         <span className="pipeline-source-edit__header-actions">
+          {!repoScoped && (
+            <>
           <Tooltip title="再添加一个源（多个源并行拉取）">
             <Button
               type="text"
@@ -327,6 +340,8 @@ export function PipelineSourcePanel({
               }}
             />
           </Tooltip>
+            </>
+          )}
           <span className="pipeline-source-edit__header-divider" aria-hidden />
           <Tooltip title="关闭">
             <Button
@@ -340,7 +355,9 @@ export function PipelineSourcePanel({
         </span>
       </div>
 
-      {/* ── 源切换条：一个源阶段下并行挂的多个源，点一下切到那个源编辑 ── */}
+      {/* ── 源切换条：一个源阶段下并行挂的多个源，点一下切到那个源编辑 ──
+          仓库级流水线只有一个固定源，不需要切换条 */}
+      {!repoScoped && (
       <div className="pipeline-source-edit__tabs" role="tablist">
         {sources.map((source) => {
           const sourceMeta = PIPELINE_SOURCE_KIND_META[source.kind];
@@ -362,12 +379,13 @@ export function PipelineSourcePanel({
           );
         })}
       </div>
+      )}
 
       <div className="pipeline-source-edit__body">
         <Collapse
           bordered={false}
           ghost
-          defaultActiveKey={['source']}
+          defaultActiveKey={repoScoped ? ['trigger'] : ['source']}
           expandIconPlacement="end"
           expandIcon={({ isActive }) => (isActive ? <DownOutlined /> : <RightOutlined />)}
           className="pipeline-source-edit__collapse"
@@ -701,12 +719,13 @@ export function PipelineSourcePanel({
                 ]
               : []),
 
-            /* ══ 4. 工作区配置 ══ */
+            /* ══ 4. 工作区配置（仓库级流水线只留工作目录：源固定为一个，不存在重名问题） ══ */
             {
               key: 'workspace',
-              label: '工作区配置',
+              label: repoScoped ? '工作目录' : '工作区配置',
               children: (
                 <>
+                  {!repoScoped && (
                   <div className="pipeline-source-edit__field">
                     <FieldLabel
                       text="唯一标识"
@@ -726,6 +745,13 @@ export function PipelineSourcePanel({
                       <p className="pipeline-source-edit__error">{idError}</p>
                     )}
                   </div>
+                  )}
+
+                  {repoScoped && !codeKind && (
+                    <p className="pipeline-source-edit__hint">
+                      仓库级流水线的源固定为当前代码库，这里只有自动触发与工作目录可改。
+                    </p>
+                  )}
 
                   {codeKind && (
                     <div className="pipeline-source-edit__field">
@@ -757,7 +783,7 @@ export function PipelineSourcePanel({
                 </>
               ),
             },
-          ]}
+          ].filter((section) => !repoScoped || section.key !== 'source')}
         />
 
         <p className="pipeline-source-edit__footnote">

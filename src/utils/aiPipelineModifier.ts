@@ -282,7 +282,7 @@ export function applyAiPipelineModification(
     const { doc: patchDoc } = buildPipelineDocument({ ...analysis, scenario }, trimmed);
     const patchStages = (patchDoc.stages ?? {}) as Record<string, unknown>;
     if (mergeDocumentVariables(doc, patchDoc, { ...analysis, scenario })) {
-      changes.push('已补充全局参数 variables，任务通过 ${参数名} 引用');
+      changes.push('已补充全局参数 variables，任务通过 ${{参数名}} 引用');
     }
     doc.stages = mergeStagesOrdered(
       (doc.stages ?? {}) as Record<string, StageRecord>,

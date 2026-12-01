@@ -9,6 +9,7 @@
  */
 
 import type { PluginFormValues } from './mockPluginDevConfig';
+import type { GroupRobotKind, NotifyMethod } from './mockPipelines';
 
 /** 阶段内任务 / 阶段间关系的编排方式 */
 export type StageExecutionMode = 'serial' | 'parallel';
@@ -74,22 +75,36 @@ export interface OrchestrationTask {
   gateEnabled?: boolean;
 
   /* ── 通知与高级配置 ── */
-  /** 任务级通知：任务成败后是否通知（继承流水线通知配置时留空） */
+  /** 任务级通知：纯自定义，不继承流水线级配置；未配置时本任务不发单独通知 */
   notify?: TaskNotifyConfig;
   /** 任务级高级配置 */
   advanced?: TaskAdvancedConfig;
 }
 
-/** 任务级通知配置 */
+/**
+ * 任务级通知配置（**纯自定义，不继承流水线级配置**）。
+ *
+ * 口径：任务只跑运行态四个场景（成功 / 失败 / 跳过 / 取消），
+ * 没有「新建 / 编辑 / 删除」这类变更态场景——任务不会因为这些动作单独出通知。
+ * 通知方式与对象沿用与流水线级同一套取值。
+ */
 export interface TaskNotifyConfig {
-  /** 不通知 / 按事件通知 */
+  /** 是否启用本任务的通知 */
   enabled: boolean;
-  /** 通知时机 */
-  onEvents?: ('success' | 'failure')[];
-  /** 通知对象：触发人 / 指定成员 */
-  target?: 'triggerUser' | 'specified';
+  /** 通知时机：任务运行态四项 */
+  onEvents?: ('success' | 'failure' | 'skipped' | 'cancelled')[];
+  /** 通知方式：站内信 / 邮件 / 飞书 / 企微 / webhook；通知到群时只取群能力那一类 */
+  methods?: NotifyMethod[];
+  /** 通知对象：操作人 / 指定成员 / 通知到群 */
+  target?: 'triggerUser' | 'specified' | 'groupChat';
   /** 指定成员（target = specified 时有值） */
   members?: string[];
+  /** 通知到群时的机器人类型，决定用哪套群机器人表单 */
+  groupRobotKind?: GroupRobotKind;
+  /** 通知到群时的群机器人 Webhook 地址 */
+  groupWebhook?: string;
+  /** 用户增补的通知内容（内置模板固定，只能在其上增补） */
+  content?: string;
 }
 
 /** 任务级高级配置 */
@@ -340,6 +355,14 @@ export const DEMO_ORCHESTRATION_STAGES: OrchestrationStage[] = [
         command: 'mvn -B clean package -DskipTests',
         timeoutMinutes: 20,
         maxRetries: 0,
+        /* 演示任务级通知：纯自定义，只认运行态四个场景（这里勾了失败 / 跳过 / 取消） */
+        notify: {
+          enabled: true,
+          onEvents: ['failure', 'skipped', 'cancelled'],
+          methods: ['inApp', 'email'],
+          target: 'specified',
+          members: ['group:pipe-dev'],
+        },
       },
       {
         id: 'job-scan',

@@ -10,15 +10,31 @@ interface PipelineListFilterProps {
   triggerFilter?: string;
   /** 0904迭代：代码库名称筛选 */
   sourceRepoFilter?: string;
-  creatorOptions: { label: string; value: string }[];
+  creatorOptions?: { label: string; value: string }[];
   /** 标签下拉：按「企业标签 / 空间标签」分组，与标签管理的级别一致 */
   tagOptions: { label: string; options: { label: string; value: string }[] }[];
   onKeywordChange: (value: string) => void;
   onTagFilterChange: (value: string | undefined) => void;
-  onCreatorFilterChange: (value: string | undefined) => void;
+  onCreatorFilterChange?: (value: string | undefined) => void;
   onTriggerFilterChange: (value: string | undefined) => void;
   /** 0904迭代：代码库名称筛选回调 */
   onSourceRepoFilterChange?: (value: string) => void;
+  /**
+   * 仓库级流水线：页面已经在一个代码库的上下文里，按代码库筛选没有意义，
+   * 浮层里只留「触发人」。
+   */
+  hideRepoFilter?: boolean;
+  /** 仓库级流水线：本期去掉「创建人」这一条筛选 */
+  hideCreatorFilter?: boolean;
+  /** 仓库级流水线：按分支筛选（一个仓库下不同流水线盯不同分支） */
+  branchFilter?: string;
+  /** 分支下拉：按活跃度倒序的扁平列表（最活跃的在最上面） */
+  branchOptions?: { label: string; value: string }[];
+  /** 分支下拉顶部的说明行：解释这一列为什么是这个顺序 */
+  branchDropdownHint?: string;
+  onBranchFilterChange?: (value: string | undefined) => void;
+  /** 仓库级流水线：分支是必选维度，不允许清空（清空会变成「全部分支」） */
+  branchRequired?: boolean;
   onReset: () => void;
   /** 当前筛选结果条数，右端灰字「共 N 条」 */
   total?: number;
@@ -44,6 +60,13 @@ export function PipelineListFilter({
   onCreatorFilterChange,
   onTriggerFilterChange,
   onSourceRepoFilterChange,
+  hideRepoFilter,
+  hideCreatorFilter,
+  branchFilter,
+  branchOptions,
+  onBranchFilterChange,
+  branchRequired,
+  branchDropdownHint,
   onReset,
   total,
 }: PipelineListFilterProps) {
@@ -60,13 +83,14 @@ export function PipelineListFilter({
   }, [advancedOpen, triggerFilter, sourceRepoFilter]);
 
   const advancedCount =
-    (triggerFilter ? 1 : 0) + ((sourceRepoFilter ?? '').trim() ? 1 : 0);
+    (triggerFilter ? 1 : 0) + (hideRepoFilter ? 0 : (sourceRepoFilter ?? '').trim() ? 1 : 0);
   const hasAnyFilter =
     !!keyword.trim() ||
     !!tagFilter ||
-    !!creatorFilter ||
+    (!hideCreatorFilter && !!creatorFilter) ||
+    (!branchRequired && !!branchFilter) ||
     !!triggerFilter ||
-    !!(sourceRepoFilter ?? '').trim();
+    (!hideRepoFilter && !!(sourceRepoFilter ?? '').trim());
 
   const advancedContent = (
     <div className="pipeline-filter__advanced">
@@ -77,19 +101,21 @@ export function PipelineListFilter({
           placeholder="不限"
           value={draftTrigger}
           onChange={setDraftTrigger}
-          options={creatorOptions}
+          options={creatorOptions ?? []}
           style={{ width: '100%' }}
         />
       </div>
-      <div className="pipeline-filter__advanced-field">
-        <div className="pipeline-filter__advanced-label">代码库名称</div>
-        <Input
-          allowClear
-          placeholder="输入代码库名称，支持模糊匹配"
-          value={draftRepo}
-          onChange={(e) => setDraftRepo(e.target.value)}
-        />
-      </div>
+      {!hideRepoFilter && (
+        <div className="pipeline-filter__advanced-field">
+          <div className="pipeline-filter__advanced-label">代码库名称</div>
+          <Input
+            allowClear
+            placeholder="输入代码库名称，支持模糊匹配"
+            value={draftRepo}
+            onChange={(e) => setDraftRepo(e.target.value)}
+          />
+        </div>
+      )}
       <div className="pipeline-filter__advanced-actions">
         <Button
           size="small"
@@ -135,15 +161,40 @@ export function PipelineListFilter({
         onChange={onTagFilterChange}
         options={tagOptions}
       />
-      <Select
-        className="pipeline-filter__select"
-        placeholder="创建人"
-        allowClear
-        value={creatorFilter}
-        onChange={onCreatorFilterChange}
-        options={creatorOptions}
-      />
-      {onSourceRepoFilterChange && (
+      {!hideCreatorFilter && (
+        <Select
+          className="pipeline-filter__select"
+          placeholder="创建人"
+          allowClear
+          value={creatorFilter}
+          onChange={onCreatorFilterChange}
+          options={creatorOptions}
+        />
+      )}
+      {/* 仓库级流水线：分支是一等筛选维度（同一仓库下不同流水线盯不同分支），放工具条上 */}
+      {onBranchFilterChange && (
+        <Select
+          className="pipeline-filter__select"
+          placeholder="分支"
+          allowClear={!branchRequired}
+          showSearch
+          optionFilterProp="label"
+          value={branchFilter}
+          onChange={onBranchFilterChange}
+          options={branchOptions ?? []}
+          popupRender={
+            branchDropdownHint
+              ? (menu) => (
+                  <>
+                    <div className="pipeline-filter__dropdown-hint">{branchDropdownHint}</div>
+                    {menu}
+                  </>
+                )
+              : undefined
+          }
+        />
+      )}
+      {(onSourceRepoFilterChange || hideRepoFilter) && (
         <Popover
           trigger="click"
           placement="bottomLeft"

@@ -96,6 +96,8 @@ export const PIPELINE_GROUP_TREE: PipelineGroupTreeNode[] = [
   { id: 'grp-yaml', name: 'YAML', count: 2, securityClassification: 'mimi' },
   { id: 'grp-dev', name: '研发一组', count: 2, securityClassification: 'neibu' },
   { id: 'grp-ops', name: '运维组', count: 1, securityClassification: 'feimi' },
+  /** 敏感分组示例：生产发布走完全自定义授权（打断继承链） */
+  { id: 'grp-prod-release', name: '生产发布', count: 4, securityClassification: 'juemi' },
 ];
 
 export type PipelineListTab = 'all' | 'created' | 'favorite' | string;
