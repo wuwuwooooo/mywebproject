@@ -216,5 +216,5 @@ export function getPluginVersions(pluginId: string): PluginVersionItem[] {
   ];
 }
 
-/** 是否开启插件审核（Mock：部分企业开启；开启后已发布版本页展示下线提示） */
-export const PLUGIN_AUDIT_ENABLED = true;
+/** 是否开启插件审核改由「产品配置 → 通用配置 → 插件审核策略」决定，
+ *  见 data/pluginAuditPolicy.ts 与 utils/pluginAuditPolicyStore.ts（默认：发布前需要审核）。 */

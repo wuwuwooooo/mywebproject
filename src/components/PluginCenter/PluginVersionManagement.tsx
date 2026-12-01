@@ -3,10 +3,14 @@ import { Button, Empty, Modal, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import type { PluginItem } from '../../data/mockPlugins';
 import {
-  PLUGIN_AUDIT_ENABLED,
   getPluginVersions,
   type PluginVersionItem,
 } from '../../data/mockPluginVersions';
+import {
+  PLUGIN_AUDIT_POLICY_LABELS,
+  isPluginAuditRequired,
+} from '../../data/pluginAuditPolicy';
+import { usePluginAuditPolicy } from '../../utils/pluginAuditPolicyStore';
 import { PluginDetailTopBar } from './PluginDetailTopBar';
 import { PluginDetailSidebar, type PluginDetailMenuKey } from './PluginDetailSidebar';
 import { PluginVersionCreateModal, type PluginVersionFormValues } from './PluginVersionCreateModal';
@@ -47,6 +51,9 @@ export function PluginVersionManagement({
   existingPluginIdentifiers,
 }: PluginVersionManagementProps) {
   const [activeMenu, setActiveMenu] = useState<PluginDetailMenuKey>('versions');
+  /** 审核策略来自「产品配置 → 通用配置 → 插件审核策略」，保存后此处即时生效 */
+  const auditPolicy = usePluginAuditPolicy();
+  const auditEnabled = isPluginAuditRequired(auditPolicy);
   const [versions, setVersions] = useState<PluginVersionItem[]>(
     () => initialVersions ?? getPluginVersions(plugin.id),
   );
@@ -202,6 +209,9 @@ export function PluginVersionManagement({
               <h2 className="plugin-detail__content-title">版本管理与发布</h2>
               <p className="plugin-detail__content-tip">
                 若需要供企业内其他用户使用，须先发布版本。
+                <span className="plugin-detail__content-policy">
+                  {`当前审核策略：${PLUGIN_AUDIT_POLICY_LABELS[auditPolicy]}，可在「产品配置 → 通用配置 → 插件审核策略」中调整`}
+                </span>
               </p>
             </div>
             <Button
@@ -218,7 +228,7 @@ export function PluginVersionManagement({
           <PluginVersionListTable
             plugin={plugin}
             versions={versions}
-            auditEnabled={PLUGIN_AUDIT_ENABLED}
+            auditEnabled={auditEnabled}
             onConfigure={handleConfigure}
             onCopy={handleCopyVersion}
             onDelete={handleDelete}
@@ -262,7 +272,7 @@ export function PluginVersionManagement({
         plugin={plugin}
         version={developVersion}
         existingVersions={existingVersionNumbers}
-        auditEnabled={PLUGIN_AUDIT_ENABLED}
+        auditEnabled={auditEnabled}
         onBack={() => setDevelopVersionId(null)}
         onVersionUpdate={(updated) => {
           setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));

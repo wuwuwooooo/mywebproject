@@ -1,0 +1,268 @@
+/* ==========================================================================
+   通用配置（产品配置 → 系统设置 → 通用配置）
+   版式与 AI 模型配置一致：白底整页 + 标题 + 分组；策略项用轻量单选呈现
+   ========================================================================== */
+
+.system-settings {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 24px 24px;
+  background: #fff;
+}
+
+/* ------------------------------- 页头 ------------------------------- */
+
+.system-settings__header {
+  margin-bottom: 12px;
+}
+
+.system-settings__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  line-height: 28px;
+}
+
+.system-settings__title-icon {
+  color: var(--pipe-primary);
+  font-size: 18px;
+}
+
+.system-settings__intro {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--pipe-text-secondary);
+}
+
+/* ------------------------------ 分组 ------------------------------ */
+
+.system-settings__section {
+  max-width: 760px;
+  margin-bottom: 28px;
+}
+
+.system-settings__section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.system-settings__section-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
+.system-settings__section-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+/* ---------------------------- 策略单选 ---------------------------- */
+
+.system-settings__radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+.system-settings__radios .ant-radio-wrapper {
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.system-settings__hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* --------------------------- 调度集群配置 --------------------------- */
+
+.system-settings__section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.system-settings__section-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.system-settings__section-head .system-settings__section-desc {
+  margin-bottom: 0;
+}
+
+.system-settings__clusters {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: 12px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+  overflow: hidden;
+}
+
+.system-settings__cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  transition: background 0.15s;
+}
+
+.system-settings__cluster + .system-settings__cluster {
+  border-top: 1px solid var(--pipe-border-secondary);
+}
+
+.system-settings__cluster:hover {
+  background: var(--pipe-gray-2);
+}
+
+/* 默认集群（当前选中项）浅紫底，与侧栏选中态同口径 */
+.system-settings__cluster:has(.ant-radio-wrapper-checked),
+.system-settings__cluster:has(.ant-radio-wrapper-checked):hover {
+  background: var(--pipe-blue-1);
+}
+
+.system-settings__cluster-radio {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  margin-inline-end: 0;
+  font-size: 13px;
+}
+
+/* 两行式：集群名 + 状态胶囊 / 地址等灰字 */
+.system-settings__cluster-radio > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.system-settings__cluster-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.system-settings__cluster-name {
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--pipe-text-primary);
+}
+
+.system-settings__cluster-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+  word-break: break-all;
+}
+
+.system-settings__cluster-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 连通状态胶囊 */
+.system-settings__cluster-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: var(--pipe-radius-tag);
+}
+
+.system-settings__cluster-status--connected {
+  color: var(--pipe-success-text);
+  background: var(--pipe-success-bg);
+}
+
+.system-settings__cluster-status--unchecked {
+  color: var(--pipe-text-tertiary);
+  background: var(--pipe-gray-4);
+}
+
+.system-settings__cluster-status--error {
+  color: var(--pipe-danger-text);
+  background: var(--pipe-danger-bg);
+}
+
+/* --------------------------- 集群接入表单 --------------------------- */
+
+.scheduling-cluster-form__intro {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+}
+
+.scheduling-cluster-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.scheduling-cluster-form__result {
+  margin-top: 4px;
+  border-radius: var(--pipe-radius-sm);
+}
+
+.scheduling-cluster-form__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ------------------------------ 底栏 ------------------------------ */
+
+.system-settings__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 760px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pipe-border);
+}
+
+.system-settings__footer-status {
+  font-size: 13px;
+  color: var(--pipe-text-tertiary);
+}
+
+.system-settings__footer-status b {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.system-settings__footer-sep {
+  margin: 0 6px;
+  color: var(--pipe-text-quaternary);
+}
+
+.system-settings__footer-dirty {
+  color: var(--pipe-warning-text);
+}

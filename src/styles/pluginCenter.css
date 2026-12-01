@@ -655,6 +655,13 @@
   line-height: 1.6;
   color: var(--pipe-text-secondary);
 }
+/* 当前审核策略提示（来源：产品配置 → 通用配置 → 插件审核策略） */
+.plugin-detail__content-policy {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
 .plugin-center__version-link {
   padding: 0;
   height: auto;

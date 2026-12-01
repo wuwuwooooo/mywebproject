@@ -4,12 +4,14 @@ import {
   AppstoreOutlined,
   AuditOutlined,
   BarChartOutlined,
+  BranchesOutlined,
   RobotOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 
 export type NavKey =
   | '/pipeline'
+  | '/repo-pipeline'
   | '/approval'
   | '/report'
   | '/pipe-ai'
@@ -35,6 +37,12 @@ export const MENU_ITEMS = [
     type: 'group' as const,
     children: [
       { key: '/pipeline', icon: <ApartmentOutlined />, label: '流水线列表' },
+      /*
+        仓库级流水线：真实产品里位于「代码库 → 流水线」下，管理的是**某一个代码库**
+        自己的流水线（对标 GitHub Actions）。原型上先与平台级列表并列放在流水线分组里，
+        进入即处在演示用的那个代码库上下文里。
+      */
+      { key: '/repo-pipeline', icon: <BranchesOutlined />, label: '仓库级流水线' },
       { key: '/approval', icon: <AuditOutlined />, label: '审批待办' },
       { key: '/report', icon: <BarChartOutlined />, label: '数据报表' },
     ] satisfies NavLeaf[],

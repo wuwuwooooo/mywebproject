@@ -25,15 +25,15 @@ const CALLBACK_BODY_LINES: Array<{ code: string; comment?: string }> = [
   { code: '{' },
   {
     code: '  "pipelineId": 1234567890,',
-    comment: '// 流水线id，可通过系统参数AGILE_PIPELINE_ID获取',
+    comment: '// 流水线id，可通过系统参数 ${{pipeline.info.id}} 获取',
   },
   {
     code: '  "buildNumber": 42,',
-    comment: '// 流水线的构建序号，可通过系统参数AGILE_PIPELINE_BUILD_NUMBER获取',
+    comment: '// 流水线的构建序号，可通过系统参数 ${{pipeline.trigger.build_number}} 获取',
   },
   {
     code: '  "realJobBuildId": 9876543210,',
-    comment: '// 实际执行任务的构建id，可通过任务的AGILE_PIPELINE_REAL_JOB_BUILD_ID获取',
+    comment: '// 实际执行任务的构建id，由平台在回调时下发，参数名册中没有对应项',
   },
   { code: '  "variables": [', comment: '// 要传给插件的参数列表' },
   { code: '    {' },

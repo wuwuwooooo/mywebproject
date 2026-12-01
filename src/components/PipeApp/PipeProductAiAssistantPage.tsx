@@ -107,16 +107,14 @@ import { PipelineRunProgressView } from './PipelineRunProgressView';
 import { PipelineRunSuccessView } from './PipelineRunSuccessView';
 import { PipelineRunTroubleshootView } from './PipelineRunTroubleshootView';
 import { AiTroubleshootFeedbackActions } from '../Troubleshoot/AiTroubleshootFeedbackActions';
-import { PipelineAiCreatePreviewView } from '../Pipeline/PipelineAiCreatePreviewView';
-import { PluginAiCreatePreviewView } from '../PluginCenter/PluginAiCreatePreviewView';
+import { PipeAiOutcomeCard, buildPipelineOutcomeMeta, buildPluginOutcomeMeta } from './PipeAiOutcomeCard';
 import { PluginAiCreateIdentifierConfirm } from '../PluginCenter/PluginAiCreateIdentifierConfirm';
-import { PipeAiCreateLocationFooter } from './PipeAiCreateLocationFooter';
-import { PipeAiPreviewConfirmActions } from './PipeAiPreviewConfirmActions';
-import { PipeAiPipelineDraftSummary } from './PipeAiPipelineDraftSummary';
 import { PipeAiSessionSidebar } from './PipeAiSessionSidebar';
 import { buildPipelineEditUrl, buildPluginEditUrl } from '../../utils/pipeAiDeepLink';
 import '../../styles/pluginCenter.css';
 import '../../styles/pipeline.css';
+/* Pipe AI 会话交互对齐 DSH：必须排在页面既有样式之后 */
+import '../../styles/pipeAiAssistant.css';
 
 interface PendingRunConfig {
   messageId: string;
@@ -533,7 +531,7 @@ export function PipeProductAiAssistantPage() {
       registerPipeAiPlugin(bundle);
       updateMessage(messageId, {
         kind: 'plugin-create-preview',
-        content: '已确认保存。以下为最终配置预览。',
+        content: '已确认保存。',
         pendingBlueprint: undefined,
         previewBlueprint: blueprint,
         createdPlugin: bundle.plugin,
@@ -545,7 +543,7 @@ export function PipeProductAiAssistantPage() {
         id: createPipeProductMessageId(),
         role: 'assistant',
         kind: 'create-saved',
-        content: `插件「${bundle.plugin.name}」已保存。\n\n下一步可以：前往编辑完善开发配置，或继续告诉我你想调整的能力。`,
+        content: '下一步可以：前往插件开发页完善配置，或继续告诉我你想调整的能力。',
         createdPlugin: bundle.plugin,
         createdPluginVersionId: bundle.version.id,
       });
@@ -558,7 +556,7 @@ export function PipeProductAiAssistantPage() {
     (messageId: string, blueprint: AiPluginBlueprint) => {
       updateMessage(messageId, {
         kind: 'plugin-create-preview',
-        content: `插件「${blueprint.name}」预览已生成，确认后才会保存到插件中心。`,
+        content: '已生成插件草稿，确认后才会保存到插件中心。',
         pendingBlueprint: undefined,
         previewBlueprint: blueprint,
         createdPlugin: undefined,
@@ -577,7 +575,7 @@ export function PipeProductAiAssistantPage() {
       registerPipeAiPipeline(createdPipeline);
       updateMessage(messageId, {
         kind: 'pipeline-create-preview',
-        content: '已确认保存。以下为最终配置预览。',
+        content: '已确认保存。',
         previewBlueprint: blueprint,
         createdPipeline,
         pendingGroupId: undefined,
@@ -588,7 +586,7 @@ export function PipeProductAiAssistantPage() {
         id: createPipeProductMessageId(),
         role: 'assistant',
         kind: 'create-saved',
-        content: `流水线「${createdPipeline.name}」已保存（v${createdPipeline.version ?? '1.0.0'}）。\n\n下一步可以：前往编辑完善配置，或告诉我「运行这条流水线」试跑一次。`,
+        content: '下一步可以：前往编排页完善配置，或告诉我「运行这条流水线」试跑一次。',
         createdPipeline,
       });
       message.success(`流水线「${createdPipeline.name}」已创建`);
@@ -616,7 +614,7 @@ export function PipeProductAiAssistantPage() {
       }
       updateMessage(pending.messageId, {
         kind: 'pipeline-modify-preview',
-        content: '已应用修改。以下为最终配置预览。',
+        content: '已应用修改。',
         previewBlueprint: pending.blueprint,
         createdPipeline: updated,
         awaitingApplyConfirm: false,
@@ -628,7 +626,7 @@ export function PipeProductAiAssistantPage() {
         id: createPipeProductMessageId(),
         role: 'assistant',
         kind: 'create-saved',
-        content: `已保存为新版本 v${updated.version}。未点击「应用」前的修改不会写入流水线。`,
+        content: '下一步可以：前往编排页查看新版本，或继续描述要调整的内容。',
         createdPipeline: updated,
       });
       message.success(`已保存流水线新版本 v${updated.version}`);
@@ -664,8 +662,7 @@ export function PipeProductAiAssistantPage() {
 
         updateMessage(workingId, {
           kind: 'pipeline-create-preview',
-          content:
-            '已生成配置草稿与预览（尚未保存）。可继续对话修改草稿；点击「确认」后才会真实创建流水线。',
+          content: '已生成配置草稿（尚未保存）。可继续对话修改，点击「确认」后才会真实创建。',
           previewBlueprint: blueprint,
           pendingGroupId: groupId,
           pendingGroupName: groupName,
@@ -963,7 +960,7 @@ export function PipeProductAiAssistantPage() {
 
         updateMessage(workingId, {
           kind: 'plugin-identifier-confirm',
-          content: '插件配置已生成，请先确认名称与标识，再进入预览确认保存。',
+          content: '插件配置已生成，请先确认名称与标识，确认后即可保存。',
           pendingBlueprint: blueprint,
           steps: undefined,
         });
@@ -2523,69 +2520,89 @@ export function PipeProductAiAssistantPage() {
                       <pre className="pipe-ai-run__config-plain-list">{msg.content}</pre>
                     )}
 
-                    {msg.kind === 'pipeline-create-preview' && msg.previewBlueprint && (
-                      <>
-                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
-                        <PipeAiPipelineDraftSummary
-                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
-                          slots={msg.collectedSlots ?? msg.createDraft?.slots}
-                          groupName={msg.pendingGroupName ?? msg.createdPipeline?.groupName}
-                          mode="create"
-                          changes={msg.modifyChanges}
-                          saved={Boolean(msg.createdPipeline && !msg.awaitingCreateConfirm)}
-                        />
-                        <PipelineAiCreatePreviewView
-                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
-                          baseYaml={msg.baseYaml}
-                          showFooter={false}
-                        />
-                        {msg.awaitingCreateConfirm && (
-                          <PipeAiPreviewConfirmActions
-                            hint="当前为草稿模式：可继续对话修改配置。点击「确认」后才会真实创建流水线；不确认则不会保存。"
-                            confirmLabel="确认"
-                            disabled={processing}
-                            onConfirm={() =>
-                              handlePreviewConfirm({ messageId: msg.id, kind: 'pipeline' })
+                    {/* 创建流水线：只回摘要 + 确认；YAML / 任务图去编排页看 */}
+                    {msg.kind === 'pipeline-create-preview' &&
+                      msg.previewBlueprint &&
+                      msg.awaitingCreateConfirm && (
+                        <>
+                          {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
+                          <PipeAiOutcomeCard
+                            kindLabel="流水线"
+                            title={(msg.previewBlueprint as AiPipelineBlueprint).pipelineName}
+                            tone={
+                              (msg.previewBlueprint as AiPipelineBlueprint).validationPassed
+                                ? 'draft'
+                                : 'warning'
                             }
+                            badge="草稿"
+                            meta={buildPipelineOutcomeMeta({
+                              blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+                              slots: msg.collectedSlots ?? msg.createDraft?.slots,
+                              groupName: msg.pendingGroupName ?? msg.createdPipeline?.groupName,
+                            })}
+                            changes={msg.modifyChanges}
+                            warning={
+                              (msg.previewBlueprint as AiPipelineBlueprint).fallbackTaskCount
+                                ? `${(msg.previewBlueprint as AiPipelineBlueprint).fallbackTaskCount} 个任务使用主机脚本兜底`
+                                : undefined
+                            }
+                            suggestions={(msg.previewBlueprint as AiPipelineBlueprint).suggestions}
+                            confirm={{
+                              label: '确认创建',
+                              disabled: processing,
+                              onConfirm: () =>
+                                handlePreviewConfirm({ messageId: msg.id, kind: 'pipeline' }),
+                            }}
+                            footnote="草稿可继续对话修改；确认后才会真实创建，不确认则不保存。"
                           />
-                        )}
-                      </>
-                    )}
+                        </>
+                      )}
 
-                    {msg.kind === 'pipeline-modify-preview' && msg.previewBlueprint && (
-                      <>
-                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
-                        <PipeAiPipelineDraftSummary
-                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
-                          mode="modify"
-                          baseVersion={msg.basePipelineVersion}
-                          nextVersion={msg.nextPipelineVersion}
-                          changes={msg.modifyChanges}
-                          groupName={msg.selectedPipeline?.groupName ?? msg.createdPipeline?.groupName}
-                          saved={Boolean(msg.createdPipeline && !msg.awaitingApplyConfirm)}
-                        />
-                        <PipelineAiCreatePreviewView
-                          blueprint={msg.previewBlueprint as AiPipelineBlueprint}
-                          baseYaml={msg.baseYaml}
-                          showFooter={false}
-                        />
-                        {msg.awaitingApplyConfirm && msg.basePipelineId && (
-                          <PipeAiPreviewConfirmActions
-                            hint={`修改尚未写入。点击「应用」将保存为新版本 v${msg.nextPipelineVersion ?? ''}；也可继续对话调整后再应用。`}
-                            confirmLabel="应用"
-                            disabled={processing}
-                            onConfirm={() =>
-                              confirmPipelineApply({
-                                messageId: msg.id,
-                                blueprint: msg.previewBlueprint as AiPipelineBlueprint,
-                                basePipelineId: msg.basePipelineId!,
-                                changes: msg.modifyChanges ?? [],
-                              })
+                    {/* 修改流水线：只回变更摘要 + 应用 + 跳转；diff 去编排页看 */}
+                    {msg.kind === 'pipeline-modify-preview' &&
+                      msg.previewBlueprint &&
+                      msg.awaitingApplyConfirm &&
+                      msg.basePipelineId && (
+                        <>
+                          {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
+                          <PipeAiOutcomeCard
+                            kindLabel="流水线"
+                            title={(msg.previewBlueprint as AiPipelineBlueprint).pipelineName}
+                            tone={
+                              (msg.previewBlueprint as AiPipelineBlueprint).validationPassed
+                                ? 'draft'
+                                : 'warning'
                             }
+                            badge={
+                              msg.nextPipelineVersion ? `待应用 v${msg.nextPipelineVersion}` : '待应用'
+                            }
+                            meta={buildPipelineOutcomeMeta({
+                              blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+                              mode: 'modify',
+                              baseVersion: msg.basePipelineVersion,
+                              nextVersion: msg.nextPipelineVersion,
+                              groupName:
+                                msg.selectedPipeline?.groupName ?? msg.createdPipeline?.groupName,
+                            })}
+                            changes={msg.modifyChanges}
+                            suggestions={(msg.previewBlueprint as AiPipelineBlueprint).suggestions}
+                            href={buildPipelineEditUrl(msg.basePipelineId)}
+                            linkLabel="查看当前版本"
+                            confirm={{
+                              label: '应用修改',
+                              disabled: processing,
+                              onConfirm: () =>
+                                confirmPipelineApply({
+                                  messageId: msg.id,
+                                  blueprint: msg.previewBlueprint as AiPipelineBlueprint,
+                                  basePipelineId: msg.basePipelineId!,
+                                  changes: msg.modifyChanges ?? [],
+                                }),
+                            }}
+                            footnote="应用后才会写入新版本；也可继续对话调整后再应用。"
                           />
-                        )}
-                      </>
-                    )}
+                        </>
+                      )}
 
                     {msg.kind === 'plugin-identifier-confirm' && msg.pendingBlueprint && (
                       <>
@@ -2595,7 +2612,7 @@ export function PipeProductAiAssistantPage() {
                           versionLabel="v1.0.0"
                           existingIdentifiers={getExistingPluginIdentifiers()}
                           disabled={processing}
-                          confirmLabel="确认标识，进入预览"
+                          confirmLabel="确认标识"
                           onConfirm={(values) => {
                             const finalBlueprint = {
                               ...msg.pendingBlueprint!,
@@ -2608,49 +2625,58 @@ export function PipeProductAiAssistantPage() {
                       </>
                     )}
 
-                    {msg.kind === 'plugin-create-preview' && msg.previewBlueprint && (
-                      <>
-                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
-                        <PluginAiCreatePreviewView
-                          blueprint={msg.previewBlueprint as AiPluginBlueprint}
-                          showFooter={false}
-                        />
-                        {msg.awaitingCreateConfirm && (
-                          <PipeAiPreviewConfirmActions
-                            hint="请确认预览内容。确认后才会保存到插件中心；也可直接回复「确认」。"
-                            confirmLabel="确认并保存插件"
-                            disabled={processing}
-                            onConfirm={() =>
-                              handlePreviewConfirm({ messageId: msg.id, kind: 'plugin' })
-                            }
+                    {/* 创建插件：只回摘要 + 确认；开发配置去插件开发页看 */}
+                    {msg.kind === 'plugin-create-preview' &&
+                      msg.previewBlueprint &&
+                      msg.awaitingCreateConfirm && (
+                        <>
+                          {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
+                          <PipeAiOutcomeCard
+                            kindLabel="插件"
+                            title={(msg.previewBlueprint as AiPluginBlueprint).name}
+                            badge="草稿"
+                            summary={(msg.previewBlueprint as AiPluginBlueprint).summary}
+                            meta={buildPluginOutcomeMeta(msg.previewBlueprint as AiPluginBlueprint)}
+                            suggestions={(msg.previewBlueprint as AiPluginBlueprint).suggestions}
+                            confirm={{
+                              label: '确认并保存',
+                              disabled: processing,
+                              onConfirm: () =>
+                                handlePreviewConfirm({ messageId: msg.id, kind: 'plugin' }),
+                            }}
+                            footnote="确认后才会保存到插件中心；也可直接回复「确认」。"
                           />
-                        )}
-                      </>
-                    )}
+                        </>
+                      )}
 
+                    {/* 保存成功：摘要 + 跳转，不再重复渲染配置 */}
                     {msg.kind === 'create-saved' && (
                       <>
-                        {msg.content && (
-                          <p className="plugin-ai-assistant__text" style={{ whiteSpace: 'pre-wrap' }}>
-                            {msg.content}
-                          </p>
-                        )}
+                        {msg.content && <p className="plugin-ai-assistant__text">{msg.content}</p>}
                         {msg.createdPipeline && (
-                          <PipeAiCreateLocationFooter
-                            location={`侧栏「流水线」> 分组「${msg.createdPipeline.groupName}」> 流水线列表`}
-                            linkLabel={`前往编辑「${msg.createdPipeline.name}」${
-                              msg.createdPipeline.version
-                                ? `（v${msg.createdPipeline.version}）`
-                                : ''
-                            }`}
+                          <PipeAiOutcomeCard
+                            kindLabel="流水线"
+                            tone="saved"
+                            badge="已保存"
+                            title={msg.createdPipeline.name}
+                            meta={[
+                              `v${msg.createdPipeline.version ?? '1.0.0'}`,
+                              `分组 ${msg.createdPipeline.groupName}`,
+                              '侧栏「流水线」',
+                            ]}
                             href={buildPipelineEditUrl(msg.createdPipeline.id)}
+                            linkLabel="前往编排页"
                           />
                         )}
                         {msg.createdPlugin && msg.createdPluginVersionId && (
-                          <PipeAiCreateLocationFooter
-                            location={`左下角「产品配置」> 插件开发平台 > 插件「${msg.createdPlugin.name}」`}
-                            linkLabel={`前往编辑「${msg.createdPlugin.name}」`}
+                          <PipeAiOutcomeCard
+                            kindLabel="插件"
+                            tone="saved"
+                            badge="已保存"
+                            title={msg.createdPlugin.name}
+                            meta={['左下角「产品配置」› 插件开发平台']}
                             href={buildPluginEditUrl(msg.createdPlugin.id, msg.createdPluginVersionId)}
+                            linkLabel="前往插件开发页"
                           />
                         )}
                       </>
@@ -2694,13 +2720,13 @@ export function PipeProductAiAssistantPage() {
               <Input.TextArea
                 className="plugin-ai-assistant__input"
                 placeholder={composerPlaceholder}
-                rows={2}
+                rows={1}
                 value={input}
                 onChange={(e) => setSession((prev) => ({ ...prev, draft: e.target.value }))}
                 onKeyDown={handleKeyDown}
                 disabled={processing}
                 maxLength={500}
-                autoSize={{ minRows: 2, maxRows: 6 }}
+                autoSize={{ minRows: 1, maxRows: 10 }}
               />
               <div className="plugin-ai-assistant__composer-bar">
                 <div className="plugin-ai-assistant__composer-tools">

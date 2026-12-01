@@ -1,0 +1,835 @@
+/* ==========================================================================
+   Pipe AI 会话页 —— 交互对齐 DSH（DeepSeek Harness Web 会话）
+   --------------------------------------------------------------------------
+   只作用于 `/pipe-ai` 页根节点 `.pipe-product-ai-assistant`，不污染：
+     · 插件中心 AI 助手（PluginAiAssistantPage）
+     · 编排页 AI 助手侧栏（PipelineAiAssistantPage）
+   令牌取值来自 DSH 客户端主题包（dsh-client-ui-theme 的 --dsw-* 体系）：
+     label-primary #0f1115 / secondary #61666b / tertiary #81858c / caption #adb2b8
+     brand(主按钮) #0f1115 · business/link #4176e6 · 用户气泡 #edf3fe
+     sidebar #f9fafb · nav-active #ebeef2 · 圆角 4/8/12/16/20/28 · 发丝描边 #0000000a/#0000001a
+   核心差异（对齐 DSH）：
+     1) 用户消息 = 右对齐淡蓝气泡（20px 圆角），不再是紫色渐变 + 头像
+     2) 助手消息 = 无气泡、无头像、无署名，纯正文；重内容（预览/配置/候选）自己成卡片
+     3) 输入区 = 28px 圆角白卡 + 发丝描边 + 柔和投影，圆形黑色发送键
+     4) 会话侧栏 = 浅灰底 + 8px 圆角行，选中态 #ebeef2（不再紫色高亮）
+   ========================================================================== */
+
+.pipe-product-ai-assistant {
+  /* ── DSH 设计令牌（本页作用域） ── */
+  --dsh-bg-base: #fff;
+  --dsh-label-primary: #0f1115;
+  --dsh-label-secondary: #61666b;
+  --dsh-label-tertiary: #81858c;
+  --dsh-label-caption: #adb2b8;
+  --dsh-label-inverted: #fff;
+  --dsh-border-l1: rgb(0 0 0 / 4%);
+  --dsh-border-l2: rgb(0 0 0 / 10%);
+  --dsh-border-l3: rgb(0 0 0 / 12%);
+  --dsh-border-l4: rgb(0 0 0 / 16%);
+  --dsh-interactive-hover: rgb(38 49 72 / 6%);
+  --dsh-interactive-active: rgb(38 49 72 / 10%);
+  --dsh-brand: #0f1115;
+  --dsh-brand-hover: #353638;
+  --dsh-brand-dimmed: #ebeef2;
+  --dsh-blue: #4176e6;
+  --dsh-blue-soft: #edf3fe;
+  /* 状态色取 DSH 的 state-* 别名（success/warn/error primary） */
+  --dsh-success: #22c55e;
+  --dsh-warn: #f59e0b;
+  --dsh-warn-label: #dd8629;
+  --dsh-error: #ec1313;
+  --dsh-sidebar-fill: #f9fafb;
+  --dsh-nav-active: #ebeef2;
+  --dsh-radius-xs: 4px;
+  --dsh-radius-sm: 8px;
+  --dsh-radius-md: 12px;
+  --dsh-radius-lg: 16px;
+  --dsh-radius-xl: 20px;
+  --dsh-radius-panel: 28px;
+  --dsh-elevation-soft:
+    0 0 0 0.5px var(--dsh-border-l4), 0 4px 16px rgb(0 0 0 / 3%), 0 0 24px rgb(0 0 0 / 3%);
+  --dsh-focus-ring: 0 0 0 0.5px rgb(65 118 230 / 45%), 0 4px 16px rgb(0 0 0 / 4%),
+    0 0 24px rgb(0 0 0 / 4%);
+  /** 正文列宽（DSH: clamp(680px, 列宽 * .64, 920px)），输入卡 = 正文列宽 + 32 */
+  --dsh-content-width: 760px;
+  --dsh-composer-width: calc(var(--dsh-content-width) + 32px);
+  --dsh-transition: 0.15s ease;
+
+  /* 页面底色：去掉插件助手的紫色氛围渐变 */
+  background: var(--dsh-bg-base);
+  background-image: none;
+  color: var(--dsh-label-primary);
+  min-height: 0;
+}
+
+/* ==========================================================================
+   1. 页头：去掉毛玻璃 + 紫色品牌块
+   ========================================================================== */
+.pipe-product-ai-assistant .plugin-ai-assistant__topbar {
+  padding: 0 20px;
+  height: 52px;
+  background: var(--dsh-bg-base);
+  border-bottom: 1px solid var(--dsh-border-l1);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__brand {
+  gap: 8px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__brand-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsh-radius-sm);
+  background: var(--dsh-blue-soft);
+  color: var(--dsh-blue);
+  font-size: 15px;
+  box-shadow: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsh-label-primary);
+}
+
+.pipe-product-ai-assistant .pipe-product-ai-assistant__subtitle {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__clear-btn.ant-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--dsh-radius-sm);
+  color: var(--dsh-label-secondary);
+  font-size: 13px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__clear-btn.ant-btn:not(:disabled):hover {
+  background: var(--dsh-interactive-hover) !important;
+  color: var(--dsh-label-primary) !important;
+}
+
+/* ==========================================================================
+   2. 会话侧栏：浅灰底 + 8px 圆角行 + 中性选中态
+   ========================================================================== */
+.pipe-product-ai-assistant .pipe-ai-session-sidebar {
+  width: 248px;
+  background: var(--dsh-sidebar-fill);
+  border-right: 1px solid var(--dsh-border-l1);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__head {
+  gap: 6px;
+  padding: 12px 8px 8px;
+  border-bottom: 0;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__user {
+  gap: 1px;
+  padding: 0 8px 4px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__user-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsh-label-primary);
+}
+
+/* 新建会话 = DSH 侧栏导航行，而不是紫色主按钮（antd 的 solid 主按钮需显式压掉） */
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__new-btn.ant-btn {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+  padding: 0 8px;
+  border: none !important;
+  border-radius: var(--dsh-radius-sm) !important;
+  background: transparent !important;
+  color: var(--dsh-label-primary) !important;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__new-btn.ant-btn:not(:disabled):hover,
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__new-btn.ant-btn:not(:disabled):focus {
+  background: var(--dsh-interactive-hover) !important;
+  color: var(--dsh-label-primary) !important;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__list {
+  padding: 4px 0 16px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__group {
+  margin-bottom: 10px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__group-title {
+  margin: 0;
+  padding: 6px 16px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__items > li {
+  margin: 0 8px 2px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item {
+  gap: 0;
+  padding: 8px 26px 8px 10px;
+  border-radius: var(--dsh-radius-sm);
+  color: var(--dsh-label-primary);
+  transition: background var(--dsh-transition);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item:hover {
+  background: var(--dsh-interactive-hover);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item--active,
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item--active:hover {
+  background: var(--dsh-nav-active);
+  color: var(--dsh-label-primary);
+}
+
+/* 会话行不重复画消息图标，标题 + 时间两行足够 */
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-icon {
+  display: none;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-main {
+  gap: 1px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-title {
+  font-size: 13px;
+  line-height: 20px;
+  color: inherit;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item--active .pipe-ai-session-sidebar__item-title {
+  font-weight: 500;
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-time {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-delete {
+  width: 24px;
+  height: 24px;
+  right: 4px;
+  border-radius: var(--dsh-radius-xs);
+  color: var(--dsh-label-tertiary);
+  transition: background var(--dsh-transition), color var(--dsh-transition);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__item-delete:hover {
+  color: var(--dsh-error);
+  background: rgb(236 19 19 / 8%);
+}
+
+.pipe-product-ai-assistant .pipe-ai-session-sidebar__empty {
+  padding: 20px 16px;
+  font-size: 13px;
+  color: var(--dsh-label-caption);
+}
+
+/* ==========================================================================
+   3. 会话流：内容列居中 + 去头像/去署名 + DSH 气泡语言
+   ========================================================================== */
+.pipe-product-ai-assistant .plugin-ai-assistant__body {
+  max-width: none;
+  padding: 0;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__chat {
+  padding: 28px 24px 8px;
+}
+
+/* 每条消息收进 760px 内容列 */
+.pipe-product-ai-assistant .plugin-ai-assistant__chat > .plugin-ai-assistant__row {
+  max-width: var(--dsh-content-width);
+  margin: 0 auto 24px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__row {
+  gap: 0;
+  align-items: flex-start;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__row--user {
+  justify-content: flex-end;
+  padding-left: 0;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__row--assistant,
+.pipe-product-ai-assistant .plugin-ai-assistant__row--wide {
+  padding-right: 0;
+}
+
+/* DSH 会话没有头像位，也没有每条重复的署名 */
+.pipe-product-ai-assistant .plugin-ai-assistant__avatar,
+.pipe-product-ai-assistant .plugin-ai-assistant__row--welcome .plugin-ai-assistant__avatar {
+  display: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__sender {
+  display: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__message {
+  max-width: 100%;
+}
+
+/* 用户消息：右对齐淡蓝气泡，统一 20px 圆角 */
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--user {
+  max-width: min(80%, 560px);
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--dsh-radius-xl);
+  background: var(--dsh-blue-soft);
+  color: var(--dsh-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  box-shadow: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 助手消息：无气泡、无描边、无阴影，纯正文 */
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--assistant {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--dsh-label-primary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--dsh-label-primary);
+}
+
+/* 重内容（预览 / 运行配置 / 候选 / 修复卡）由自身卡片承载，外层不再套框 */
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--wide,
+.pipe-product-ai-assistant .plugin-ai-assistant__row--wide .plugin-ai-assistant__bubble--wide {
+  max-width: 100%;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 错误态：DSH 语义红（浅红底 + 发丝描边） */
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--error {
+  padding: 10px 14px;
+  border: 0.5px solid rgb(236 19 19 / 16%);
+  border-radius: var(--dsh-radius-md);
+  background: rgb(236 19 19 / 8%);
+  color: var(--dsh-error);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--error .plugin-ai-assistant__text {
+  color: var(--dsh-error);
+}
+
+/* 生成中：DSH 的「进行中」是低饱和小字，不是大字号提示 */
+.pipe-product-ai-assistant .plugin-ai-assistant__working-head {
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__working-head .anticon {
+  color: var(--dsh-blue);
+}
+
+/* 步骤条：DSH 折叠式过程行（浅底 + 8~12px 圆角 + 三级文字） */
+.pipe-product-ai-assistant .plugin-ai-assistant__steps {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--dsh-border-l1);
+  border-top: 1px solid var(--dsh-border-l1);
+  border-radius: var(--dsh-radius-md);
+  background: var(--dsh-sidebar-fill);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__steps li {
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__step-done {
+  margin-top: 0;
+  font-size: 13px;
+  color: var(--dsh-success);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__step-active {
+  margin-top: 0;
+  font-size: 13px;
+  color: var(--dsh-blue);
+}
+
+/* ==========================================================================
+   4. 空态欢迎：去掉卡片投影，回到 DSH 的「品牌区 + 说明」结构
+   ========================================================================== */
+.pipe-product-ai-assistant .plugin-ai-assistant__bubble--welcome {
+  max-width: 560px;
+  padding: 24px 8px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 18px;
+  border: 0;
+  border-radius: var(--dsh-radius-md);
+  background: var(--dsh-blue-soft);
+  color: var(--dsh-blue);
+  font-size: 22px;
+  box-shadow: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-title {
+  margin-bottom: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--dsh-label-primary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-lead {
+  margin-bottom: 18px;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-capabilities {
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-capabilities li {
+  padding-left: 16px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-capabilities li::before {
+  top: 0.72em;
+  width: 4px;
+  height: 4px;
+  background: var(--dsh-border-l4);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__welcome-hint {
+  padding-top: 14px;
+  border-top: 1px solid var(--dsh-border-l1);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsh-label-caption);
+}
+
+/* ==========================================================================
+   5. 底部输入区：DSH 28px 圆角白卡 + 圆形黑色发送键
+   ========================================================================== */
+.pipe-product-ai-assistant .plugin-ai-assistant__footer {
+  padding: 0 24px 20px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0%) 0, var(--dsh-bg-base) 36px);
+  border-top: 0;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__suggestions {
+  width: 100%;
+  max-width: var(--dsh-content-width);
+  margin: 0 auto;
+  padding: 14px 0 12px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__suggestions-label {
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__suggestion-tags {
+  gap: 8px;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__chip {
+  padding: 6px 12px;
+  border: 1px solid var(--dsh-border-l2);
+  border-radius: 999px;
+  background: var(--dsh-bg-base);
+  color: var(--dsh-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  box-shadow: none;
+  transition:
+    background var(--dsh-transition),
+    border-color var(--dsh-transition),
+    color var(--dsh-transition);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__chip:hover:not(:disabled) {
+  border-color: var(--dsh-border-l2);
+  background: var(--dsh-interactive-hover);
+  color: var(--dsh-label-primary);
+  box-shadow: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__chip:disabled {
+  opacity: 0.55;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__composer {
+  width: 100%;
+  max-width: var(--dsh-composer-width);
+  margin: 0 auto;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__composer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 12px 10px;
+  border: 0;
+  border-radius: var(--dsh-radius-panel);
+  background: var(--dsh-bg-base);
+  box-shadow: var(--dsh-elevation-soft);
+  transition: box-shadow var(--dsh-transition);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__composer-card:focus-within {
+  border: 0;
+  box-shadow: var(--dsh-focus-ring);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__input.ant-input,
+.pipe-product-ai-assistant .plugin-ai-assistant__input.ant-input:focus {
+  min-height: 28px;
+  padding: 4px 8px 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--dsh-label-primary);
+  font-size: 14px;
+  line-height: 24px;
+  resize: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__input::placeholder {
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__composer-bar {
+  gap: 10px;
+  margin-top: 0;
+  padding: 0 2px 0 8px;
+  border-top: 0;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__composer-hint {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+  text-overflow: ellipsis;
+}
+
+/* 发送键：DSH 的圆形近黑主按钮 */
+.pipe-product-ai-assistant .plugin-ai-assistant__send-btn.ant-btn {
+  flex-shrink: 0;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--dsh-brand) !important;
+  color: var(--dsh-label-inverted) !important;
+  box-shadow: none;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__send-btn.ant-btn:not(:disabled):hover {
+  background: var(--dsh-brand-hover) !important;
+  color: var(--dsh-label-inverted) !important;
+}
+
+.pipe-product-ai-assistant .plugin-ai-assistant__send-btn.ant-btn:disabled {
+  background: var(--dsh-brand-dimmed) !important;
+  color: var(--dsh-label-caption) !important;
+}
+
+/* ==========================================================================
+   6. 页内 antd 控件向 DSH 收敛（主按钮近黑 / 次按钮发丝描边 / 链接用品牌蓝）
+   ========================================================================== */
+.pipe-product-ai-assistant .ant-btn {
+  border-radius: var(--dsh-radius-sm);
+  box-shadow: none;
+  font-weight: 500;
+}
+
+/* 注意：新建会话按钮虽然也带 .ant-btn-primary，但它的视觉是侧栏导航行，
+   必须在选择器里排除，否则会被这里的近黑填充覆盖（同特异性时后者生效）。 */
+.pipe-product-ai-assistant
+  .ant-btn-primary:not(.plugin-ai-assistant__send-btn):not(.pipe-ai-session-sidebar__new-btn) {
+  border-color: var(--dsh-brand);
+  background: var(--dsh-brand);
+  color: var(--dsh-label-inverted);
+}
+
+.pipe-product-ai-assistant
+  .ant-btn-primary:not(.plugin-ai-assistant__send-btn):not(.pipe-ai-session-sidebar__new-btn):not(:disabled):hover {
+  border-color: var(--dsh-brand-hover);
+  background: var(--dsh-brand-hover);
+  color: var(--dsh-label-inverted);
+}
+
+.pipe-product-ai-assistant .ant-btn-primary:disabled {
+  border-color: transparent;
+  background: var(--dsh-brand-dimmed);
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .ant-btn-default:not(:disabled):hover {
+  border-color: var(--dsh-border-l4);
+  background: var(--dsh-interactive-hover);
+  color: var(--dsh-label-primary);
+}
+
+.pipe-product-ai-assistant .ant-btn-text:not(:disabled):hover {
+  background: var(--dsh-interactive-hover);
+}
+
+.pipe-product-ai-assistant .ant-btn-link {
+  color: var(--dsh-blue);
+}
+
+.pipe-product-ai-assistant a:not(.ant-btn) {
+  color: var(--dsh-blue);
+}
+
+/* 内联代码 / 代码块：DSH 的中性灰阶 */
+.pipe-product-ai-assistant code {
+  border-radius: var(--dsh-radius-xs);
+  background: #f5f5f5;
+  color: var(--dsh-label-primary);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   7. 结果卡：创建 / 修改流水线与插件的「摘要 + 跳转」
+   --------------------------------------------------------------------------
+   原先这里内联整段 YAML、任务图和 Markdown 预览，信息量压过对话本身。
+   现在只留结论（名称、规模、校验、变更条数）+ 一个跳转入口，细节回编排页/开发页看。
+   ========================================================================== */
+.pipe-product-ai-assistant .pipe-ai-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--dsh-border-l1);
+  border-radius: var(--dsh-radius-md);
+  background: var(--dsh-sidebar-fill);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsh-blue);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome--saved .pipe-ai-outcome__dot {
+  background: var(--dsh-success);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome--warning .pipe-ai-outcome__dot {
+  background: var(--dsh-warn);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__kind {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-tertiary);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--dsh-label-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--dsh-radius-xs);
+  background: rgb(38 49 72 / 6%);
+  color: var(--dsh-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__meta--changes {
+  color: var(--dsh-label-secondary);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-warn-label);
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__suggest {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__confirm.ant-btn {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--dsh-blue);
+  font-size: 13px;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__link .anticon {
+  font-size: 11px;
+}
+
+.pipe-product-ai-assistant .pipe-ai-outcome__footnote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsh-label-caption);
+}
+
+/* ==========================================================================
+   8. 窄屏：与 DSH 一致地收掉正文两侧留白
+   ========================================================================== */
+@media (max-width: 900px) {
+  .pipe-product-ai-assistant .plugin-ai-assistant__chat {
+    padding: 20px 16px 8px;
+  }
+
+  .pipe-product-ai-assistant .plugin-ai-assistant__footer {
+    padding: 0 16px 16px;
+  }
+
+  .pipe-product-ai-assistant .plugin-ai-assistant__bubble--user {
+    max-width: 88%;
+  }
+}
+
+@media (max-width: 720px) {
+  .pipe-product-ai-assistant .pipe-ai-session-sidebar {
+    width: 200px;
+  }
+
+  .pipe-product-ai-assistant .plugin-ai-assistant__composer-hint {
+    display: none;
+  }
+}

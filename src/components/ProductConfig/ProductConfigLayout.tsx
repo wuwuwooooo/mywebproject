@@ -11,6 +11,7 @@ import { AiKnowledgeAuditPage } from '../Troubleshoot/AiKnowledgeAuditPage';
 import { AiModelConfigPage } from './AiModelConfigPage';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
+import { SystemSettings } from './SystemSettings';
 import { TagManagement } from './TagManagement';
 import { TemplateManagement } from './TemplateManagement';
 import '../../styles/productConfig.css';
@@ -76,6 +77,8 @@ export function ProductConfigLayout({
           <AiKnowledgeAuditPage />
         ) : activeKey === 'ai-model-config' ? (
           <AiModelConfigPage />
+        ) : activeKey === 'system-settings' ? (
+          <SystemSettings />
         ) : (
           <PlaceholderPage menuKey={activeKey} />
         )}

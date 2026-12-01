@@ -70,6 +70,15 @@ const Lazy = ({ children }: { children: ReactNode }) => (
 const PipelineHome = lazy(() =>
   import('./components/Pipeline/PipelineHome').then((m) => ({ default: m.PipelineHome })),
 );
+const RepoPipelineHome = lazy(() =>
+  import('./components/Pipeline/RepoPipelineHome').then((m) => ({ default: m.RepoPipelineHome })),
+);
+/** 需求走查用：内容切换器候选对比（挑组件时看） */
+const RepoPipelineModeSwitchVariants = lazy(() =>
+  import('./components/Pipeline/RepoPipelineModeSwitchVariants').then((m) => ({
+    default: m.RepoPipelineModeSwitchVariants,
+  })),
+);
 const PipeProductAiAssistantPage = lazy(() =>
   import('./components/PipeApp/PipeProductAiAssistantPage').then((m) => ({
     default: m.PipeProductAiAssistantPage,
@@ -104,6 +113,15 @@ function PipelineRoute() {
         onEditRequestConsumed={() => setEditRequest(null)}
         onStartFixInEditor={(req) => setEditRequest({ pipelineId: req.pipeline.id, fixRequest: req })}
       />
+    </Lazy>
+  );
+}
+
+/** 仓库级流水线：页面本身已在一个代码库的上下文里，不承接跨仓库深链 */
+function RepoPipelineRoute() {
+  return (
+    <Lazy>
+      <RepoPipelineHome />
     </Lazy>
   );
 }
@@ -180,6 +198,12 @@ export const router = createHashRouter([
     children: [
       { index: true, element: <Navigate to="/pipeline" replace /> },
       { path: 'pipeline', element: <PipelineRoute /> },
+      { path: 'repo-pipeline', element: <RepoPipelineRoute /> },
+      { path: 'repo-pipeline-variants', element: (
+        <Lazy>
+          <RepoPipelineModeSwitchVariants />
+        </Lazy>
+      ) },
       { path: 'pipe-ai', element: <PipeAiRoute /> },
       {
         path: 'approval',

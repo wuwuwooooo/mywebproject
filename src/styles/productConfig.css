@@ -165,6 +165,7 @@
 .product-config__content .plugin-dev,
 .product-config__content .ai-knowledge-audit,
 .product-config__content .ai-model-config,
+.product-config__content .system-settings,
 .product-config__content .config-management,
 .product-config__content .group-security {
   min-height: 100%;
