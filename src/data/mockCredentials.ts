@@ -15,8 +15,18 @@ export type CredentialScope = 'personal' | 'space' | 'enterprise';
  */
 export type CredentialCategory = 'gitlab' | 'svn' | 'gerrit' | 'generic';
 
-/** 通用凭证下的凭据形态 */
-export type CredentialForm = 'ssh_key' | 'username_password' | 'access_token' | 'ak_sk' | 'certificate';
+/**
+ * 通用凭证下的凭据形态。
+ * 前五种是平台内置的常见鉴权方式，字段固定；`custom` 是自定义：
+ * 字段名与内容都由用户按目标系统的要求自行增删，用于平台还没内置的鉴权方式。
+ */
+export type CredentialForm =
+  | 'ssh_key'
+  | 'username_password'
+  | 'access_token'
+  | 'ak_sk'
+  | 'certificate'
+  | 'custom';
 
 /** 凭证类型：决定需要填写的凭证内容字段。业务凭证直接取大类，通用凭证取形态 */
 export type CredentialType = 'gitlab' | 'svn' | 'gerrit' | CredentialForm;
@@ -47,8 +57,9 @@ export type CredentialVisibility = 'all' | 'groups';
 export interface Credential {
   id: string;
   /**
-   * 唯一标识：流水线任务里以 `${CREDEN_<key>}` 引用。
-   * 引用写法不带级别信息，因此 key 必须**全局唯一**（不能像名称那样只同级唯一）。
+   * 唯一标识：`CREDEN_<命名空间>_<标识>`，流水线任务里以 `${CREDEN_xxx}` 引用。
+   * 命名空间段由所属级别决定（个人=用户名、空间=空间标识、企业=企业标识），
+   * 创建时由平台拼好、不可编辑——所以不同人 / 不同空间的同名凭证不会互相占名。
    * 创建后不可修改——它是流水线的引用锚点，改了会静默断开已有引用。
    */
   key: string;
@@ -56,8 +67,16 @@ export interface Credential {
   name: string;
   type: CredentialType;
   scope: CredentialScope;
+  /**
+   * 归属空间（仅空间级凭证有值）：
+   * 管理页汇总的是「当前用户可见的多个空间」的凭证，所以归属必须落在凭证上，
+   * 它同时决定标识的命名空间段，并作为列表的筛选条件。
+   */
+  spaceKey?: string;
   description: string;
   createdBy: string;
+  /** 最近一次维护这条凭证的人（轮换、改授权都算） */
+  updatedBy: string;
   createdAt: string;
   updatedAt: string;
   /** 已配置的内容字段名。明文不落前端，仅用于展示「已配置」态 */
@@ -65,6 +84,18 @@ export interface Credential {
   visibility: CredentialVisibility;
   /** visibility=groups 时有值，存流水线分组 id */
   visibleGroups?: string[];
+  /**
+   * 可使用的空间（仅企业级有意义）：
+   * 企业凭证默认对所有空间开放；勾选后只在所选空间内可用。
+   */
+  visibleSpaces?: string[];
+  /**
+   * 服务地址（可选）：这条凭证用于访问哪个服务。
+   * 填写后，引用该凭证的任务默认按这个地址访问，插件里不必再填一遍；
+   * 留空表示不在这里定死地址，由插件自己填写（或按插件内置的默认地址）。
+   * 它是配置元信息、不是密钥：不参与加密，列表与详情照常展示。
+   */
+  serviceUrl?: string;
 }
 
 export interface CredentialInput {
@@ -73,11 +104,17 @@ export interface CredentialInput {
   name: string;
   type: CredentialType;
   scope: CredentialScope;
+  /** 仅空间级需要：归属空间，决定命名空间段 */
+  spaceKey?: string;
   description: string;
   visibility: CredentialVisibility;
   visibleGroups?: string[];
+  /** 仅企业级：可使用的空间；留空表示全部空间 */
+  visibleSpaces?: string[];
   /** 本次新输入的内容字段；空值表示沿用已有配置（编辑态） */
   secrets: Record<string, string>;
+  /** 本次维护的服务地址；空串表示「不维护」，清空即移除 */
+  serviceUrl?: string;
 }
 
 /* ========================================================================== *
@@ -97,16 +134,24 @@ export const CREDENTIAL_SCOPE_DESC: Record<CredentialScope, string> = {
   personal:
     '仅你本人可见与引用，可在你有权访问的任意流水线中使用；任何人（包括空间管理员）都无法查看其内容。',
   space:
-    '由空间管理员统一维护，可授权给本空间的流水线分组使用；适合测试环境账号、团队共用的部署密钥。',
+    '由各空间管理员各自维护；本页汇总当前用户可见的多个空间凭证，可按所属空间筛选。适合测试环境账号、团队共用的部署密钥。',
   enterprise:
     '由企业管理员统一维护，可授权给任意空间的流水线分组使用；适合生产环境、统一制品库等不受空间边界限制的凭证。',
 };
 
+/** 各层级的归属展示；空间级不写死某一个空间（多空间汇总），由所选筛选决定文案 */
 export const CREDENTIAL_SCOPE_OWNER: Record<CredentialScope, string> = {
   personal: '本人',
-  space: '研发效能空间',
+  space: '各空间自行维护',
   enterprise: 'osc 企业',
 };
+
+/** 列表「归属」列与提示条共用：凭证归属到谁 */
+export function credentialOwnerText(item: Pick<Credential, 'scope' | 'spaceKey'>): string {
+  if (item.scope === 'personal') return CREDENTIAL_SCOPE_OWNER.personal;
+  if (item.scope === 'space') return credentialSpaceName(item.spaceKey);
+  return CREDENTIAL_SCOPE_OWNER.enterprise;
+}
 
 /** 大类标签 */
 export const CREDENTIAL_CATEGORY_LABEL: Record<CredentialCategory, string> = {
@@ -123,6 +168,7 @@ export const CREDENTIAL_FORM_LABEL: Record<CredentialForm, string> = {
   access_token: '访问令牌',
   ak_sk: 'AK/SK',
   certificate: '证书',
+  custom: '自定义',
 };
 
 /** 两种凭证大类的说明（表单里选中后展示） */
@@ -143,6 +189,7 @@ export const CREDENTIAL_TYPE_LABEL: Record<CredentialType, string> = {
   access_token: '访问令牌',
   ak_sk: 'AK/SK',
   certificate: '证书',
+  custom: '自定义',
 };
 
 /** 带大类前缀的完整标签（详情页用） */
@@ -155,6 +202,7 @@ export const CREDENTIAL_TYPE_FULL_LABEL: Record<CredentialType, string> = {
   access_token: '通用凭证 · 访问令牌',
   ak_sk: '通用凭证 · AK/SK',
   certificate: '通用凭证 · 证书',
+  custom: '通用凭证 · 自定义',
 };
 
 /** 类型说明：说明该类型凭证会被用到哪些场景 */
@@ -167,6 +215,7 @@ export const CREDENTIAL_TYPE_USAGE: Record<CredentialType, string> = {
   access_token: '调用代码托管平台 OpenAPI、Webhook 鉴权',
   ak_sk: '云厂商对象存储与云资源的密钥对',
   certificate: 'HTTPS 双向认证、Webhook 签名校验',
+  custom: '平台未内置的鉴权方式，按目标系统的要求自行定义字段名与内容',
 };
 
 /** 一级下拉：凭证大类 */
@@ -203,87 +252,359 @@ export const CREDENTIAL_VISIBILITY_LABEL: Record<CredentialVisibility, string> =
 };
 
 /* ========================================================================== *
- *  唯一标识与引用写法                                                          *
+ *  服务地址（可选）                                                            *
+ *                                                                             *
+ *  凭证解决「用什么身份访问」，服务地址解决「访问谁」。地址属于配置信息、不是     *
+ *  密钥，所以不加密，列表与详情照常展示。两条取向：                              *
+ *    填了 → 地址挂在这条凭证上，引用它的任务不必再填一遍，也避免同一个服务在      *
+ *           多条流水线里被写成不同地址；                                        *
+ *    留空 → 不在这里定死地址，由插件自己填写（或按插件内置的默认地址）。          *
+ *  凭证与地址是一对一：一条凭证只服务一个地址，换环境请建新凭证，                *
+ *  否则同一条凭证会被两类任务按不同预期使用。                                   *
  * ========================================================================== */
 
+/** 服务地址最长位数 */
+export const CREDENTIAL_SERVICE_URL_MAX = 255;
+
 /**
- * 标识前缀：标识本身强制携带，即 key = `CREDEN_sitRepo`，
- * 任务里再包一层写成 `${CREDEN_sitRepo}`。
+ * 服务地址的合法写法：
+ *   https://gitlab.example.com:8443/path   协议 + 主机（可带端口与路径）
+ *   gitlab.example.com:8080                裸主机（可带端口与路径）
+ *   ssh://git@10.0.12.8:22                 非 HTTP 协议照写
+ *   git@github.com:osc/demo.git            SCP 式写法（SSH 拉库常见）
+ * 只拦「含空格」与「既不像地址也不像主机」的随手输入，不设协议白名单——
+ * 自建服务的端口、路径、非 HTTP 协议都要能原样写进来。
  */
-export const CREDENTIAL_KEY_PREFIX = 'CREDEN_';
+export const CREDENTIAL_SERVICE_URL_PATTERN =
+  /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/\S+|[A-Za-z0-9][A-Za-z0-9.-]*(?::\d+)?(?:\/\S*)?|[^\s@/]+@[^\s/:]+(?::\S+)?)$/;
 
-/** 标识本体（去掉前缀后的部分）：字母、数字、下划线，不能以数字开头 */
-export const CREDENTIAL_KEY_BODY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,57}$/;
+/** 服务地址的取向说明：表单 Tooltip、列表列头、详情共用同一份文案 */
+export const CREDENTIAL_SERVICE_URL_HINT =
+  '可选。填写后，引用该凭证的任务默认按这个地址访问服务，插件里不必再填一遍；留空则由插件自己填写地址。服务地址不是密钥，不加密，列表与详情照常展示。';
 
-/** 保留字：避免与系统参数、常见写法混淆 */
-export const CREDENTIAL_KEY_RESERVED = ['PATH', 'HOME', 'USER', 'PWD', 'SHELL', 'TRUE', 'FALSE'];
+/** 未维护服务地址时的展示文案（列表 / 详情共用） */
+export const CREDENTIAL_SERVICE_URL_EMPTY = '由插件填写';
 
-/** 容忍用户连前缀一起粘贴：剥掉前缀取本体 */
-export function extractKeyBody(raw: string): string {
-  const trimmed = raw.trim();
-  return trimmed.startsWith(CREDENTIAL_KEY_PREFIX)
-    ? trimmed.slice(CREDENTIAL_KEY_PREFIX.length)
-    : trimmed;
-}
-
-/** 组装完整标识：强制加上 CREDEN_ 前缀 */
-export function composeCredentialKey(body: string): string {
-  return `${CREDENTIAL_KEY_PREFIX}${body.trim()}`;
-}
-
-/** 完整引用写法：标识已含前缀，这里只包 ${} */
-export function formatCredentialRef(key: string): string {
-  return `\${${key}}`;
-}
-
-/** 校验标识本体（不含前缀），返回错误文案；合法返回 null */
-export function validateKeyBody(body: string): string | null {
-  const trimmed = body.trim();
-  if (!trimmed) return '请输入唯一标识';
-  if (!CREDENTIAL_KEY_BODY_PATTERN.test(trimmed)) {
-    return `前缀后的部分仅支持字母、数字、下划线，且不能以数字开头，最长 58 位`;
+/** 校验服务地址；返回错误文案，留空（不维护）返回 null */
+export function validateCredentialServiceUrl(raw: string): string | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
+  if (trimmed.length > CREDENTIAL_SERVICE_URL_MAX) {
+    return `服务地址不超过 ${CREDENTIAL_SERVICE_URL_MAX} 个字符`;
   }
-  if (CREDENTIAL_KEY_RESERVED.includes(trimmed.toUpperCase())) {
-    return `「${trimmed}」是系统保留字，请更换`;
+  if (/\s/.test(trimmed)) return '服务地址不能包含空格';
+  if (!CREDENTIAL_SERVICE_URL_PATTERN.test(trimmed)) {
+    return '请填写完整的服务地址，如 https://gitlab.example.com 或 10.0.12.8:22';
   }
   return null;
 }
 
-/** 校验完整标识（含前缀） */
-export function validateCredentialKey(key: string): string | null {
-  const trimmed = key.trim();
-  if (!trimmed) return '请输入唯一标识';
-  if (!trimmed.startsWith(CREDENTIAL_KEY_PREFIX)) {
-    return `唯一标识必须以 ${CREDENTIAL_KEY_PREFIX} 开头`;
-  }
-  return validateKeyBody(trimmed.slice(CREDENTIAL_KEY_PREFIX.length));
+/** 归一化服务地址：去掉首尾空格；空串按「不维护」处理，存 undefined 而不是空字符串 */
+export function normalizeCredentialServiceUrl(raw?: string): string | undefined {
+  const trimmed = String(raw ?? '').trim();
+  return trimmed || undefined;
 }
 
-/** 全局唯一校验：跨级别，因为引用写法里不带级别 */
+/* ========================================================================== *
+ *  唯一标识与命名空间                                                          *
+ *                                                                             *
+ *  标识格式：<命名空间>_<标识>，任务里写 ${{pipeline.credential.<标识>}} 引用。    *
+ *  CREDEN_ 前缀已取消——凭证改挂在 pipeline. 下，前缀由引用写法承担，          *
+ *  标识里再带一层前缀就变成 CREDEN_ 与 pipeline. 两个前缀叠加。                 *
+ *  命名空间段由所属级别决定，平台拼好、用户不可编辑：                             *
+ *    个人 = 用户名      osc-admin → oscadmin                                   *
+ *    空间 = 空间标识    rdspace                                                *
+ *    企业 = 企业标识    osc                                                    *
+ *  两个片段都只保留字母与数字，其他符号自动剔除。                                *
+ *  唯一性：整串标识全局唯一（落库时对 key 建唯一索引）。命名空间已经写进标识里，    *
+ *  所以不同人 / 不同空间的同名凭证不会互相占名；这条约束额外挡住的是「旧格式标识    *
+ *  恰好与新格式标识字面相同」这种历史数据重叠。                                  *
+ *  约束：三个命名空间段必须互不相同（用户名净化后不得等于空间标识或企业标识），     *
+ *  否则解析没有唯一解——平台需要在创建用户 / 空间 / 企业时校验。                   *
+ * ========================================================================== */
+
+/** 凭证引用的固定写法：${{pipeline.credential.<标识>}} */
+export const CREDENTIAL_REF_PREFIX = 'pipeline.credential.';
+
+/**
+ * 旧标识的 CREDEN_ 前缀，只用于「解析时剥掉」。
+ * 新标识不再带它——凭证改挂 pipeline. 下，前缀由引用写法承担；
+ * 保留这个常量是为了让旧标识（如 CREDEN_sitRepo）仍能被正确拆解。
+ */
+export const LEGACY_KEY_PREFIX = 'CREDEN_';
+
+/** 命名空间段与标识段之间的分隔符 */
+export const CREDENTIAL_NS_SEPARATOR = '_';
+
+/** 标识段最长位数 */
+export const CREDENTIAL_SLUG_MAX = 40;
+
+/** 片段净化：只保留字母与数字，其余符号一律剔除 */
+export const CREDENTIAL_PART_STRIP_PATTERN = /[^A-Za-z0-9]/g;
+
+/** 单个片段（命名空间段 / 标识段）的合法形态 */
+export const CREDENTIAL_PART_PATTERN = /^[A-Za-z0-9]+$/;
+
+/** 保留字：避免与系统参数、常见写法混淆 */
+export const CREDENTIAL_KEY_RESERVED = ['PATH', 'HOME', 'USER', 'PWD', 'SHELL', 'TRUE', 'FALSE'];
+
+/** 剔除片段里的非法字符：只保留字母与数字 */
+export function sanitizeCredentialPart(raw: string): string {
+  return String(raw ?? '').replace(CREDENTIAL_PART_STRIP_PATTERN, '');
+}
+
+/** 命名空间的来源：用户名 / 空间标识 / 企业标识 */
+export interface CredentialScopeIdentity {
+  scope: CredentialScope;
+  /** 原始标识，用于说明「命名空间是从哪来的」 */
+  identifier: string;
+  /** 命名空间段：原始标识剔除非法字符后的结果 */
+  namespace: string;
+  /** 来源说明，展示在表单与详情里 */
+  source: string;
+}
+
+export const CREDENTIAL_SCOPE_IDENTITIES: Record<CredentialScope, CredentialScopeIdentity> = {
+  personal: {
+    scope: 'personal',
+    identifier: 'osc-admin',
+    namespace: sanitizeCredentialPart('osc-admin'),
+    source: '登录用户名',
+  },
+  space: {
+    scope: 'space',
+    identifier: 'rdspace',
+    namespace: sanitizeCredentialPart('rdspace'),
+    source: '空间标识',
+  },
+  enterprise: {
+    scope: 'enterprise',
+    identifier: 'osc',
+    namespace: sanitizeCredentialPart('osc'),
+    source: '企业标识',
+  },
+};
+
+export const CREDENTIAL_SCOPE_IDENTITY_LIST = CREDENTIAL_SCOPES.map(
+  (scope) => CREDENTIAL_SCOPE_IDENTITIES[scope],
+);
+
+/* ========================================================================== *
+ *  空间清单（空间级凭证的归属）                                                 *
+ *                                                                             *
+ *  空间级凭证由各空间管理员各自维护，管理页会把「当前用户可见的多个空间」的凭证    *
+ *  汇总在一起看，所以：                                                         *
+ *    ① 空间级凭证必须带 spaceKey（归属空间），列表要能看到、能按它筛选；          *
+ *    ② 命名空间段取所属空间的标识——不同空间的同名凭证也因此不会互相占名；        *
+ *    ③ 提示条里不能再写死某一个空间，只能写「全部空间 / 当前筛选的空间」。        *
+ * ========================================================================== */
+
+export interface CredentialSpaceOption {
+  /** 空间标识，同时是空间级凭证命名空间的来源 */
+  value: string;
+  label: string;
+}
+
+export const CREDENTIAL_SPACE_OPTIONS: CredentialSpaceOption[] = [
+  { value: 'rdspace', label: '研发效能空间' },
+  { value: 'pipespace', label: 'Pipe 项目空间' },
+  { value: 'walkthrough', label: 'pipe产品走查_备用空间' },
+];
+
+/** 空间标识 → 空间名（列表、提示条、权限管理共用） */
+export function credentialSpaceName(spaceKey?: string): string {
+  if (!spaceKey) return '—';
+  return CREDENTIAL_SPACE_OPTIONS.find((item) => item.value === spaceKey)?.label ?? spaceKey;
+}
+
+/** 空间标识 → 命名空间段（净化后只保留字母数字） */
+export function credentialSpaceNamespace(spaceKey?: string): string {
+  const raw = spaceKey ?? CREDENTIAL_SPACE_OPTIONS[0].value;
+  return sanitizeCredentialPart(raw);
+}
+
+/** 标识格式说明：页面、表单、参数说明共用同一份文案 */
+export const CREDENTIAL_KEY_FORMAT_TEXT = '<命名空间>_<标识>';
+
+/**
+ * 取某级别的命名空间段。
+ * 个人 = 用户名、企业 = 企业标识；空间 = **所属空间**的标识（多空间汇总，必须显式传）。
+ */
+export function credentialNamespaceOf(scope: CredentialScope, spaceKey?: string): string {
+  if (scope === 'space') return credentialSpaceNamespace(spaceKey);
+  return CREDENTIAL_SCOPE_IDENTITIES[scope].namespace;
+}
+
+/** 命名空间的来源说明：写清这一段是从哪儿来的 */
+export function credentialNamespaceSource(scope: CredentialScope, spaceKey?: string): string {
+  if (scope === 'space') {
+    return `所属空间「${credentialSpaceName(spaceKey)}」的标识 ${credentialSpaceNamespace(spaceKey)}`;
+  }
+  const identity = CREDENTIAL_SCOPE_IDENTITIES[scope];
+  return `${identity.source}「${identity.identifier}」`;
+}
+
+export interface ParsedCredentialKey {
+  /** 命名空间段；旧格式标识没有命名空间 */
+  namespace: string | null;
+  /** 由命名空间反查到的级别；旧格式为 null */
+  scope: CredentialScope | null;
+  /** 空间级标识反查到的归属空间；个人 / 企业 / 旧格式为 undefined */
+  spaceKey?: string;
+  /** 标识段 */
+  slug: string;
+  /** 是否旧格式标识（命名空间规则之前创建，仍可正常引用） */
+  legacy: boolean;
+}
+
+/**
+ * 拆解标识：容忍用户粘贴的各种写法
+ *   ${{pipeline.credential.osc_giteeCodeToken}} / pipeline.credential.osc_giteeCodeToken
+ *   osc_giteeCodeToken / giteeCodeToken
+ *   ${CREDEN_osc_giteeCodeToken} / CREDEN_osc_giteeCodeToken（旧写法，前缀剥掉）
+ */
+export function parseCredentialKey(key: string): ParsedCredentialKey {
+  let trimmed = String(key ?? '')
+    .trim()
+    .replace(/^\$?\{\{?/, '')
+    .replace(/\}\}?$/, '')
+    .trim();
+  // 新写法带 pipeline.credential. 前缀，先剥一层
+  if (trimmed.startsWith(CREDENTIAL_REF_PREFIX)) {
+    trimmed = trimmed.slice(CREDENTIAL_REF_PREFIX.length).trim();
+  }
+  // 旧写法带 CREDEN_ 前缀，也剥一层，剩下的才是命名空间段 + 标识段
+  const body = trimmed.startsWith(LEGACY_KEY_PREFIX)
+    ? trimmed.slice(LEGACY_KEY_PREFIX.length)
+    : trimmed;
+
+  // 命名空间候选：个人 / 企业各一个，空间按空间清单逐个排（空间标识必须互不相同）
+  const candidates: { namespace: string; scope: CredentialScope; spaceKey?: string }[] = [
+    {
+      namespace: CREDENTIAL_SCOPE_IDENTITIES.personal.namespace,
+      scope: 'personal',
+    },
+    ...CREDENTIAL_SPACE_OPTIONS.map((space) => ({
+      namespace: credentialSpaceNamespace(space.value),
+      scope: 'space' as CredentialScope,
+      spaceKey: space.value,
+    })),
+    {
+      namespace: CREDENTIAL_SCOPE_IDENTITIES.enterprise.namespace,
+      scope: 'enterprise',
+    },
+  ];
+
+  for (const candidate of candidates) {
+    const head = `${candidate.namespace}${CREDENTIAL_NS_SEPARATOR}`;
+    if (body.startsWith(head) && body.length > head.length) {
+      return {
+        namespace: candidate.namespace,
+        scope: candidate.scope,
+        spaceKey: candidate.spaceKey,
+        slug: body.slice(head.length),
+        legacy: false,
+      };
+    }
+  }
+
+  return { namespace: null, scope: null, slug: body, legacy: true };
+}
+
+/** 组装完整标识：<命名空间>_<标识>，两个片段都做净化 */
+export function composeCredentialKey(
+  scope: CredentialScope,
+  slug: string,
+  spaceKey?: string,
+): string {
+  const namespace = credentialNamespaceOf(scope, spaceKey);
+  return `${namespace}${CREDENTIAL_NS_SEPARATOR}${sanitizeCredentialPart(slug)}`;
+}
+
+
+/** 完整引用写法：${{pipeline.credential.<标识>}}，前缀由这里加，标识本身不再带前缀 */
+export function formatCredentialRef(key: string): string {
+  const parsed = parseCredentialKey(key);
+  const id = parsed.legacy
+    ? parsed.slug
+    : `${parsed.namespace}${CREDENTIAL_NS_SEPARATOR}${parsed.slug}`;
+  return `\${{${CREDENTIAL_REF_PREFIX}${id}}}`;
+}
+
+/**
+ * 校验标识段（命名空间之后的字母数字部分），返回错误文案；合法返回 null。
+ * 非法符号不报错、由 sanitizeCredentialPart 直接剔除，这里只拦住「剔除后为空」与超长。
+ */
+export function validateCredentialSlug(raw: string): string | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '请输入唯一标识';
+  const cleaned = sanitizeCredentialPart(trimmed);
+  if (!cleaned) return '标识只支持字母和数字，请至少输入 1 位';
+  if (cleaned.length > CREDENTIAL_SLUG_MAX) {
+    return `标识（字母数字）不超过 ${CREDENTIAL_SLUG_MAX} 位，其他符号已自动剔除`;
+  }
+  if (CREDENTIAL_KEY_RESERVED.includes(cleaned.toUpperCase())) {
+    return `「${cleaned}」是保留字，请更换`;
+  }
+  return null;
+}
+
+/** 校验完整标识（含命名空间段）；旧写法带前缀的先剥前缀再判 */
+export function validateCredentialKey(key: string): string | null {
+  const trimmed = String(key ?? '').trim();
+  if (!trimmed) return '请输入唯一标识';
+  const parsed = parseCredentialKey(trimmed);
+  if (parsed.legacy) {
+    return `标识缺少命名空间段，格式为 ${CREDENTIAL_KEY_FORMAT_TEXT}`;
+  }
+  return validateCredentialSlug(parsed.slug);
+}
+
+/**
+ * 从「用户可能粘贴的任何写法」里取出标识段：
+ * ${CREDEN_osc_giteeCodeToken} / CREDEN_osc_giteeCodeToken / osc_giteeCodeToken / giteeCodeToken
+ * 都得到 giteeCodeToken。
+ */
+export function extractKeySlug(raw: string): string {
+  return sanitizeCredentialPart(parseCredentialKey(raw).slug);
+}
+
+/**
+ * 唯一性校验：整串标识全局唯一，与数据库上 key 的唯一索引同一口径。
+ * 命名空间已经写进标识里，所以不同人 / 不同空间的同名凭证不会互相占名；
+ * 这条约束额外挡住的是「旧格式标识恰好与新格式标识字面相同」的历史重叠。
+ */
 export function isCredentialKeyTaken(key: string, excludeId?: string): boolean {
-  const trimmed = key.trim();
+  const trimmed = String(key ?? '').trim();
   return credentialsStore.some((item) => item.key === trimmed && item.id !== excludeId);
 }
 
-/** 由名称推导一个建议标识（含前缀），仅在「标识」留空时兜底 */
-export function suggestCredentialKey(name: string, scope: CredentialScope): string {
-  const scopePrefix = scope === 'personal' ? 'my' : scope === 'space' ? 'spc' : 'ent';
-  const ascii = name
-    .replace(/[^\w\s]/g, '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  const body = ascii.length > 0 ? ascii.map((w) => w[0].toUpperCase() + w.slice(1)).join('') : '';
-  const base = body ? `${scopePrefix}${body}` : `${scopePrefix}Cred`;
-  // 保证首字母小写、只留合法字符
-  const normalized = base.replace(/[^A-Za-z0-9_]/g, '');
-  let candidate = normalized.charAt(0).toLowerCase() + normalized.slice(1);
-  if (!CREDENTIAL_KEY_BODY_PATTERN.test(candidate)) candidate = `${scopePrefix}Cred`;
-  // 撞了就加序号
+/** 由名称推导一个建议标识段（不含命名空间），仅在「标识」留空时兜底 */
+export function suggestCredentialSlug(
+  name: string,
+  scope: CredentialScope,
+  spaceKey?: string,
+): string {
+  // 名称里能进标识的只有 ASCII 字母数字；纯中文名推不出内容，退回中性兜底
+  const tokens = String(name ?? '').match(/[A-Za-z0-9]+/g) ?? [];
+  let candidate = sanitizeCredentialPart(
+    tokens
+      .map((token) =>
+        token === token.toUpperCase() ? token : token[0].toUpperCase() + token.slice(1),
+      )
+      .join(''),
+  );
+  if (!candidate || !CREDENTIAL_PART_PATTERN.test(candidate)) candidate = 'cred';
+  // 预留加序号的位置，避免超长
+  if (candidate.length > CREDENTIAL_SLUG_MAX - 2) {
+    candidate = candidate.slice(0, CREDENTIAL_SLUG_MAX - 2);
+  }
+  // 同一命名空间内撞名就加序号
   let seq = 1;
-  let result = composeCredentialKey(candidate);
-  while (isCredentialKeyTaken(result)) {
-    result = composeCredentialKey(`${candidate}${++seq}`);
+  let result = candidate;
+  while (isCredentialKeyTaken(composeCredentialKey(scope, result, spaceKey))) {
+    seq += 1;
+    result = `${candidate}${seq}`;
   }
   return result;
 }
@@ -380,7 +701,37 @@ export const CREDENTIAL_TYPE_FIELDS: Record<CredentialType, CredentialFieldDef[]
       placeholder: '-----BEGIN PRIVATE KEY-----',
     },
   ],
+  /* 自定义：字段由用户在表单里增删，这里不预置 */
+  custom: [],
 };
+
+/** 自定义形态的字段名约束：字母开头，可带数字、下划线、中划线、点 */
+export const CUSTOM_SECRET_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/;
+
+/** 校验自定义字段名，返回错误文案；合法返回 null */
+export function validateCustomSecretKey(raw: string): string | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '请填写字段名';
+  if (trimmed.length > 64) return '字段名不超过 64 个字符';
+  if (!CUSTOM_SECRET_KEY_PATTERN.test(trimmed)) {
+    return '字段名以字母开头，只支持字母、数字、下划线、中划线和点';
+  }
+  return null;
+}
+
+/**
+ * 凭证的内容字段清单：
+ * 内置形态按类型取固定字段；自定义形态按该凭证已配置的字段名动态生成。
+ * 表单与详情抽屉共用，避免两处各写一套判断。
+ */
+export function credentialFieldDefs(
+  item: Pick<Credential, 'type' | 'secretFields'>,
+): CredentialFieldDef[] {
+  if (item.type === 'custom') {
+    return item.secretFields.map((name) => ({ name, label: name }));
+  }
+  return CREDENTIAL_TYPE_FIELDS[item.type];
+}
 
 /**
  * 「指定分组」的候选流水线分组。
@@ -408,178 +759,273 @@ const INITIAL_CREDENTIALS: Credential[] = [
   /* ------------------------------ 企业级 ------------------------------ */
   {
     id: 'cred-ent-01',
-    key: 'CREDEN_enterpriseGiteeToken',
+    key: 'osc_giteeCodeToken',
     name: 'Gitee Code 平台令牌',
     type: 'access_token',
     scope: 'enterprise',
     description: '用于读取企业内全部仓库信息、回写 PR 检查结论',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-06-12 10:20:00',
     updatedAt: '2026-09-28 14:02:00',
     secretFields: ['token'],
+    serviceUrl: 'https://gitee.com',
     visibility: 'all',
   },
   {
     id: 'cred-ent-02',
-    key: 'CREDEN_enterpriseJfrogAccount',
+    key: 'osc_jfrogAccount',
     name: 'JFrog 制品库账号',
     type: 'username_password',
     scope: 'enterprise',
     description: '企业统一 Maven / NPM 私服账号，制品拉取与上传共用',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-05-08 09:34:00',
     updatedAt: '2026-08-19 11:15:00',
     secretFields: ['username', 'password'],
+    serviceUrl: 'https://jfrog.osc.example.com',
+    // 限定可用空间：只在研发效能空间与 Pipe 项目空间里能被引用
+    visibleSpaces: ['rdspace', 'pipespace'],
     visibility: 'all',
   },
   {
     id: 'cred-ent-03',
-    key: 'CREDEN_enterpriseProdDeployKey',
+    key: 'osc_prodDeployKey',
     name: '生产环境部署私钥',
     type: 'ssh_key',
     scope: 'enterprise',
     description: '生产集群免密部署，按安全要求定期轮换',
     createdBy: 'zhaoliu',
+    updatedBy: 'zhaoliu',
     createdAt: '2026-01-15 16:40:00',
     updatedAt: '2026-10-30 09:26:00',
     secretFields: ['username', 'privateKey'],
+    serviceUrl: 'ssh://deploy@prod-bastion.example.com:22',
+    visibleSpaces: ['rdspace'],
     visibility: 'groups',
     visibleGroups: ['grp-ops', 'grp-dev'],
   },
   {
     id: 'cred-ent-04',
-    key: 'CREDEN_enterpriseOssArchiveAk',
+    key: 'osc_ossArchiveAk',
     name: '对象存储 AK（归档）',
     type: 'ak_sk',
     scope: 'enterprise',
     description: '构建产物归档到对象存储，key 已停用待替换',
     createdBy: 'wangwu',
+    updatedBy: 'wangwu',
     createdAt: '2025-12-04 13:52:00',
     updatedAt: '2026-10-20 00:05:00',
     secretFields: ['accessKeyId', 'secretAccessKey'],
+    serviceUrl: 'https://oss-cn-hangzhou.example.com',
     visibility: 'all',
   },
 
   {
     id: 'cred-ent-05',
-    key: 'CREDEN_enterpriseGerritAccount',
+    key: 'osc_gerritAccount',
     name: 'Gerrit 评审仓账号',
     type: 'gerrit',
     scope: 'enterprise',
     description: '评审仓代码拉取，历史流水线沿用',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-02-19 10:12:00',
     updatedAt: '2026-08-06 15:48:00',
     secretFields: ['username', 'httpPassword'],
+    // 与流水线源里 Gerrit 的候选地址同一台站点，避免两处各写一个域名
+    serviceUrl: 'https://gerrit.example.com:8443',
     visibility: 'all',
   },
 
   /* ------------------------------ 空间级 ------------------------------ */
+  /**
+   * 旧格式标识（命名空间规则之前创建）：不带命名空间段，仍可正常引用。
+   * 平台保留它只为不打断已有流水线——新建凭证必须带命名空间。
+   * 流水线演示、全局变量默认值都引用了它，正是为了覆盖「旧标识照旧可用」这条路径。
+   */
   {
     id: 'cred-spc-01',
-    key: 'CREDEN_sitRepo',
+    key: 'sitRepo',
     name: '测试环境 SSH 密钥',
     type: 'ssh_key',
     scope: 'space',
+    spaceKey: 'rdspace',
     description: '测试集群部署与日志拉取',
     createdBy: 'zhangsan',
+    updatedBy: 'zhangsan',
     createdAt: '2026-07-02 10:08:00',
     updatedAt: '2026-09-14 15:33:00',
     secretFields: ['username', 'privateKey', 'passphrase'],
+    /*
+     * 刻意不维护服务地址：同一条测试密钥会被部署、日志拉取等多个任务引用，
+     * 各自指向的机器不同，地址交给插件（任务）自己填写——
+     * 这条就是「留空即由插件填写」那条路径的样例。
+     */
     visibility: 'all',
   },
   {
     id: 'cred-spc-02',
-    key: 'CREDEN_spaceSwrAccount',
+    key: 'rdspace_swrAccount',
     name: '镜像仓库账号（SWR）',
     type: 'username_password',
     scope: 'space',
+    spaceKey: 'rdspace',
     description: '镜像构建后推送至空间专属镜像仓',
     createdBy: 'lisi',
+    updatedBy: 'zhangsan',
     createdAt: '2026-07-18 14:22:00',
     updatedAt: '2026-10-09 10:11:00',
     secretFields: ['username', 'password'],
+    serviceUrl: 'https://swr.rdspace.example.com',
     visibility: 'all',
   },
   {
     id: 'cred-spc-03',
-    key: 'CREDEN_spaceFeishuSignCert',
+    key: 'rdspace_feishuSignCert',
     name: '飞书机器人签名证书',
     type: 'certificate',
     scope: 'space',
+    spaceKey: 'rdspace',
     description: '流水线结果通知推送的签名校验',
     createdBy: 'wangwu',
+    updatedBy: 'wangwu',
     createdAt: '2026-08-21 09:15:00',
     updatedAt: '2026-10-28 16:20:00',
     secretFields: ['certContent', 'privateKey'],
+    serviceUrl: 'https://open.feishu.cn',
     visibility: 'groups',
     visibleGroups: ['grp-yaml'],
   },
   {
     id: 'cred-spc-04',
-    key: 'CREDEN_spaceLegacyGitlabToken',
+    key: 'rdspace_legacyGitlabToken',
     name: '旧版 GitLab 令牌',
     type: 'gitlab',
     scope: 'space',
+    spaceKey: 'rdspace',
     description: '历史仓库迁移遗留，待确认后可删除',
     createdBy: 'sunqi',
+    updatedBy: 'sunqi',
     createdAt: '2026-03-11 11:02:00',
     updatedAt: '2026-09-30 00:03:00',
     secretFields: ['username', 'privateToken'],
+    serviceUrl: 'https://gitlab.example.com',
     visibility: 'all',
   },
   {
     id: 'cred-spc-05',
-    key: 'CREDEN_spaceSvnAccount',
+    key: 'rdspace_svnAccount',
     name: 'SVN 主干检出账号',
     type: 'svn',
     scope: 'space',
+    spaceKey: 'rdspace',
     description: '老项目 SVN 仓库代码拉取，仍在日常运行',
     createdBy: 'lisi',
+    updatedBy: 'lisi',
     createdAt: '2025-11-26 09:44:00',
     updatedAt: '2026-07-30 14:08:00',
     secretFields: ['username', 'password'],
+    serviceUrl: 'https://svn.example.com/repos',
+    visibility: 'all',
+  },
+  /* 自定义形态：字段名由用户自己定，平台只负责加密存储与注入 */
+  {
+    id: 'cred-spc-06',
+    key: 'rdspace_customOssAuth',
+    name: '对象存储自定义鉴权',
+    type: 'custom',
+    scope: 'space',
+    spaceKey: 'rdspace',
+    description: '对方只给了地址 + bucket + AK/SK：地址填在「服务地址」，其余三项才是内容字段',
+    createdBy: 'wangwu',
+    updatedBy: 'wangwu',
+    createdAt: '2026-11-05 10:22:00',
+    updatedAt: '2026-11-18 14:35:00',
+    // 地址从自定义内容字段里拿出来单列：它不是密钥，没必要跟着内容一起加密、一起隐藏
+    serviceUrl: 'https://oss-rdspace.example.com',
+    secretFields: ['bucket', 'accessKeyId', 'secretAccessKey'],
     visibility: 'all',
   },
 
+  {
+    id: 'cred-spc-07',
+    key: 'pipespace_npmToken',
+    name: 'NPM 私服令牌',
+    type: 'access_token',
+    scope: 'space',
+    spaceKey: 'pipespace',
+    description: 'Pipe 项目空间私有 npm 源发布令牌，按季度轮换',
+    createdBy: 'zhangsan',
+    updatedBy: 'zhangsan',
+    createdAt: '2026-08-12 10:40:00',
+    updatedAt: '2026-11-10 15:22:00',
+    secretFields: ['token'],
+    serviceUrl: 'https://npm.pipespace.example.com',
+    visibility: 'groups',
+    visibleGroups: ['grp-pipe', 'grp-yaml'],
+  },
+  {
+    id: 'cred-spc-08',
+    key: 'walkthrough_sonarToken',
+    name: 'Sonar 扫描令牌',
+    type: 'access_token',
+    scope: 'space',
+    spaceKey: 'walkthrough',
+    description: '走查备用空间的代码扫描令牌，只给走查流水线用',
+    createdBy: 'lisi',
+    updatedBy: 'wangwu',
+    createdAt: '2026-09-18 09:20:00',
+    updatedAt: '2026-11-21 11:05:00',
+    secretFields: ['token'],
+    serviceUrl: 'https://sonar.walkthrough.example.com',
+    visibility: 'all',
+  },
   /* ------------------------------ 个人级 ------------------------------ */
   {
     id: 'cred-per-01',
-    key: 'CREDEN_myDebugKey',
+    key: 'oscadmin_debugKey',
     name: '我的调试密钥',
     type: 'ssh_key',
     scope: 'personal',
     description: '本地联调用，仅个人验证流水线时使用',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-09-02 17:26:00',
     updatedAt: '2026-10-22 09:40:00',
     secretFields: ['username', 'privateKey'],
+    // 调试密钥按次指向不同的联调机器，同样留空、由插件填写
     visibility: 'all',
   },
   {
     id: 'cred-per-02',
-    key: 'CREDEN_myGiteeToken',
+    key: 'oscadmin_giteeToken',
     name: '个人 Gitee 令牌',
     type: 'access_token',
     scope: 'personal',
     description: '临时验证私有仓库拉取',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-10-12 10:30:00',
     updatedAt: '2026-10-12 10:30:00',
     secretFields: ['token'],
+    serviceUrl: 'https://gitee.com',
     visibility: 'all',
   },
   {
     id: 'cred-per-03',
-    key: 'CREDEN_myTempTestAccount',
+    key: 'oscadmin_tempTestAccount',
     name: '临时测试账号',
     type: 'username_password',
     scope: 'personal',
     description: '上游测试环境临时账号，由对方统一维护',
     createdBy: 'osc-admin',
+    updatedBy: 'osc-admin',
     createdAt: '2026-11-01 09:08:00',
     updatedAt: '2026-11-01 09:08:00',
     secretFields: ['username', 'password'],
+    serviceUrl: 'http://test-upstream.example.com:8080',
     visibility: 'all',
   },
 ];
@@ -616,21 +1062,42 @@ export function isCredentialNameTaken(scope: CredentialScope, name: string, excl
   );
 }
 
-function collectSecretFields(input: CredentialInput): string[] {
-  return Object.entries(input.secrets)
-    .filter(([, value]) => value.trim().length > 0)
-    .map(([key]) => key);
+/**
+ * 本次提交后的内容字段清单（顺序即展示顺序）。
+ *
+ * 提交上来的 secrets 里「出现过的字段名」= 本次保留的字段：值非空表示填了新内容，
+ * 值为空表示沿用已有内容（编辑态）；没出现在 secrets 里的原字段视为被移除。
+ * 自定义形态的增删字段靠的就是这条规则。
+ */
+function resolveSecretFields(input: CredentialInput, current?: Credential): string[] {
+  const previous = new Set(current?.secretFields ?? []);
+  return Object.keys(input.secrets).filter(
+    (name) => (input.secrets[name] ?? '').trim().length > 0 || previous.has(name),
+  );
 }
 
 export function addCredential(input: CredentialInput): Credential {
   const name = input.name.trim();
   const key = input.key.trim();
 
+  // 空间级凭证必须有归属空间：命名空间段取的就是它，缺了拼不出标识
+  if (input.scope === 'space' && !input.spaceKey) {
+    throw new Error('请选择所属空间');
+  }
+
   const keyError = validateCredentialKey(key);
   if (keyError) throw new Error(keyError);
-  // 标识全局唯一：引用写法里不带级别，无法靠级别消歧
+  // 命名空间必须与所属级别（空间级还要与所属空间）一致：串了就会解析到别人的命名空间
+  const parsed = parseCredentialKey(key);
+  const expectedNamespace = credentialNamespaceOf(input.scope, input.spaceKey);
+  if (parsed.namespace !== expectedNamespace) {
+    throw new Error(
+      `${CREDENTIAL_SCOPE_LABEL[input.scope]}的命名空间是 ${expectedNamespace}${CREDENTIAL_NS_SEPARATOR}，标识不匹配`,
+    );
+  }
+  // 整串唯一：命名空间已在标识里，跨级别不会互相占名；这里挡的是与旧格式标识字面重叠
   if (isCredentialKeyTaken(key)) {
-    throw new Error(`唯一标识「${key}」已被占用，请更换（需全局唯一）`);
+    throw new Error(`唯一标识「${key}」已被占用，请更换`);
   }
   if (isCredentialNameTaken(input.scope, name)) {
     throw new Error(`当前级别下已存在名为「${name}」的凭证`);
@@ -642,15 +1109,21 @@ export function addCredential(input: CredentialInput): Credential {
     name,
     type: input.type,
     scope: input.scope,
+    spaceKey: input.scope === 'space' ? input.spaceKey : undefined,
     description: input.description.trim(),
-    createdBy: 'osc-admin',
+    createdBy: CREDENTIAL_SCOPE_IDENTITIES.personal.identifier,
+    updatedBy: CREDENTIAL_SCOPE_IDENTITIES.personal.identifier,
     createdAt: nowText(),
     updatedAt: nowText(),
-    secretFields: collectSecretFields(input),
+    secretFields: resolveSecretFields(input),
     // 个人凭证恒为「仅本人」，不参与分组授权
     visibility: input.scope === 'personal' ? 'all' : input.visibility,
     visibleGroups:
       input.scope !== 'personal' && input.visibility === 'groups' ? input.visibleGroups : undefined,
+    // 只有企业凭证能限定可用空间
+    visibleSpaces: input.scope === 'enterprise' ? input.visibleSpaces : undefined,
+    // 服务地址可选：为空即「不维护」，由插件自己填写
+    serviceUrl: normalizeCredentialServiceUrl(input.serviceUrl),
   };
   credentialsStore = [created, ...credentialsStore];
   return { ...created };
@@ -661,23 +1134,65 @@ export function updateCredential(id: string, input: CredentialInput): Credential
   if (index < 0) throw new Error('凭证不存在');
   const current = credentialsStore[index];
   const name = input.name.trim();
+  // 标识里已经编码了所属级别的命名空间，跨级别只能新建凭证，不能原地改
+  if (input.scope !== current.scope) {
+    throw new Error('标识中已包含所属级别（命名空间），创建后不能跨级别迁移，请新建凭证');
+  }
+  if (current.scope === 'space' && input.spaceKey && input.spaceKey !== current.spaceKey) {
+    throw new Error('标识里已包含所属空间，创建后不能跨空间迁移，请新建凭证');
+  }
   if (isCredentialNameTaken(current.scope, name, id)) {
     throw new Error(`当前级别下已存在名为「${name}」的凭证`);
   }
-  const nextSecrets = collectSecretFields(input);
   const updated: Credential = {
     ...current,
-    // key 不可改：它是流水线里的引用锚点，改了会静默断开已有引用
+    // key 与所属空间都不可改：它们是引用锚点与命名空间来源
     name,
-    scope: input.scope,
+    type: input.type,
     description: input.description.trim(),
+    updatedBy: CREDENTIAL_SCOPE_IDENTITIES.personal.identifier,
     updatedAt: nowText(),
-    // 内容留空表示沿用原配置
-    secretFields: nextSecrets.length > 0 ? nextSecrets : current.secretFields,
+    // 提交里出现的字段保留（内容留空即沿用原配置），没出现过的字段视为移除
+    secretFields: resolveSecretFields(input, current),
     // 个人凭证恒为「仅本人」，不参与分组授权
-    visibility: input.scope === 'personal' ? 'all' : input.visibility,
+    visibility: current.scope === 'personal' ? 'all' : input.visibility,
     visibleGroups:
-      input.scope !== 'personal' && input.visibility === 'groups' ? input.visibleGroups : undefined,
+      current.scope !== 'personal' && input.visibility === 'groups' ? input.visibleGroups : undefined,
+    // 只有企业凭证能限定可用空间
+    visibleSpaces: current.scope === 'enterprise' ? input.visibleSpaces : undefined,
+    // 服务地址每次提交都整体覆盖：清空即从「挂在凭证上」退回「由插件填写」
+    serviceUrl: normalizeCredentialServiceUrl(input.serviceUrl),
+  };
+  credentialsStore = [
+    ...credentialsStore.slice(0, index),
+    updated,
+    ...credentialsStore.slice(index + 1),
+  ];
+  return { ...updated };
+}
+
+/**
+ * 权限管理（列表「更多 → 权限管理」）：
+ * 只改授权范围（可见范围 / 授权分组 / 可用空间），不碰凭证内容，
+ * 与「编辑凭证」分开，避免为了加一个分组把整表单翻一遍。
+ */
+export function updateCredentialPermission(
+  id: string,
+  patch: Pick<Credential, 'visibility'> & Pick<Credential, 'visibleGroups' | 'visibleSpaces'>,
+): Credential {
+  const index = credentialsStore.findIndex((item) => item.id === id);
+  if (index < 0) throw new Error('凭证不存在');
+  const current = credentialsStore[index];
+  if (current.scope === 'personal') {
+    throw new Error('个人凭证仅创建者本人可用，不支持授权');
+  }
+  const updated: Credential = {
+    ...current,
+    visibility: patch.visibility,
+    visibleGroups: patch.visibility === 'groups' ? patch.visibleGroups : undefined,
+    visibleSpaces: current.scope === 'enterprise' ? patch.visibleSpaces : undefined,
+    updatedBy: CREDENTIAL_SCOPE_IDENTITIES.personal.identifier,
+    updatedAt: nowText(),
   };
   credentialsStore = [
     ...credentialsStore.slice(0, index),

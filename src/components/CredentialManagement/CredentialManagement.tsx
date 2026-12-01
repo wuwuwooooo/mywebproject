@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   Button,
-  Drawer,
   Dropdown,
   Empty,
   Input,
@@ -10,7 +9,6 @@ import {
   Select,
   Space,
   Table,
-  Tag,
   Tooltip,
   message,
 } from 'antd';
@@ -26,28 +24,38 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import {
+  CREDENTIAL_KEY_FORMAT_TEXT,
   CREDENTIAL_SCOPES,
   CREDENTIAL_SCOPE_DESC,
+  CREDENTIAL_REF_PREFIX,
   CREDENTIAL_SCOPE_LABEL,
   CREDENTIAL_SCOPE_OWNER,
-  CREDENTIAL_TYPE_FIELDS,
+  CREDENTIAL_SPACE_OPTIONS,
+  CREDENTIAL_SERVICE_URL_EMPTY,
+  CREDENTIAL_SERVICE_URL_HINT,
   CREDENTIAL_TYPE_FILTER_GROUPS,
-  CREDENTIAL_TYPE_FULL_LABEL,
   CREDENTIAL_TYPE_LABEL,
   CREDENTIAL_VISIBILITY_LABEL,
   addCredential,
   countCredentialsByScope,
+  credentialSpaceName,
   deleteCredential,
   formatCredentialRef,
   groupNameOf,
   listCredentials,
+  parseCredentialKey,
   updateCredential,
+  updateCredentialPermission,
   type Credential,
   type CredentialInput,
   type CredentialScope,
   type CredentialType,
 } from '../../data/mockCredentials';
 import { CredentialFormModal } from './CredentialFormModal';
+import {
+  CredentialPermissionModal,
+  type CredentialPermissionPatch,
+} from './CredentialPermissionModal';
 import '../../styles/credentialManagement.css';
 
 /** 级别切换值：all 表示全部 */
@@ -62,6 +70,8 @@ const SCOPE_TAG_CLASS: Record<CredentialScope, string> = {
 export function CredentialManagement() {
   const [items, setItems] = useState<Credential[]>(() => listCredentials());
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
+  /** 所属空间筛选：空间级凭证是多空间汇总，必须能按归属空间收窄 */
+  const [spaceFilter, setSpaceFilter] = useState<string | undefined>();
   const [keyword, setKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState<CredentialType | undefined>();
   const [currentPage, setCurrentPage] = useState(1);
@@ -72,7 +82,9 @@ export function CredentialManagement() {
   const [formScope, setFormScope] = useState<CredentialScope>('personal');
   const [saving, setSaving] = useState(false);
 
-  const [detailItem, setDetailItem] = useState<Credential | null>(null);
+  /** 权限管理：只改授权，不改内容 */
+  const [permissionItem, setPermissionItem] = useState<Credential | null>(null);
+  const [permissionSaving, setPermissionSaving] = useState(false);
 
   const counts = useMemo(() => countCredentialsByScope(), [items]);
 
@@ -121,12 +133,18 @@ export function CredentialManagement() {
         (item) =>
           item.name.toLowerCase().includes(q) ||
           item.key.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q),
+          item.description.toLowerCase().includes(q) ||
+          (item.serviceUrl ?? '').toLowerCase().includes(q) ||
+          credentialSpaceName(item.spaceKey).toLowerCase().includes(q),
       );
     }
     if (typeFilter) result = result.filter((item) => item.type === typeFilter);
+    if (spaceFilter) result = result.filter((item) => item.spaceKey === spaceFilter);
     return result;
-  }, [scopedItems, keyword, typeFilter]);
+  }, [scopedItems, keyword, typeFilter, spaceFilter]);
+
+  /** 新增空间级凭证时默认落在当前筛选的空间上（没筛选就取第一个空间） */
+  const defaultSpaceKey = spaceFilter ?? CREDENTIAL_SPACE_OPTIONS[0].value;
 
   const openCreate = () => {
     setEditingItem(null);
@@ -162,6 +180,22 @@ export function CredentialManagement() {
     }
   };
 
+  const handlePermissionSubmit = async (patch: CredentialPermissionPatch) => {
+    if (!permissionItem) return;
+    setPermissionSaving(true);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    try {
+      updateCredentialPermission(permissionItem.id, patch);
+      message.success(`「${permissionItem.name}」的权限已更新`);
+      setPermissionItem(null);
+      refresh();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setPermissionSaving(false);
+    }
+  };
+
   const handleDelete = (record: Credential) => {
     Modal.confirm({
       title: '确认删除该凭证？',
@@ -187,8 +221,8 @@ export function CredentialManagement() {
         <div className="credential-management__name-cell">
           <span
             className="credential-management__name"
-            onClick={() => setDetailItem(record)}
-            title={name}
+            onClick={() => openEdit(record)}
+            title="点击编辑该凭证"
           >
             {name}
           </span>
@@ -201,26 +235,43 @@ export function CredentialManagement() {
       ),
     },
     {
-      title: '唯一标识',
-      dataIndex: 'key',
-      width: 190,
-      render: (key: string) => (
-        <span className="credential-management__key-cell">
-          <span className="credential-management__key" title={key}>
-            {key}
-          </span>
-          <Tooltip title={`复制引用写法 ${formatCredentialRef(key)}`}>
-            <button
-              type="button"
-              className="credential-management__key-copy"
-              aria-label="复制引用写法"
-              onClick={() => void handleCopyRef(key)}
-            >
-              <CopyOutlined />
-            </button>
-          </Tooltip>
-        </span>
+      /* 标识格式说明放在列头上：用户盯着这串东西发愣的位置就在这儿 */
+      title: (
+        <Tooltip
+          title={`格式 ${CREDENTIAL_KEY_FORMAT_TEXT}：命名空间取自归属方（个人=用户名，空间=所属空间标识，企业=企业标识），标识段只支持字母和数字；任务里写 \${{${CREDENTIAL_REF_PREFIX}<标识>}} 引用`}
+        >
+          <span className="credential-management__col-tip">唯一标识</span>
+        </Tooltip>
       ),
+      dataIndex: 'key',
+      width: 240,
+      render: (key: string) => {
+        const parsed = parseCredentialKey(key);
+        return (
+          <span className="credential-management__key-cell">
+            <span className="credential-management__key" title={key}>
+              {key}
+            </span>
+            {parsed.legacy ? (
+              <Tooltip
+                title={`命名空间规则之前创建的旧标识，仍可正常引用；新建凭证请使用 ${CREDENTIAL_KEY_FORMAT_TEXT}`}
+              >
+                <span className="credential-management__key-legacy">遗留</span>
+              </Tooltip>
+            ) : null}
+            <Tooltip title={`复制引用写法 ${formatCredentialRef(key)}`}>
+              <button
+                type="button"
+                className="credential-management__key-copy"
+                aria-label="复制引用写法"
+                onClick={() => void handleCopyRef(key)}
+              >
+                <CopyOutlined />
+              </button>
+            </Tooltip>
+          </span>
+        );
+      },
     },
     {
       title: '凭证类型',
@@ -229,6 +280,26 @@ export function CredentialManagement() {
       render: (type: CredentialType) => (
         <span className="credential-management__type">{CREDENTIAL_TYPE_LABEL[type]}</span>
       ),
+    },
+    {
+      /* 地址不是密钥，所以照常展示：它决定这条凭证去访问哪个服务 */
+      title: (
+        <Tooltip title={CREDENTIAL_SERVICE_URL_HINT}>
+          <span className="credential-management__col-tip">服务地址</span>
+        </Tooltip>
+      ),
+      dataIndex: 'serviceUrl',
+      width: 200,
+      render: (serviceUrl?: string) =>
+        serviceUrl ? (
+          <span className="credential-management__addr" title={serviceUrl}>
+            {serviceUrl}
+          </span>
+        ) : (
+          <Tooltip title="未维护服务地址：引用这条凭证的任务按各插件自己填写的地址访问">
+            <span className="credential-management__muted">{CREDENTIAL_SERVICE_URL_EMPTY}</span>
+          </Tooltip>
+        ),
     },
     {
       title: '级别',
@@ -241,41 +312,66 @@ export function CredentialManagement() {
       ),
     },
     {
+      /* 空间级凭证是多空间汇总，归属空间要单独成列，并作为筛选条件 */
+      title: (
+        <Tooltip title="空间级凭证的归属空间；个人 / 企业级凭证没有归属空间">
+          <span className="credential-management__col-tip">所属空间</span>
+        </Tooltip>
+      ),
+      dataIndex: 'spaceKey',
+      width: 130,
+      render: (_: unknown, record) =>
+        record.scope === 'space' ? (
+          <span className="credential-management__space">{credentialSpaceName(record.spaceKey)}</span>
+        ) : (
+          <span className="credential-management__muted">—</span>
+        ),
+    },
+    {
       title: '可见范围',
       dataIndex: 'visibility',
-      width: 180,
+      width: 170,
       render: (visibility: Credential['visibility'], record) => {
         if (record.scope === 'personal') {
           return <span className="credential-management__muted">仅本人</span>;
         }
         const groups = record.visibleGroups ?? [];
-        if (visibility === 'groups') {
-          return (
-            <Tooltip title={groups.map(groupNameOf).join('、') || '未选择分组'}>
-              <span className="credential-management__muted">
-                指定分组（{groups.length}）
-              </span>
-            </Tooltip>
-          );
-        }
+        const spaces = record.visibleSpaces ?? [];
         return (
-          <Tooltip title="所有流水线均可引用">
-            <span className="credential-management__muted">
-              {CREDENTIAL_VISIBILITY_LABEL[visibility]}
-            </span>
-          </Tooltip>
+          <div className="credential-management__scope-cell">
+            {visibility === 'groups' ? (
+              <Tooltip title={groups.map(groupNameOf).join('、') || '未选择分组'}>
+                <span className="credential-management__muted">指定分组（{groups.length}）</span>
+              </Tooltip>
+            ) : (
+              <Tooltip title="该级别范围内所有流水线均可引用">
+                <span className="credential-management__muted">
+                  {CREDENTIAL_VISIBILITY_LABEL[visibility]}
+                </span>
+              </Tooltip>
+            )}
+            {record.scope === 'enterprise' && spaces.length > 0 ? (
+              <Tooltip title={spaces.map(credentialSpaceName).join('、')}>
+                <span className="credential-management__sub">限 {spaces.length} 个空间</span>
+              </Tooltip>
+            ) : null}
+          </div>
         );
       },
     },
     {
-      title: '更新人',
-      dataIndex: 'createdBy',
-      width: 110,
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updatedAt',
-      width: 170,
+      /* 更新人 + 更新时间合成一列两行：这两项总是一起看，各占一列太奢侈 */
+      title: '维护信息',
+      key: 'maintain',
+      width: 150,
+      render: (_, record) => (
+        <div className="credential-management__maint">
+          <span title={`更新人 ${record.updatedBy}`}>{record.updatedBy}</span>
+          <span className="credential-management__maint-time" title={record.updatedAt}>
+            {record.updatedAt}
+          </span>
+        </div>
+      ),
     },
     {
       title: '操作',
@@ -283,9 +379,12 @@ export function CredentialManagement() {
       width: 110,
       fixed: 'right',
       render: (_, record) => {
+        /* 「编辑」只留在外层：更多里只放不常用动作，避免同一动作出现两次 */
         const menuItems = [
-          { key: 'edit', label: '编辑' },
-          { type: 'divider' as const, key: 'divider' },
+          ...(record.scope === 'personal'
+            ? []
+            : [{ key: 'permission', label: '权限管理' }]),
+          ...(record.scope === 'personal' ? [] : [{ type: 'divider' as const, key: 'divider' }]),
           { key: 'delete', label: '删除', danger: true },
         ];
 
@@ -301,7 +400,7 @@ export function CredentialManagement() {
                 items: menuItems,
                 onClick: ({ key, domEvent }) => {
                   domEvent.stopPropagation();
-                  if (key === 'edit') openEdit(record);
+                  if (key === 'permission') setPermissionItem(record);
                   if (key === 'delete') handleDelete(record);
                 },
               }}
@@ -322,6 +421,15 @@ export function CredentialManagement() {
     })),
   ];
 
+  /** 空间级提示条里的归属：说了「全部空间」就不该写死某一个空间 */
+  const spaceOwnerText =
+    scopeFilter === 'space'
+      ? `归属：${spaceFilter ? credentialSpaceName(spaceFilter) : '全部空间（可按所属空间筛选）'}`
+      : `归属：${CREDENTIAL_SCOPE_OWNER[scopeFilter === 'personal' ? 'personal' : 'enterprise']}`;
+
+  /** 所属空间筛选只在「全部」或「空间」级别下有意义 */
+  const spaceFilterVisible = scopeFilter === 'all' || scopeFilter === 'space';
+
   return (
     <div className="credential-management">
       <div className="credential-management__panel">
@@ -330,7 +438,7 @@ export function CredentialManagement() {
           <div className="credential-management__title-row">
             <h2 className="credential-management__title">
               凭证管理
-              <Tooltip title="凭证统一由平台加密存储，流水线通过凭证名称引用，明文不会出现在 YAML、日志与页面中。">
+              <Tooltip title="内容由平台加密存储，页面不回显明文；流水线按唯一标识引用，运行时自动注入鉴权信息。服务地址不是密钥，照常展示；留空表示由插件自己填写。凭证不提供查看入口，点名称或「编辑」直接进编辑态。">
                 <InfoCircleOutlined className="credential-management__title-tip" />
               </Tooltip>
             </h2>
@@ -338,16 +446,6 @@ export function CredentialManagement() {
               刷新
             </Button>
           </div>
-          <p className="credential-management__intro">
-            凭证按归属分为三级：
-            <b>个人凭证</b>仅本人可用，<b>空间凭证</b>可授权给本空间的流水线分组，<b>企业凭证</b>可授权给任意空间的分组。级别越高，可授权的范围越大，维护责任也越高。
-            每条凭证都有一个
-            <b>全局唯一标识</b>，流水线任务里写 <code className="credential-management__intro-code">${'{'}CREDEN_标识{'}'}</code> 即可引用，平台在运行时自动注入鉴权信息。
-          </p>
-          <p className="credential-management__intro">
-            类型分两类：<b>代码托管业务凭证</b>（GitLab / SVN / Gerrit）因历史流水线沿用而保留，凭证内容与平台绑定；
-            <b>通用凭证</b>再按凭据形态细分 SSH 私钥 / 用户名密码 / 访问令牌 / AK-SK / 证书，适用于任意第三方系统接入，新建建议优先使用。
-          </p>
         </div>
 
         {/* 级别切换 */}
@@ -356,6 +454,8 @@ export function CredentialManagement() {
             value={scopeFilter}
             onChange={(value) => {
               setScopeFilter(value as ScopeFilter);
+              // 切级别时清掉空间筛选：切到个人 / 企业级后它没有意义
+              if (value !== 'all' && value !== 'space') setSpaceFilter(undefined);
               setCurrentPage(1);
             }}
             options={scopeSegmentedOptions}
@@ -366,9 +466,7 @@ export function CredentialManagement() {
           <div className="credential-management__scope-hint">
             <LockOutlined className="credential-management__scope-hint-icon" />
             <span>{CREDENTIAL_SCOPE_DESC[scopeFilter]}</span>
-            <span className="credential-management__scope-hint-owner">
-              归属：{CREDENTIAL_SCOPE_OWNER[scopeFilter]}
-            </span>
+            <span className="credential-management__scope-hint-owner">{spaceOwnerText}</span>
           </div>
         ) : null}
 
@@ -377,7 +475,7 @@ export function CredentialManagement() {
           <div className="credential-management__filters">
             <Input
               className="credential-management__search"
-              placeholder="搜索凭证名称、标识或描述"
+              placeholder="搜索凭证名称、标识、描述、服务地址或所属空间"
               prefix={<SearchOutlined className="credential-management__search-icon" />}
               value={keyword}
               allowClear
@@ -398,12 +496,26 @@ export function CredentialManagement() {
                 setCurrentPage(1);
               }}
             />
-            {keyword || typeFilter ? (
+            {spaceFilterVisible ? (
+              <Select
+                className="credential-management__filter-select"
+                placeholder="所属空间"
+                allowClear
+                value={spaceFilter}
+                options={CREDENTIAL_SPACE_OPTIONS}
+                onChange={(value) => {
+                  setSpaceFilter(value);
+                  setCurrentPage(1);
+                }}
+              />
+            ) : null}
+            {keyword || typeFilter || spaceFilter ? (
               <Button
                 type="link"
                 onClick={() => {
                   setKeyword('');
                   setTypeFilter(undefined);
+                  setSpaceFilter(undefined);
                   setCurrentPage(1);
                 }}
               >
@@ -427,7 +539,7 @@ export function CredentialManagement() {
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
                 description={
-                  keyword || typeFilter
+                  keyword || typeFilter || spaceFilter
                     ? '未找到匹配的凭证'
                     : '暂无凭证，点击「新建凭证」开始配置'
                 }
@@ -446,7 +558,7 @@ export function CredentialManagement() {
               setPageSize(size);
             },
           }}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 1440 }}
         />
       </div>
 
@@ -454,6 +566,7 @@ export function CredentialManagement() {
         open={formOpen}
         editingItem={editingItem}
         defaultScope={formScope}
+        defaultSpaceKey={defaultSpaceKey}
         allowedScopes={CREDENTIAL_SCOPES}
         saving={saving}
         onCancel={() => {
@@ -463,130 +576,13 @@ export function CredentialManagement() {
         onSubmit={(input) => void handleSubmit(input)}
       />
 
-      <Drawer
-        title="凭证详情"
-        open={Boolean(detailItem)}
-        onClose={() => setDetailItem(null)}
-        width={640}
-        className="credential-detail"
-      >
-        {detailItem ? (
-          <div className="credential-detail__body">
-            <div className="credential-detail__head">
-              <h3 className="credential-detail__name">{detailItem.name}</h3>
-              <div className="credential-detail__head-tags">
-                <span
-                  className={`credential-management__scope-tag ${
-                    SCOPE_TAG_CLASS[detailItem.scope]
-                  }`}
-                >
-                  {CREDENTIAL_SCOPE_LABEL[detailItem.scope]}
-                </span>
-              </div>
-            </div>
-
-            <dl className="credential-detail__meta">
-              <div>
-                <dt>凭证 ID</dt>
-                <dd className="credential-detail__mono">{detailItem.id}</dd>
-              </div>
-              <div>
-                <dt>唯一标识</dt>
-                <dd className="credential-detail__mono">{detailItem.key}</dd>
-              </div>
-              <div className="credential-detail__meta-wide">
-                <dt>任务中引用</dt>
-                <dd>
-                  <button
-                    type="button"
-                    className="credential-management__ref-code"
-                    title="点击复制"
-                    onClick={() => void handleCopyRef(detailItem.key)}
-                  >
-                    {formatCredentialRef(detailItem.key)}
-                    <CopyOutlined className="credential-management__ref-code-copy" />
-                  </button>
-                </dd>
-              </div>
-              <div>
-                <dt>凭证类型</dt>
-                <dd>{CREDENTIAL_TYPE_FULL_LABEL[detailItem.type]}</dd>
-              </div>
-              <div>
-                <dt>归属</dt>
-                <dd>{CREDENTIAL_SCOPE_OWNER[detailItem.scope]}</dd>
-              </div>
-              <div className={detailItem.scope === 'personal' ? undefined : 'credential-detail__meta-wide'}>
-                <dt>可见范围</dt>
-                <dd>
-                  {detailItem.scope === 'personal' ? (
-                    '仅本人'
-                  ) : detailItem.visibility === 'groups' ? (
-                    <>
-                      指定分组（{(detailItem.visibleGroups ?? []).length}）
-                      <span className="credential-detail__group-list">
-                        {(detailItem.visibleGroups ?? []).map((id) => (
-                          <Tag key={id} className="credential-detail__group-tag">
-                            {groupNameOf(id)}
-                          </Tag>
-                        ))}
-                      </span>
-                    </>
-                  ) : (
-                    CREDENTIAL_VISIBILITY_LABEL.all
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>创建信息</dt>
-                <dd>
-                  {detailItem.createdBy} · {detailItem.createdAt}
-                </dd>
-              </div>
-              <div className="credential-detail__meta-wide">
-                <dt>描述</dt>
-                <dd>{detailItem.description || '—'}</dd>
-              </div>
-            </dl>
-
-            <div className="credential-detail__section-title">凭证内容</div>
-            <div className="credential-detail__secrets">
-              {CREDENTIAL_TYPE_FIELDS[detailItem.type].map((field) => {
-                const configured = detailItem.secretFields.includes(field.name);
-                return (
-                  <div key={field.name} className="credential-detail__secret-row">
-                    <span className="credential-detail__secret-label">{field.label}</span>
-                    <span
-                      className={`credential-detail__secret-value${
-                        configured ? '' : ' credential-detail__secret-value--empty'
-                      }`}
-                    >
-                      {configured ? (
-                        <>
-                          <LockOutlined /> 已配置（加密存储，不可查看）
-                        </>
-                      ) : (
-                        '未配置'
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="credential-detail__footer">
-              <Button
-                onClick={() => {
-                  setDetailItem(null);
-                  openEdit(detailItem);
-                }}
-              >
-                编辑凭证
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Drawer>
+      <CredentialPermissionModal
+        open={Boolean(permissionItem)}
+        item={permissionItem}
+        saving={permissionSaving}
+        onCancel={() => setPermissionItem(null)}
+        onSubmit={(patch) => void handlePermissionSubmit(patch)}
+      />
     </div>
   );
 }

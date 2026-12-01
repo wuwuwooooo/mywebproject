@@ -1,3 +1,15 @@
+/**
+ * 主机纳管与分组（产品配置 → 资源管理 → 主机管理）
+ *
+ * 口径（改数据前先读）：
+ * 1. `HOSTS` 是主机清单的**唯一权威来源**：分组数量、环境分布、资源池主机数全部由它派生，
+ *    不再另存一份计数（旧版把「所有主机 17」写死在 `HOST_GROUPS` 里，加一台主机计数就撒谎）。
+ * 2. `updatedAt` = 最近一次心跳 / 状态更新时间：真实实现由 agent 心跳写入，原型给固定值，
+ *    保证列表刷新不跳动；离线主机的心跳时间停在掉线那一刻。
+ * 3. `poolIds` 外键指向 `HOST_RESOURCE_POOLS`，主机详情按它展示所属资源池；
+ *    `os` 由 agent 上报，纳管完成前为空（界面统一显示「—」），不要为原型编造系统版本。
+ */
+
 export type ScheduleStrategy = 'lowest_cpu' | 'round_robin' | 'least_tasks';
 
 export type HostEnvironment = 'test' | 'staging' | 'production';
@@ -25,11 +37,19 @@ export interface HostResourcePool {
 /** @deprecated use HostResourcePool */
 export type HostTag = HostResourcePool;
 
+/** 主机分组：只有分组本体与描述，数量一律 `countHostsByGroup(hosts)` 实时派生 */
 export interface HostGroup {
   id: string;
   name: string;
-  count: number;
+  /** 分组描述：只在分组编辑抽屉里维护；列表行 hover 时作为补充说明 */
+  description?: string;
 }
+
+/**
+ * 系统分组「未分配主机组」：不可重命名、不可删除。
+ * 删除任一分组时，组内主机一律回落到这里——主机不能因为分组被删就从列表里消失。
+ */
+export const UNASSIGNED_GROUP_ID = 'unassigned';
 
 export interface Host {
   id: string;
@@ -38,10 +58,13 @@ export interface Host {
   groupId: string;
   groupName: string;
   environment: HostEnvironment;
+  /** agent 上报的操作系统；纳管完成前为空串 */
   os: string;
   poolIds: string[];
   runningTasks: number;
   maxConcurrency: number;
+  /** 最近一次心跳 / 状态更新时间 */
+  updatedAt: string;
 }
 
 export const SCHEDULE_STRATEGY_LABEL: Record<ScheduleStrategy, string> = {
@@ -111,12 +134,31 @@ export const HOST_RESOURCE_POOLS: HostResourcePool[] = [
 export const HOST_TAGS = HOST_RESOURCE_POOLS;
 
 export const HOST_GROUPS: HostGroup[] = [
-  { id: 'all', name: '所有主机', count: 17 },
-  { id: 'unassigned', name: '未分配主机组', count: 0 },
-  { id: 'cloudIde', name: 'cloudIde', count: 0 },
-  { id: 'scan', name: 'Scan海关环境主机组', count: 2 },
-  { id: 'proxima', name: 'proxima', count: 4 },
-  { id: 'repo', name: 'Gitee-Repo', count: 4 },
+  {
+    id: UNASSIGNED_GROUP_ID,
+    name: '未分配主机组',
+    description: '尚未指定归属的主机默认落在这里；新纳管主机未选分组时也进这里。',
+  },
+  {
+    id: 'cloudIde',
+    name: 'cloudIde',
+    description: 'CloudIDE 代码空间的执行节点，仅供代码空间相关任务调度。',
+  },
+  {
+    id: 'scan',
+    name: 'Scan海关环境主机组',
+    description: '代码扫描（Scan）海关环境专用节点，承接扫描类 CPU 密集任务。',
+  },
+  {
+    id: 'proxima',
+    name: 'proxima',
+    description: 'proxima 项目的构建与测试节点，测试 / 准生产环境共用。',
+  },
+  {
+    id: 'repo',
+    name: 'Gitee-Repo',
+    description: 'Gitee-Repo 生产与准生产部署节点，承载正式发布任务。',
+  },
 ];
 
 export const HOSTS: Host[] = [
@@ -131,6 +173,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-prod', 'pool-deploy'],
     runningTasks: 1,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:03',
   },
   {
     id: 'c3d4e5f6-a7b8-4901-b234-567890bcdef0',
@@ -143,6 +186,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-prod', 'pool-ci'],
     runningTasks: 0,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:07',
   },
   {
     id: 'd4e5f6a7-b8c9-4012-c345-678901cdef01',
@@ -155,6 +199,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-test', 'pool-ci', 'pool-scan'],
     runningTasks: 2,
     maxConcurrency: 4,
+    updatedAt: '2026-11-24 14:11:58',
   },
   {
     id: 'e5f6a7b8-c9d0-4123-d456-789012def012',
@@ -167,6 +212,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-test', 'pool-deploy'],
     runningTasks: 0,
     maxConcurrency: 3,
+    updatedAt: '2026-11-21 09:03:41',
   },
   {
     id: 'f6a7b8c9-d0e1-4234-e567-890123ef0123',
@@ -179,6 +225,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-scan', 'pool-ci'],
     runningTasks: 3,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:11',
   },
   {
     id: 'a7b8c9d0-e1f2-4345-f678-901234f01234',
@@ -191,6 +238,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-scan'],
     runningTasks: 1,
     maxConcurrency: 2,
+    updatedAt: '2026-11-24 14:12:05',
   },
   {
     id: 'b8c9d0e1-f2a3-4456-a789-012345012345',
@@ -203,6 +251,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-gpu', 'pool-ci'],
     runningTasks: 1,
     maxConcurrency: 2,
+    updatedAt: '2026-11-24 14:11:52',
   },
   {
     id: 'c9d0e1f2-a3b4-4567-b890-123456123456',
@@ -215,6 +264,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-test', 'pool-gpu'],
     runningTasks: 0,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:00',
   },
   {
     id: 'd0e1f2a3-b4c5-4678-c901-234567234567',
@@ -227,6 +277,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-test', 'pool-deploy'],
     runningTasks: 0,
     maxConcurrency: 3,
+    updatedAt: '2026-11-20 18:47:12',
   },
   {
     id: 'e1f2a3b4-c5d6-4789-d012-345678345678',
@@ -239,6 +290,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-ci'],
     runningTasks: 1,
     maxConcurrency: 4,
+    updatedAt: '2026-11-24 14:11:47',
   },
   {
     id: 'f2a3b4c5-d6e7-4890-e123-456789456789',
@@ -251,6 +303,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-ci', 'pool-scan'],
     runningTasks: 3,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:14',
   },
   {
     id: 'a3b4c5d6-e7f8-4901-f234-567890567890',
@@ -263,6 +316,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-ci'],
     runningTasks: 0,
     maxConcurrency: 4,
+    updatedAt: '2026-11-24 14:11:55',
   },
   {
     id: 'b4c5d6e7-f8a9-4012-a345-678901678901',
@@ -275,6 +329,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-prod', 'pool-deploy', 'pool-ci'],
     runningTasks: 2,
     maxConcurrency: 3,
+    updatedAt: '2026-11-24 14:12:09',
   },
   {
     id: 'c5d6e7f8-a9b0-4123-b456-789012789012',
@@ -287,6 +342,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-deploy'],
     runningTasks: 0,
     maxConcurrency: 2,
+    updatedAt: '2026-11-19 22:15:30',
   },
   {
     id: 'd6e7f8a9-b0c1-4234-c567-890123890123',
@@ -299,6 +355,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-gpu', 'pool-test'],
     runningTasks: 1,
     maxConcurrency: 2,
+    updatedAt: '2026-11-24 14:11:44',
   },
   {
     id: 'e7f8a9b0-c1d2-4345-d678-901234901234',
@@ -311,6 +368,7 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-gpu', 'pool-scan'],
     runningTasks: 2,
     maxConcurrency: 2,
+    updatedAt: '2026-11-24 14:12:16',
   },
   {
     id: 'f8a9b0c1-d2e3-4456-e789-012345012346',
@@ -323,8 +381,22 @@ export const HOSTS: Host[] = [
     poolIds: ['pool-test', 'pool-ci', 'pool-deploy'],
     runningTasks: 0,
     maxConcurrency: 4,
+    updatedAt: '2026-11-24 14:12:02',
   },
 ];
+
+/**
+ * 各分组主机数：分组清单是配置（`HOST_GROUPS`），数量必须由主机清单实时派生——
+ * 新增 / 删除主机、删除分组之后计数自动跟着走，不需要回头改常量。
+ * 没有主机的分组不会出现在结果里，取值时统一 `?? 0`。
+ */
+export function countHostsByGroup(hosts: Host[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const host of hosts) {
+    counts[host.groupId] = (counts[host.groupId] ?? 0) + 1;
+  }
+  return counts;
+}
 
 export function getPoolById(id: string): HostResourcePool | undefined {
   return HOST_RESOURCE_POOLS.find((p) => p.id === id);

@@ -1,230 +1,750 @@
+/* ==========================================================================
+   主机管理（产品设置 → 资源管理 → 主机管理）
+   右栏版式与模板管理 / 凭证管理 / 标签管理一致：白底面板 + 标题 + 工具条 + 表格，不做卡片容器；
+   左栏是主机分组导航（232 宽，与流水线列表的分组侧栏同一口径）。
+   本文件同时承载「主机详情抽屉 / 添加主机弹窗 / 分组编辑弹窗」的样式——
+   同属一个页面，拆开只会让 class 命名失联。
+   ========================================================================== */
+
 .host-management {
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
   display: flex;
-  background: var(--pipe-bg-page);
+  /* 页面整体不滚：滚动条交给左栏列表与右栏面板，标题行才不会被横滚带走 */
+  overflow: hidden;
 }
-.host-management__sidebar {
-  width: 240px;
-  background: var(--pipe-bg-sidebar);
-  border-right: 1px solid var(--pipe-border);
+
+/* ==========================================================================
+   左栏：主机分组导航（家族 wx-nav-col 口径）
+   232 宽 · 首行与右内容标题同基线 · 行高 32 / 圆角 8 / 13px
+   ========================================================================== */
+
+.host-management__group-nav {
+  width: 232px;
+  background: #fff;
+  border-right: 1px solid var(--pipe-border-secondary);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  overflow: hidden;
 }
-.host-management__sidebar-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.host-management__sidebar-section--groups {
-  flex: 1;
-}
-.host-management__sidebar-header {
+
+.host-management__group-nav-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 16px 12px;
-  font-size: 14px;
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 16px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--pipe-text-primary);
+  white-space: nowrap;
 }
-.host-management__sidebar-collapse {
-  color: var(--pipe-text-tertiary);
-  cursor: pointer;
-  font-size: 12px;
+
+.host-management__group-nav-search {
+  flex-shrink: 0;
+  padding: 0 12px 8px;
 }
-.host-management__sidebar-search {
-  padding: 0 12px 12px;
-}
-.host-management__sidebar-search .ant-input-affix-wrapper {
-  border-radius: 2px;
+
+.host-management__group-nav-search .ant-input-affix-wrapper {
+  border-radius: var(--pipe-radius-sm);
   font-size: 13px;
 }
-.host-management__sidebar-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 8px 12px;
+
+.host-management__group-nav-search-icon {
+  color: var(--pipe-text-quaternary);
 }
-.host-management__sidebar-item {
+
+/* 滚动条默认隐形，hover 左栏才现 4px 细条（与主导航同款） */
+.host-management__group-nav-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 8px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  overscroll-behavior: contain;
+}
+
+.host-management__group-nav-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.host-management__group-nav-list::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background 0.2s;
+}
+
+.host-management__group-nav-list:hover {
+  scrollbar-color: rgba(200, 200, 200, 0.5) transparent;
+}
+
+.host-management__group-nav-list:hover::-webkit-scrollbar-thumb {
+  background: rgba(200, 200, 200, 0.5);
+}
+
+/* ── 分区行（全部主机）：收展小三角 + 标题 + 计数 + 新建分组 ── */
+.host-management__group-section {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  border-radius: 2px;
+  height: 30px;
+  padding: 0 10px;
+  margin: 6px 0 2px;
+  border-radius: var(--pipe-radius);
   cursor: pointer;
-  font-size: 14px;
-  color: var(--pipe-text-primary);
-  transition: background 0.15s;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: var(--pipe-text-quaternary);
+  transition: background 0.15s, color 0.15s;
+  user-select: none;
 }
-.host-management__sidebar-item:hover {
+
+/* 首个分区贴顶：左栏第一行与右内容标题同基线 */
+.host-management__group-section:first-child {
+  margin-top: 2px;
+}
+
+.host-management__group-section:hover {
   background: rgba(0, 0, 0, 0.04);
+  color: var(--pipe-text-secondary);
 }
-.host-management__sidebar-item--active {
+
+.host-management__group-section--active,
+.host-management__group-section--active:hover {
   background: var(--pipe-bg-active);
-  color: var(--pipe-primary);
+  color: var(--pipe-text-primary);
+  font-weight: 600;
 }
-.host-management__sidebar-item-icon {
-  font-size: 14px;
-  color: var(--pipe-text-tertiary);
+
+.host-management__group-section-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
+  color: var(--pipe-text-quaternary);
+  cursor: pointer;
+  transition: color 0.15s;
 }
-.host-management__sidebar-item--active .host-management__sidebar-item-icon {
-  color: var(--pipe-primary);
+
+.host-management__group-section-caret:hover {
+  color: var(--pipe-text-primary);
 }
-.host-management__sidebar-item-name {
+
+.host-management__group-section-title {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.host-management__sidebar-item-count {
-  font-size: 12px;
-  color: var(--pipe-text-secondary);
+
+.host-management__group-section-count {
   flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--pipe-text-quaternary);
+  font-feature-settings: 'tnum';
 }
-.host-management__sidebar-item--active .host-management__sidebar-item-count {
+
+.host-management__group-section--active .host-management__group-section-count {
   color: var(--pipe-primary);
 }
-.host-management__main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: #fff;
-}
-.host-management__page-header {
-  padding: 16px 24px 0;
+
+.host-management__group-section-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--pipe-border);
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
-.host-management__filter-toolbar {
+
+.host-management__group-section-action:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--pipe-text-primary);
+}
+
+.host-management__group-empty {
+  padding: 4px 10px 6px 28px;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* ── 分组行 ── */
+.host-management__group-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 4px 0 8px;
-  flex-wrap: wrap;
-}
-.host-management__filter-input {
-  width: 180px;
-}
-.host-management__filter-icon {
-  color: var(--pipe-text-tertiary);
-}
-.host-management__advanced-filter {
-  width: 240px;
-}
-.host-management__advanced-filter-field {
-  margin-bottom: 12px;
-}
-.host-management__advanced-filter-label {
-  margin-bottom: 8px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--pipe-radius);
+  cursor: pointer;
   font-size: 13px;
+  color: var(--pipe-text-secondary);
+  transition: background 0.15s, color 0.15s;
+}
+
+/* 主机组是平的（无子分组）：留一个 12px 占位小三角，标题与分区标题同缩进 */
+.host-management__group-row-caret {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.host-management__group-row:hover {
+  background: rgba(0, 0, 0, 0.05);
   color: var(--pipe-text-primary);
 }
-.host-management__advanced-filter-actions {
+
+/* 选中 = 淡紫底 + 深色字加粗（不把文字染紫，避免与链接语义混淆） */
+.host-management__group-row--active,
+.host-management__group-row--active:hover {
+  background: var(--pipe-bg-active);
+  color: var(--pipe-text-primary);
+  font-weight: 500;
+}
+
+.host-management__group-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-management__group-row-count {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  font-feature-settings: 'tnum';
+}
+
+.host-management__group-row--active .host-management__group-row-count {
+  color: var(--pipe-primary);
+}
+
+/* hover 才现的分组操作按钮（常态隐形降噪） */
+.host-management__group-row-actions {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+.host-management__group-row:hover .host-management__group-row-actions {
+  display: inline-flex;
+}
+
+.host-management__group-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pipe-text-quaternary);
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.host-management__group-row-action:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--pipe-text-primary);
+}
+
+/* ==========================================================================
+   右栏：主机清单
+   ========================================================================== */
+
+.host-management__panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* 顶行不带 padding：标题行固定 48 高，才能与左栏首行同基线 */
+  padding: 0 24px 24px;
+  background: #fff;
+  overflow-y: auto;
+  /* 表格自带横向滚动（scroll.x），面板不再产生第二层横滚 */
+  overflow-x: hidden;
+}
+
+/* ------------------------------- 头部 ------------------------------- */
+
+/* 高度固定 48，与左栏分组导航标题行等高（顶行对齐铁律） */
+.host-management__header {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--pipe-border);
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 48px;
+  margin-bottom: 8px;
 }
-.host-management__title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-  margin: 0;
-  line-height: 24px;
-}
+
 .host-management__title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
-}
-.host-management__title-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  width: 100%;
   min-width: 0;
 }
-.host-management__tab {
-  display: inline-flex;
+
+.host-management__title {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 14px;
-  font-family: inherit;
+  gap: 6px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--pipe-text-primary);
-  position: relative;
-  transition: color 0.15s;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.host-management__tab:hover {
-  color: var(--pipe-primary);
+
+.host-management__title-tip {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
 }
-.host-management__table-wrap {
-  flex: 1;
-  overflow: auto;
-  padding: 0 24px 16px;
+
+/* ------------------------------ 工具条 ------------------------------ */
+
+.host-management__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
 }
-.host-management__host-name {
+
+.host-management__filters {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.host-management__search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.host-management__search-icon {
+  color: var(--pipe-text-quaternary);
+}
+
+.host-management__env-filter {
+  width: 132px;
+}
+
+.host-management__actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------------------- 批量操作区 ---------------------------- */
+
+/* 只有勾选了主机才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」 */
+.host-management__batch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--pipe-blue-2);
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-blue-1);
+  font-size: 13px;
+  color: var(--pipe-text-secondary);
+}
+
+.host-management__batch-count strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+}
+
+/* ------------------------------- 表格 ------------------------------- */
+
+.host-management__name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.host-management__name {
+  max-width: 100%;
+  overflow: hidden;
   font-weight: 500;
   color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+/* 名称即「看详情」入口：hover 变品牌紫，行内不再单独占一个「查看」按钮 */
+.host-management__name:hover {
+  color: var(--pipe-primary);
+  cursor: pointer;
+}
+
+/* 主机 ID 退到名称下方一行：36 位 UUID 等宽小字，占满一列会把其它列挤瘦 */
+.host-management__host-id {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态标签：淡底深字 + 6px 圆点（圆点继承文字色，不另配一套色值） */
+.host-management__status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
 .host-management__status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  background: currentColor;
   flex-shrink: 0;
 }
-.host-management__status-dot--online {
-  background: var(--pipe-success);
-}
-.host-management__status-dot--offline {
-  background: #bfbfbf;
-}
-.host-management__action-link {
-  color: var(--pipe-primary);
-  cursor: pointer;
-  margin-right: 12px;
-}
-.host-management__action-link:hover {
-  color: var(--pipe-primary-hover);
-}
-.host-management__action-delete {
-  color: var(--pipe-danger);
-  cursor: pointer;
-}
-.host-management__action-delete:hover {
-  opacity: 0.8;
-}
-.host-management__help-btn {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--pipe-primary);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(22, 119, 255, 0.35);
-  z-index: 100;
-}
-.host-management__help-btn:hover {
-  background: var(--pipe-primary-hover);
+
+.host-management__status-tag--online {
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success);
 }
 
+.host-management__status-tag--offline {
+  background: #f2f3f7;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 环境标签：生产橙（发布要小心）/ 准生产紫 / 测试灰，三档一眼分环境 */
+.host-management__env-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.host-management__env-tag--production {
+  background: #fff4e6;
+  color: #b65c00;
+}
+
+.host-management__env-tag--staging {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-blue-7);
+}
+
+.host-management__env-tag--test {
+  background: #f2f3f7;
+  color: var(--pipe-text-secondary);
+}
+
+/* 运行任务列：右对齐 + 等宽数字，纵向成一条竖线；分母退灰不加粗 */
+.host-management__number {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  font-feature-settings: 'tnum';
+}
+
+.host-management__number-total {
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 时间列：等宽数字，纵向成一条竖线 */
+.host-management__time {
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+.host-management__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+.host-management__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 删除确认：讲清对运行中任务的影响，主机名单独一行供核对 */
+.host-management__delete-content {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.host-management__delete-lead {
+  margin: 0;
+  color: var(--pipe-text-primary);
+}
+
+.host-management__delete-name {
+  margin: 8px 0 0;
+  color: var(--pipe-text-tertiary);
+}
+
+.host-management__delete-name b {
+  font-weight: 600;
+  color: var(--pipe-text-secondary);
+}
+
+/* ==========================================================================
+   主机详情抽屉
+   ========================================================================== */
+
+.host-detail__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.host-detail__title-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-detail__title-state {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.host-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.host-detail__section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.host-detail__section-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+}
+
+.host-detail__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.host-detail__field {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* 标签定宽成竖线：值永远从同一条位置开始 */
+.host-detail__field-label {
+  flex-shrink: 0;
+  width: 108px;
+  color: var(--pipe-text-quaternary);
+}
+
+.host-detail__field-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--pipe-text-secondary);
+}
+
+.host-detail__mono {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-secondary);
+  word-break: break-all;
+}
+
+.host-detail__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+/* 负载条自绘：常规品牌紫，满载转警示色（满载不是错误，是需要注意） */
+.host-detail__load {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.host-detail__load-track {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pipe-gray-4);
+  overflow: hidden;
+}
+
+.host-detail__load-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pipe-primary);
+  transition: width 0.2s;
+}
+
+.host-detail__load-fill--full {
+  background: var(--pipe-warning);
+}
+
+.host-detail__load-text {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+.host-detail__load-text b {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.host-detail__pools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.host-detail__pool-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-4);
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--pipe-text-secondary);
+  cursor: help;
+}
+
+.host-detail__empty {
+  padding: 12px;
+  border: 1px dashed var(--pipe-border);
+  border-radius: var(--pipe-radius);
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  text-align: center;
+}
+
+.host-detail__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.host-detail__footer-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.host-detail__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   添加主机弹窗
+   ========================================================================== */
+
+.host-add__form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
+   主机分组编辑抽屉（与流水线分组编辑同一形态：基本信息小节 + 名称/描述）
+   ========================================================================== */
+
+.host-group-edit__section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+/* 小节标题前的品牌紫竖条：抽屉里多点结构感，比再加一条分割线轻 */
+.host-group-edit__section-bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--pipe-primary);
+}
+
+.host-group-edit__section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.host-group-edit__form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+.host-group-edit__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
