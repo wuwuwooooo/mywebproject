@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pagination, message } from 'antd';
+import { Pagination, message } from 'antd';
 import { PLUGINS, type PluginCategory, type PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
 import { createAiPendingDevConfig, savePluginDevConfig } from '../../data/mockPluginDevConfig';
@@ -17,11 +17,6 @@ import { PluginVersionManagement } from './PluginVersionManagement';
 import { getPipeAiPlugins, getPipeAiPluginBundle, subscribePipeAiAssets } from '../../data/pipeAiAssetRegistry';
 import type { PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
 import '../../styles/pluginCenter.css';
-
-const ONLINE_CONFIRM =
-  '上线后，编排流水线时可以添加该插件，确认上线？';
-const OFFLINE_CONFIRM =
-  '下线后，编排流水线时不可添加该插件，确认下线？';
 
 function nowDatetime() {
   return new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -137,33 +132,26 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
     return filteredPlugins.slice(start, start + pageSize);
   }, [filteredPlugins, currentPage, pageSize]);
 
+  /** 上下线可逆 → 确认已下沉到列表行按钮上的 PipeConfirm（弹窗只留权限拦截） */
   const handleToggleStatus = (plugin: PluginItem) => {
     if (!canManagePlugin(plugin)) {
-      message.warning('您没有该插件的管理权限');
+      message.warning('没有该插件的管理权限');
       return;
     }
     const isOnline = plugin.status === 'online';
-    Modal.confirm({
-      title: isOnline ? '确认下线' : '确认上线',
-      content: isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM,
-      okText: '确认',
-      cancelText: '取消',
-      onOk: () => {
-        setPlugins((prev) =>
-          prev.map((p) =>
-            p.id === plugin.id
-              ? { ...p, status: isOnline ? 'offline' : 'online', updatedAt: nowDatetime() }
-              : p,
-          ),
-        );
-        message.success(isOnline ? `插件「${plugin.name}」已下线` : `插件「${plugin.name}」已上线`);
-      },
-    });
+    setPlugins((prev) =>
+      prev.map((p) =>
+        p.id === plugin.id
+          ? { ...p, status: isOnline ? 'offline' : 'online', updatedAt: nowDatetime() }
+          : p,
+      ),
+    );
+    message.success(isOnline ? `插件「${plugin.name}」已下线` : `插件「${plugin.name}」已上线`);
   };
 
   const handleOpenPlugin = (plugin: PluginItem) => {
     if (!canManagePlugin(plugin)) {
-      message.warning('您没有该插件的管理权限，无法进入详情页进行管理');
+      message.warning('没有该插件的管理权限，无法进入详情页进行管理');
       return;
     }
     setView({ type: 'versions', pluginId: plugin.id });

@@ -31,11 +31,11 @@ const { Sider, Content } = Layout;
 
 const COLLAPSE_STORAGE_KEY = 'PIPE_SIDEBAR_COLLAPSED';
 
-/** Gitee Pipe 品牌标（品牌紫圆角方块 + 三节点流水线） */
+/** Gitee Pipe 品牌标（主色圆角方块 + 三节点流水线） */
 function PipeLogo({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" style={{ flexShrink: 0 }}>
-      <rect width="32" height="32" rx="7" fill="#6049e7" />
+      <rect width="32" height="32" rx="6" fill="#0C62FF" />
       <g fill="#ffffff">
         <circle cx="9" cy="16" r="3" />
         <rect x="14" y="14.6" width="4" height="2.8" rx="1.4" />
@@ -46,12 +46,12 @@ function PipeLogo({ size = 32 }: { size?: number }) {
 }
 
 const KBD_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   background: '#f5f5f5',
   padding: '1px 6px',
   borderRadius: 4,
   fontFamily: "'SFMono-Regular', Consolas, monospace",
-  color: '#848c9f',
+  color: 'rgba(9,25,64,.5)',
   whiteSpace: 'nowrap',
 };
 
@@ -122,7 +122,7 @@ export function AppLayout() {
 
   return (
     <SiderContext.Provider value={{ collapsed, toggleCollapsed }}>
-      <Layout style={{ height: '100vh', overflow: 'hidden', background: '#f9fafd' }}>
+      <Layout style={{ height: '100vh', overflow: 'hidden', background: '#FFFFFF' }}>
         {/* ===================== 侧边栏 ===================== */}
         <Sider
           theme="light"
@@ -133,7 +133,7 @@ export function AppLayout() {
           collapsed={collapsed}
           onCollapse={setCollapsed}
           style={{
-            background: 'transparent',
+            background: '#FFFFFF',
             height: '100vh',
             position: 'relative',
             display: 'flex',
@@ -141,6 +141,7 @@ export function AppLayout() {
             overflow: 'hidden',
             flexShrink: 0,
             alignSelf: 'stretch',
+            borderRight: '1px solid #F1F2F4',
           }}
         >
           {/* Logo 行：固定 72px，点击回首页 */}
@@ -152,7 +153,7 @@ export function AppLayout() {
               padding: collapsed ? 0 : '0 20px',
               justifyContent: collapsed ? 'center' : 'flex-start',
               fontWeight: 700,
-              color: '#1e2a3d',
+              color: 'rgba(9,25,64,.9)',
               lineHeight: '28px',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
@@ -189,16 +190,16 @@ export function AppLayout() {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '8px 20px',
-              background: 'transparent',
+              background: '#FFFFFF',
             }}
           >
             {/* 左侧配重：面包屑 */}
             <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
               <Breadcrumb
-                separator={<RightOutlined style={{ fontSize: 9, color: '#c3c6d1' }} />}
+                separator={<RightOutlined style={{ fontSize: 12, color: 'rgba(9,25,64,.3)' }} />}
                 items={[
-                  { title: <span style={{ color: '#848c9f' }}>Gitee Pipe</span> },
-                  { title: <span style={{ color: '#1e2a3d', fontWeight: 600 }}>{currentLabel}</span> },
+                  { title: <span style={{ color: 'rgba(9,25,64,.5)' }}>Gitee Pipe</span> },
+                  { title: <span style={{ color: 'rgba(9,25,64,.9)', fontWeight: 600 }}>{currentLabel}</span> },
                 ]}
               />
             </div>
@@ -213,7 +214,7 @@ export function AppLayout() {
                   onClick={() => setSearchOpen(true)}
                   style={{
                     height: 28,
-                    borderRadius: 1000,
+                    borderRadius: 999,
                     background: '#fff',
                     padding: '0 8px',
                     fontSize: 12,
@@ -222,7 +223,7 @@ export function AppLayout() {
                     justifyContent: 'space-between',
                     gap: 8,
                     cursor: 'pointer',
-                    boxShadow: '0 0 1px 0 rgba(0,0,0,.2667), 0 1px 2px 0 rgba(0,0,0,.05)',
+                    border: '1px solid #DADDE3',
                   }}
                 >
                   <span
@@ -249,32 +250,33 @@ export function AppLayout() {
                   <div
                     style={{
                       height: 28,
-                      borderRadius: 1000,
+                      borderRadius: 999,
                       background: '#fff',
                       padding: '0 8px 0 10px',
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
-                      boxShadow: '0 0 0 2px rgba(96,73,231,.15), 0 0 1px 0 rgba(0,0,0,.2667)',
+                      border: '1px solid #0C62FF',
+                      boxShadow: '0 0 0 2px rgba(12,98,255,.12)',
                       position: 'relative',
                       zIndex: 1001,
                     }}
                   >
-                    <SearchOutlined style={{ fontSize: 14, color: '#848c9f', flexShrink: 0 }} />
+                    <SearchOutlined style={{ fontSize: 14, color: 'rgba(9,25,64,.5)', flexShrink: 0 }} />
                     <Input
                       autoFocus
                       variant="borderless"
                       value={keyword}
                       onChange={(e) => setKeyword(e.target.value)}
                       placeholder="搜索流水线 / 菜单"
-                      style={{ fontSize: 13, padding: 0 }}
+                      style={{ fontSize: 14, padding: 0 }}
                     />
                     <CloseOutlined
                       onClick={() => {
                         setSearchOpen(false);
                         setKeyword('');
                       }}
-                      style={{ fontSize: 11, color: '#848c9f', cursor: 'pointer', flexShrink: 0 }}
+                      style={{ fontSize: 12, color: 'rgba(9,25,64,.5)', cursor: 'pointer', flexShrink: 0 }}
                     />
                   </div>
 
@@ -299,14 +301,14 @@ export function AppLayout() {
                       maxHeight: 420,
                       overflowY: 'auto',
                       background: '#fff',
-                      borderRadius: 10,
-                      border: '1px solid #ecedf0',
+                      borderRadius: 6,
+                      border: '1px solid #F1F2F4',
                       padding: 6,
-                      boxShadow: '0 0 2px rgba(9,25,64,.1), 0 6px 16px -4px rgba(9,25,64,.16)',
+                      boxShadow: 'var(--pipe-shadow-popup)',
                     }}
                   >
                     {searchGroups.length === 0 && (
-                      <div style={{ padding: '16px 10px', fontSize: 13, color: '#848c9f' }}>
+                      <div style={{ padding: '16px 10px', fontSize: 12, color: 'rgba(9,25,64,.5)' }}>
                         未找到「{keyword}」（demo 数据范围有限）
                       </div>
                     )}
@@ -316,8 +318,8 @@ export function AppLayout() {
                           style={{
                             padding: '6px 10px 4px',
                             fontSize: 12,
-                            color: '#848c9f',
-                            fontWeight: 500,
+                            color: 'rgba(9,25,64,.5)',
+                            fontWeight: 600,
                           }}
                         >
                           {group.title} · {group.items.length}
@@ -327,7 +329,7 @@ export function AppLayout() {
                             key={item.key}
                             onClick={() => goTo(item.key)}
                             onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#f5f5f8';
+                              e.currentTarget.style.background = '#09194005';
                             }}
                             onMouseLeave={(e) => {
                               e.currentTarget.style.background = 'transparent';
@@ -338,12 +340,14 @@ export function AppLayout() {
                               gap: 8,
                               padding: '7px 10px',
                               borderRadius: 6,
-                              fontSize: 13,
-                              color: '#1e2a3d',
+                              /* 搜索结果项是导航正文（点进去换页），跟侧栏菜单同档 14px；
+                                 13px 是 --font-body-secondary 那一档，只给表单 label / 辅助提示 */
+                              fontSize: 14,
+                              color: 'rgba(9,25,64,.9)',
                               cursor: 'pointer',
                             }}
                           >
-                            <span style={{ fontSize: 14, color: '#848c9f', display: 'flex' }}>
+                            <span style={{ fontSize: 14, color: 'rgba(9,25,64,.5)', display: 'flex' }}>
                               {item.icon}
                             </span>
                             {item.label}
@@ -353,11 +357,11 @@ export function AppLayout() {
                     ))}
                     <div
                       style={{
-                        borderTop: '1px solid #f0f1f5',
+                        borderTop: '1px solid #F1F2F4',
                         marginTop: 4,
                         padding: '8px 10px 4px',
-                        fontSize: 11,
-                        color: '#848c9f',
+                        fontSize: 12,
+                        color: 'rgba(9,25,64,.5)',
                       }}
                     >
                       Enter 打开 · Esc 关闭 —— demo 演示，真实检索覆盖全量台账
@@ -378,10 +382,10 @@ export function AppLayout() {
               }}
             >
               <Tooltip title="使用帮助">
-                <QuestionCircleFilled style={{ fontSize: 16, color: '#848c9f', cursor: 'pointer' }} />
+                <QuestionCircleFilled style={{ fontSize: 16, color: 'rgba(9,25,64,.5)', cursor: 'pointer' }} />
               </Tooltip>
               <span style={{ position: 'relative', display: 'inline-flex' }}>
-                <BellOutlined style={{ fontSize: 17, color: '#646464', cursor: 'pointer' }} />
+                <BellOutlined style={{ fontSize: 17, color: 'rgba(9,25,64,.7)', cursor: 'pointer' }} />
                 <span
                   style={{
                     position: 'absolute',
@@ -390,8 +394,8 @@ export function AppLayout() {
                     width: 8,
                     height: 8,
                     borderRadius: '50%',
-                    background: '#ff5630',
-                    border: '2px solid #f9fafd',
+                    background: 'var(--pipe-danger)',
+                    border: '2px solid #FFFFFF',
                   }}
                 />
               </span>
@@ -408,27 +412,26 @@ export function AppLayout() {
               >
                 <Avatar
                   size={26}
-                  style={{ background: '#6049e7', cursor: 'pointer' }}
+                  style={{ background: '#0C62FF', cursor: 'pointer', borderRadius: 4 }}
                   icon={<UserOutlined />}
                 />
               </Dropdown>
             </div>
           </div>
 
-          {/* 白色内容卡片（精确值，勿改） */}
+          {/* 内容区：平面白 + 顶部细分割线（v7.0 去容器框 / 去阴影） */}
           <Content
             style={{
               overflowY: 'auto',
               overflowX: 'hidden',
               padding: 24,
               paddingTop: 12,
-              borderRadius: 12,
-              margin: 6,
-              marginTop: 1,
-              marginLeft: 0,
-              marginBottom: 6,
-              boxShadow: '0 0 1px 0 rgba(0,0,0,0.2667), 0 1px 2px 0 rgba(0,0,0,0.05)',
-              background: '#fff',
+              /* ★ v7.0「大页面不用容器框和阴影，靠细灰分隔线划区」：
+                 内容区不再是一张悬浮白卡，改成与页面同底的平面区 + 顶部一条细分割线。 */
+              borderRadius: 0,
+              margin: 0,
+              borderTop: '1px solid #F1F2F4',
+              background: '#FFFFFF',
               minHeight: 'calc(100vh - 60px)',
             }}
           >

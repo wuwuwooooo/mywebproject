@@ -225,7 +225,7 @@ export function PipelineAiAssistantPage({
         id: workingId,
         role: 'assistant',
         kind: 'working',
-        content: '正在根据您的描述生成流水线草稿…',
+        content: '正在根据描述生成流水线草稿…',
         steps: [],
       });
       setProcessing(true);
@@ -472,7 +472,7 @@ export function PipelineAiAssistantPage({
       }
 
       if (trimmed.length < 8) {
-        message.warning('请至少用 8 个字描述您想创建的流水线');
+        message.warning('请至少用 8 个字描述要创建的流水线');
         return;
       }
       if (selectedProjectId && !selectedProjectBranch) {
@@ -503,7 +503,7 @@ export function PipelineAiAssistantPage({
       id: workingId,
       role: 'assistant',
       kind: 'working',
-      content: '正在处理您的修改请求…',
+      content: '正在处理修改请求…',
       steps: [],
     });
 
@@ -865,8 +865,8 @@ export function PipelineAiAssistantPage({
                     : pendingSlotFollowUp
                       ? '回复选项字母，例如 A 或 1A 2B…'
                       : createMode
-                        ? '描述您想创建的流水线，例如 Java 构建、单元测试、镜像部署…'
-                        : '描述您希望调整的内容，Enter 发送，Shift+Enter 换行'
+                        ? '描述想创建的流水线，例如 Java 构建、单元测试、镜像部署…'
+                        : '描述希望调整的内容，Enter 发送，Shift+Enter 换行'
                 }
                 rows={2}
                 value={input}

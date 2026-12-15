@@ -1,24 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Drawer, Dropdown, Input, Tooltip, message } from 'antd';
+import { Dropdown, Input, Tooltip, message } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  EditOutlined,
   MoreOutlined,
   PlusOutlined,
   SearchOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import {
   PIPELINE_GROUP_TREE,
   type PipelineGroupTreeNode,
 } from '../../data/mockPipelineGroups';
-import {
-  ALL_SECURITY_LEVELS,
-  isStrictlyHigherThan,
-  SECURITY_LEVEL_LABELS,
-  type SecurityLevel,
-} from '../../utils/securityClassification';
-import { SecurityTag } from '../Shared/SecurityTag';
+import type { PipelineGroupPermissionConfig } from '../../data/mockPipelineGroupPermissions';
 import { GroupArrow } from '../Shared/GroupArrow';
+import { PipelineGroupCreateDrawer } from './PipelineGroupCreateDrawer';
+import { PipelineGroupEditModal } from './PipelineGroupEditModal';
 import '../../styles/pipeline.css';
 
 interface PipelineGroupSidebarProps {
@@ -32,12 +28,11 @@ interface PipelineGroupSidebarProps {
   pinnedCount?: number;
   /** 0904迭代：全部流水线分区下的流水分组总数（视图条数） */
   allCount?: number;
-  /** 「更多」菜单里的权限管理入口 */
+  /** 分组行常驻「权限管理」入口（打开分组权限抽屉） */
   onOpenGroupPermission: (groupId: string) => void;
+  /** 分组权限配置：新建分组时用来解析「继承上级授权」的继承来源 */
+  permissionConfigs: Record<string, PipelineGroupPermissionConfig>;
 }
-
-/** 演示用企业密级上限 */
-const ENTERPRISE_CEILING: SecurityLevel = 'jimi';
 
 export function PipelineGroupSidebar({
   selectedGroupId,
@@ -49,6 +44,7 @@ export function PipelineGroupSidebar({
   pinnedCount,
   allCount,
   onOpenGroupPermission,
+  permissionConfigs,
 }: PipelineGroupSidebarProps) {
   /* ── 展开状态 ── */
   const [expandedIds, setExpandedIds] = useState<string[]>(() =>
@@ -60,7 +56,9 @@ export function PipelineGroupSidebar({
   const [pinnedExpanded, setPinnedExpanded] = useState(true);
   const [allExpanded, setAllExpanded] = useState(true);
 
-  /* ── 编辑抽屉 ── */
+  /* ── 编辑弹窗 / 新建抽屉 ──
+     两个承载容器分开：编辑只有四个基本字段 → 弹窗（520）；新建就地授权带成员明细 → 抽屉（720）。
+     判定依据见 Shared/pipeContainers.ts「编辑」「新建 / 编辑（含授权名单）」。 */
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [creatingParentId, setCreatingParentId] = useState<string | null>(null);
   /** 0904迭代：新建顶层分组（无父节点） */
@@ -155,7 +153,10 @@ export function PipelineGroupSidebar({
     message.info(`删除 ${nodesById.get(groupId)?.name ?? groupId}（仅原型）`);
   };
 
-  /* ── 节点菜单（更多按钮）── */
+  /* ── 节点菜单（更多按钮）──
+     口径（2026-12-15）：**权限管理提到行上常驻**，编辑分组降进本菜单 ——
+     分组最常动的是「谁能用」（授权名单随人员流动天天变），名字 / 密级 / 描述建好后基本不动，
+     所以常驻位让给权限，编辑降级到 ⋯ 里，不重复出现在两个入口。 */
   const getNodeMenu = (node: PipelineGroupTreeNode): MenuProps['items'] => {
     const isRoot = !node.parentId;
     const isPinned = pinnedSet.has(node.id);
@@ -166,9 +167,9 @@ export function PipelineGroupSidebar({
         onClick: () => handleAddChild(node.id),
       },
       {
-        key: 'permission',
-        label: '权限管理',
-        onClick: () => onOpenGroupPermission(node.id),
+        key: 'edit',
+        label: '编辑分组',
+        onClick: () => handleEdit(node.id),
       },
     ];
     /* 仅顶层分组支持置顶 / 取消置顶 */
@@ -236,18 +237,21 @@ export function PipelineGroupSidebar({
             {aggregatedCounts[node.id] ?? 0}
           </span>
           <span className="pipeline__group-item-actions">
-            <span
-              role="button"
-              aria-label="编辑当前分组"
-              title="编辑当前分组"
-              className="pipeline__group-item-action-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleEdit(node.id);
-              }}
-            >
-              <EditOutlined />
-            </span>
+            {/* 常驻位给「权限管理」：分组日常改的是授权名单（人员流动），
+                名字 / 密级建好后基本不动，编辑降级到 ⋯ 菜单里 */}
+            <Tooltip title="权限管理" mouseEnterDelay={0.2}>
+              <span
+                role="button"
+                aria-label={`权限管理 ${node.name}`}
+                className="pipeline__group-item-action-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenGroupPermission(node.id);
+                }}
+              >
+                <TeamOutlined />
+              </span>
+            </Tooltip>
             <Dropdown trigger={['click']} menu={{ items: getNodeMenu(node) }}>
               <span
                 role="button"
@@ -270,16 +274,19 @@ export function PipelineGroupSidebar({
     );
   };
 
-  /* ── 抽屉内容 ── */
-  const drawerNode =
+  /* ── 两个承载容器的目标解析 ── */
+  const editingNode =
     editingGroupId != null ? nodesById.get(editingGroupId) : undefined;
-  const parentNode =
-    creatingParentId != null ? nodesById.get(creatingParentId) : undefined;
-  const isCreating = creatingParentId != null || creatingRoot;
-  const drawerOpen = editingGroupId != null || isCreating;
+  /** 编辑态也有上级：子分组的密级上限要跟父组比 */
+  const editingParentNode =
+    editingNode?.parentId != null ? nodesById.get(editingNode.parentId) : undefined;
 
-  const closeDrawer = () => {
-    setEditingGroupId(null);
+  const creatingParentNode =
+    creatingParentId != null ? nodesById.get(creatingParentId) : undefined;
+  const creatingOpen = creatingParentId != null || creatingRoot;
+
+  const closeEditModal = () => setEditingGroupId(null);
+  const closeCreateDrawer = () => {
     setCreatingParentId(null);
     setCreatingRoot(false);
   };
@@ -331,7 +338,7 @@ export function PipelineGroupSidebar({
 
           {/* ── 分区二：全部流水线 ── */}
           <div
-            className={`pipeline__group-section pipeline__group-section--all${
+            className={`pipeline__group-section${
               selectedGroupId === 'all' ? ' pipeline__group-section--active' : ''
             }`}
             onClick={() => onSelectGroup('all')}
@@ -349,18 +356,24 @@ export function PipelineGroupSidebar({
             <span className="pipeline__group-section-count">
               {allCount ?? unpinnedRootNodes.length}
             </span>
-            <span
-              className="pipeline__group-section-action"
-              role="button"
-              aria-label="新建分组"
-              title="新建分组"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleAddRoot();
-              }}
-            >
-              <PlusOutlined />
-            </span>
+            {/* 新建分组只在「全部流水线」被选中时出现（2026-12-15 口径）：
+                常驻会让分类段头看着像个工具条，也容易跟分组行的编辑按钮混成一类。
+                副作用是选中某个分组时左栏没有新建入口 —— 要新建先点回「全部流水线」。
+                未选中时不渲染而不是渲染成隐形：标题 flex:1 会自动吃掉这段空间，不留空洞。 */}
+            {selectedGroupId === 'all' && (
+              <span
+                className="pipeline__group-section-action"
+                role="button"
+                aria-label="新建分组"
+                title="新建分组"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAddRoot();
+                }}
+              >
+                <PlusOutlined />
+              </span>
+            )}
           </div>
           {allExpanded && (
             <div className="pipeline__group-section-body">
@@ -370,220 +383,37 @@ export function PipelineGroupSidebar({
         </div>
       </aside>
 
-      <Drawer
-        title={
-          isCreating
-            ? `新建分组${parentNode ? `（父：${parentNode.name}）` : ''}`
-            : `编辑分组${drawerNode ? `：${drawerNode.name}` : ''}`
-        }
-        open={drawerOpen}
-        onClose={closeDrawer}
-        width={480}
-        destroyOnClose
-      >
-        <GroupEditForm
-          node={drawerNode}
-          parentNode={parentNode}
-          isCreating={isCreating}
-          onSave={(name) => {
-            message.success(
-              isCreating
-                ? `已新建分组：${name}（仅原型）`
-                : `已保存分组：${name}（仅原型）`,
-            );
-            closeDrawer();
-          }}
-          onCancel={closeDrawer}
-        />
-      </Drawer>
+      {/* 编辑分组：520 弹窗（四个基本字段），授权不在本态出现 */}
+      <PipelineGroupEditModal
+        /* 换目标即重挂：弹窗内的字段每次打开都是干净的 */
+        key={editingGroupId ?? 'none'}
+        open={editingGroupId != null}
+        node={editingNode}
+        parentNode={editingParentNode}
+        onClose={closeEditModal}
+        onSave={(payload) => {
+          message.success(`已保存分组：${payload.name}（仅原型）`);
+          closeEditModal();
+        }}
+      />
+
+      {/* 新建分组：720 配置抽屉（基本信息 + 授权三区）。
+          子分组与顶层分组共用一个抽屉，标题与成功提示都按 parentNode 分流，不混叫一个名字 */}
+      <PipelineGroupCreateDrawer
+        key={creatingParentId ?? (creatingRoot ? 'new-root' : 'none')}
+        open={creatingOpen}
+        parentNode={creatingParentNode}
+        configs={permissionConfigs}
+        onClose={closeCreateDrawer}
+        onSave={(payload) => {
+          message.success(
+            `已新建${creatingParentNode ? '子分组' : '分组'}：${payload.name}（仅原型）· ${
+              payload.permission.mode === 'custom' ? '自定义授权' : '继承上级授权'
+            }`,
+          );
+          closeCreateDrawer();
+        }}
+      />
     </>
-  );
-}
-
-/* ───────────────────────────────────────────────────────── *
- *  内联编辑表单（简化版，直接用 antd 组件）                     *
- * ───────────────────────────────────────────────────────── */
-
-function GroupEditForm({
-  node,
-  parentNode,
-  isCreating: _isCreating,
-  onSave,
-  onCancel,
-}: {
-  node?: PipelineGroupTreeNode;
-  parentNode?: PipelineGroupTreeNode;
-  isCreating: boolean;
-  onSave: (name: string) => void;
-  onCancel: () => void;
-}) {
-  const parentCeiling = parentNode?.securityClassification;
-  const initialClassification: SecurityLevel =
-    node?.securityClassification ?? (parentCeiling ? parentCeiling : 'feimi');
-
-  const [name, setName] = useState(node?.name ?? '');
-  const [classification, setClassification] =
-    useState<SecurityLevel>(initialClassification);
-  const [retentionYears, setRetentionYears] = useState<number | undefined>(
-    node?.retentionYears,
-  );
-  const [description, setDescription] = useState(node?.description ?? '');
-
-  const disabledReason = (lvl: SecurityLevel) => {
-    if (isStrictlyHigherThan(ENTERPRISE_CEILING, lvl)) {
-      return `高于企业密级（${SECURITY_LEVEL_LABELS[ENTERPRISE_CEILING]}）`;
-    }
-    if (parentCeiling && isStrictlyHigherThan(parentCeiling, lvl)) {
-      return `高于父组密级（${SECURITY_LEVEL_LABELS[parentCeiling]}）`;
-    }
-    return undefined;
-  };
-
-  const constraintHint = parentCeiling
-    ? `父分组「${parentNode?.name ?? ''}」密级为「${SECURITY_LEVEL_LABELS[parentCeiling]}」，企业密级为「${SECURITY_LEVEL_LABELS[ENTERPRISE_CEILING]}」。子分组密级不可高于父组或企业密级。`
-    : `企业密级为「${SECURITY_LEVEL_LABELS[ENTERPRISE_CEILING]}」，本分组为根分组，密级不可高于企业密级。`;
-
-  const handleSave = () => {
-    if (!name.trim()) {
-      message.warning('请输入分组名称');
-      return;
-    }
-    onSave(name.trim());
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* 基本信息 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-        <span style={{ width: 3, height: 14, background: 'var(--pipe-primary)', borderRadius: 2 }} />
-        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--pipe-text-primary)' }}>
-          基本信息
-        </span>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* 名称 */}
-        <div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 6, fontSize: 13, color: 'var(--pipe-text-secondary)' }}>
-            <span style={{ color: '#ff4d4f' }}>*</span> 名称
-          </label>
-          <Input
-            value={name}
-            placeholder="请输入分组名称"
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-
-        {/* 密级 */}
-        <div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 13, color: 'var(--pipe-text-secondary)' }}>
-            <span style={{ color: '#ff4d4f' }}>*</span> 密级
-            <Tooltip title={constraintHint}>
-              <SearchOutlined style={{ color: 'var(--pipe-text-quaternary)', cursor: 'help', fontSize: 12 }} />
-            </Tooltip>
-          </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: ALL_SECURITY_LEVELS.map((lvl) => {
-                  const reason = disabledReason(lvl);
-                  return {
-                    key: lvl,
-                    label: reason ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <SecurityTag level={lvl} />
-                        <span style={{ color: '#bfbfbf', fontSize: 12 }}>{reason}</span>
-                      </span>
-                    ) : (
-                      <SecurityTag level={lvl} />
-                    ),
-                    disabled: !!reason,
-                    onClick: () => setClassification(lvl),
-                  };
-                }),
-              }}
-            >
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  height: 32,
-                  padding: '0 11px',
-                  border: '1px solid var(--pipe-border)',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  minWidth: 160,
-                  justifyContent: 'space-between',
-                }}
-              >
-                <SecurityTag level={classification} />
-                <svg viewBox="326 360 372 280" width="6" height="6" aria-hidden="true" style={{ transform: 'rotate(180deg)', color: 'var(--pipe-text-quaternary)' }}>
-                  <path d="M669.824 640.064h-315.648a34.112 34.112 0 0 1-28.416-52.992l150.72-226.656a42.688 42.688 0 0 1 71.104 0l150.656 226.688a34.08 34.08 0 0 1-28.416 52.96z" fill="currentColor" />
-                </svg>
-              </div>
-            </Dropdown>
-          </div>
-          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--pipe-text-quaternary)' }}>
-            档位关系：绝密 &gt; 机密 &gt; 秘密 &gt; 内部 &gt; 非密
-          </div>
-        </div>
-
-        {/* 保密期限 */}
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'var(--pipe-text-secondary)' }}>
-            保密期限
-          </label>
-          <Input
-            value={retentionYears != null ? String(retentionYears) : ''}
-            placeholder="请填写保密期限"
-            onChange={(e) => {
-              const v = e.target.value;
-              setRetentionYears(v ? Number(v) : undefined);
-            }}
-            suffix="年"
-            style={{ width: 220 }}
-          />
-        </div>
-
-        {/* 描述 */}
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'var(--pipe-text-secondary)' }}>
-            描述
-          </label>
-          <Input.TextArea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="请输入分组描述"
-            autoSize={{ minRows: 4, maxRows: 8 }}
-          />
-        </div>
-      </div>
-
-      {/* 按钮区 */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-        <button
-          onClick={onCancel}
-          style={{
-            height: 32, padding: '0 15px', borderRadius: 8, cursor: 'pointer',
-            border: '1px solid var(--pipe-border)', background: '#fff',
-            fontSize: 14, color: 'var(--pipe-text-primary)',
-          }}
-        >
-          取消
-        </button>
-        <button
-          onClick={handleSave}
-          style={{
-            height: 32, padding: '0 15px', borderRadius: 8, cursor: 'pointer',
-            border: 'none', background: 'var(--pipe-primary)',
-            fontSize: 14, color: '#fff',
-          }}
-        >
-          保存
-        </button>
-      </div>
-    </div>
   );
 }

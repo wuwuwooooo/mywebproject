@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Modal, Radio, Select, Table, Tabs, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
+import { PipeConfirm } from '../Shared/PipeConfirm';
 import type {
   PluginItem,
   PluginPermissionConfig,
@@ -20,6 +21,7 @@ import {
   syncPluginPermissionField,
 } from '../../utils/pluginPermissionUtils';
 import { PluginPermissionManageMemberList } from './PluginPermissionManageMemberList';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 type PermissionTab = 'usage' | 'manage';
 type UsageMemberTab = 'user_group' | 'space';
@@ -175,28 +177,19 @@ export function PluginPermissionManagement({
     }
   };
 
-  const handleRemoveMember = (scope: MemberScope, member: PluginPermissionMember) => {
-    if (scope === 'manage' && member.type === 'user' && member.name === plugin.developer) {
+  /** 移除成员可恢复（重新添加即可）→ 确认下沉为气泡确认框，触点在下面两处 */
+  const removeUsageMember = (member: PluginPermissionMember) => {
+    const members = draft.usage.members.filter((m) => m.id !== member.id);
+    commitUsage({ ...draft.usage, members }, '成员已移除');
+  };
+
+  const removeManageMember = (member: PluginPermissionMember) => {
+    if (member.type === 'user' && member.name === plugin.developer) {
       message.warning('插件拥有者不可移除管理权限');
       return;
     }
-
-    Modal.confirm({
-      title: '确认移除',
-      content: `确定移除「${formatPermissionMemberLabel(member)}」？`,
-      okText: '确认',
-      cancelText: '取消',
-      onOk: () => {
-        if (scope === 'usage') {
-          const members = draft.usage.members.filter((m) => m.id !== member.id);
-          commitUsage({ ...draft.usage, members }, '成员已移除');
-          return;
-        }
-
-        const members = draft.manage.members.filter((m) => m.id !== member.id);
-        commitManage(members, plugin.developer, '用户已移除');
-      },
-    });
+    const members = draft.manage.members.filter((m) => m.id !== member.id);
+    commitManage(members, plugin.developer, '用户已移除');
   };
 
   const handleVisibilityChange = (visibility: PluginUsagePermission['visibility']) => {
@@ -249,14 +242,18 @@ export function PluginPermissionManagement({
       width: 80,
       align: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
+        <PipeConfirm
+          title="移除该成员？"
+          description={`移除后「${formatPermissionMemberLabel(record)}」不再具备该插件的使用权限。`}
+          okText="移除成员"
           danger
-          onClick={() => handleRemoveMember('usage', record)}
+          placement="bottom"
+          onConfirm={() => removeUsageMember(record)}
         >
-          移除
-        </Button>
+          <Button type="link" size="small" danger>
+            移除
+          </Button>
+        </PipeConfirm>
       ),
     },
   ];
@@ -333,7 +330,12 @@ export function PluginPermissionManagement({
         members={filteredManageMembers}
         ownerUsername={plugin.developer}
         onSetOwner={handleOwnerChange}
-        onRemove={(member) => handleRemoveMember('manage', member)}
+        onRemove={removeManageMember}
+        removeConfirm={{
+          title: '移除该成员？',
+          description: '移除后该成员不再具备该插件的管理权限，可重新添加。',
+          okText: '移除成员',
+        }}
       />
     </div>
   );
@@ -352,7 +354,7 @@ export function PluginPermissionManagement({
         ]}
       />
 
-      <Modal
+      <Modal centered width={MODAL_WIDTH.form}
         title={addScope === 'manage' ? '添加用户' : '添加成员'}
         open={addModalOpen}
         okText="确认"

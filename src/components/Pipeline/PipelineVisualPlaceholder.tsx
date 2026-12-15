@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Drawer, Tooltip, message } from 'antd';
+import { Tooltip, message } from 'antd';
 import {
   BellOutlined,
   BuildOutlined,
@@ -44,6 +44,9 @@ import { getPluginVersions } from '../../data/mockPluginVersions';
 import { canSelectPluginVersion } from '../../utils/pluginPermissionUtils';
 import { PipelinePostCallDrawer, PostCallSummaryCard } from './PipelinePostCallConfig';
 import type { PipelinePostCall } from '../../data/mockPipelines';
+import type { PipelineGlobalVariable } from '../../data/mockPipelineGlobalVariables';
+import { getRancherClustersForCurrentOperator } from '../../utils/rancherDeployUtils';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 interface PipelineVisualPlaceholderProps {
   /** 点击源节点触发，在右侧打开「编辑源信息」Drawer */
@@ -71,6 +74,13 @@ interface PipelineVisualPlaceholderProps {
    * 同名即覆盖，判定权在参数名上，不需要用户再选一次。
    */
   pipelineVariableNames?: string[];
+  /**
+   * 流水线全局参数（整份，不只名字）。
+   *
+   * 凭证组件的任务面板要用到类型：把「凭证类型参数」列成可引用项、并识别
+   * 用户写进来的引用是不是凭证类型。只给名字列表不够用。
+   */
+  pipelineVariables?: PipelineGlobalVariable[];
   /**
    * 仓库级流水线：源固定为当前代码库。
    * 阶段上不出「添加源」、不出「管理源」（源不能增删换），
@@ -381,6 +391,7 @@ export function PipelineVisualPlaceholder({
   postCalls,
   onPostCallsChange,
   pipelineVariableNames,
+  pipelineVariables,
   repoScoped,
 }: PipelineVisualPlaceholderProps) {
   const [innerStages, setInnerStages] = useState<OrchestrationStage[]>(
@@ -403,6 +414,13 @@ export function PipelineVisualPlaceholder({
 
   /** 受控模式下画布数据来自父级（YAML 解析结果会回填到这里） */
   const stages = controlledStages ?? innerStages;
+
+  /**
+   * 部署类插件的集群候选：按当前编排人在 Rancher 上的权限拉取一次。
+   * 在画布这一层取，而不是让每个任务面板各取一份 —— 同一个人在同一页里
+   * 看到的两份候选必须一致，否则换个任务就能选到别的集群。
+   */
+  const rancherClusters = useMemo(() => getRancherClustersForCurrentOperator(), []);
 
   /** 后置调用：受控优先，父级不传时退内部状态 */
   const resolvedPostCalls = postCalls ?? innerPostCalls;
@@ -584,7 +602,7 @@ export function PipelineVisualPlaceholder({
         <div className="pipeline-orch__canvas">
           {/*
             ── 源阶段 ──
-            源本身就是一个阶段：有自己的紫色箭头条（头两行讲清「几个源、怎么拉」），
+            源本身就是一个阶段：有自己的蓝色箭头条（头两行讲清「几个源、怎么拉」），
             下面挂源卡。一个源阶段可以并行挂多个源 —— 多个代码库 / 制品库同时拉取，
             因此源卡之间不画串行连线，只在下方的引导线上标「并行」。
           */}
@@ -793,12 +811,13 @@ export function PipelineVisualPlaceholder({
       )}
 
       {/* 任务配置抽屉：点击任务卡打开 */}
-      <Drawer
+      <PipeDrawer
         open={Boolean(editing)}
         onClose={() => setEditingTaskId(null)}
         title={editing ? `任务配置 — ${editing.task.name}` : '任务配置'}
-        placement="right"
-        width={480}
+        tier="config"
+        /* 录入类：不响应蒙层点击关闭，防丢已填内容 */
+        form
         destroyOnHidden
       >
         {editing && (
@@ -812,6 +831,8 @@ export function PipelineVisualPlaceholder({
               description: '',
             })}
             pluginVersions={listPluginVersionsFor(editing.task.pluginId)}
+            rancherClusters={rancherClusters}
+            globalVariables={pipelineVariables}
             onChangePluginVersion={(versionId) => {
               const next = applyPluginVersion(editing.task, versionId);
               if (next) updateTask(editing.task.id, next);
@@ -819,19 +840,20 @@ export function PipelineVisualPlaceholder({
             onChange={(patch) => updateTask(editing.task.id, patch)}
           />
         )}
-      </Drawer>
+      </PipeDrawer>
 
       {/*
         阶段配置抽屉：点击阶段箭头块打开。
         与任务配置抽屉同为 480 宽、同为右侧抽屉 —— 两者是同一层级的配置对象，
         视觉规格不一致会让人以为阶段配置是「另一类东西」。
       */}
-      <Drawer
+      <PipeDrawer
         open={Boolean(editingStage)}
         onClose={() => setEditingStageId(null)}
         title={editingStage ? `阶段配置 — ${editingStage.name}` : '阶段配置'}
-        placement="right"
-        width={480}
+        tier="config"
+        /* 录入类：不响应蒙层点击关闭，防丢已填内容 */
+        form
         destroyOnHidden
       >
         {editingStage && (
@@ -841,7 +863,7 @@ export function PipelineVisualPlaceholder({
             onChange={(patch) => updateStage(editingStage.id, patch)}
           />
         )}
-      </Drawer>
+      </PipeDrawer>
 
       {/* 后置调用配置抽屉：从流水末端入口卡打开 */}
       <PipelinePostCallDrawer

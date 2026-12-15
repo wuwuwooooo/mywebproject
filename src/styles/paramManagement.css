@@ -26,7 +26,7 @@
 .param-management__notice {
   margin: 0 0 12px;
   color: var(--pipe-text-secondary);
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 21px;
 }
 
@@ -75,14 +75,10 @@
   font-weight: 600;
 }
 
-.param-management__table .ant-table-thead > tr > th {
-  background: #fafafa;
-}
-
 .param-management__name {
   color: var(--pipe-text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
 }
 
@@ -94,5 +90,5 @@
 .param-management__value {
   color: var(--pipe-text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
 }

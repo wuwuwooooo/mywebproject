@@ -158,7 +158,7 @@ export function AiTroubleshootDevtoolPanel({
             </div>
 
             <p className="pipeline-devtool-ai__intro">
-              您好，AI 分析了您的 <strong>{job.pluginId ?? job.name}</strong> 任务日志。
+              AI 已分析 <strong>{job.pluginId ?? job.name}</strong> 任务日志，结论如下。
             </p>
 
             <section className="pipeline-devtool-ai__section">

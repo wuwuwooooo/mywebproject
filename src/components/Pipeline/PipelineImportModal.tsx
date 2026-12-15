@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Upload } from 'antd';
 import type { UploadFile } from 'antd';
 import { FileTextOutlined, InboxOutlined } from '@ant-design/icons';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PipelineImportModalProps {
   open: boolean;
@@ -42,14 +43,14 @@ export function PipelineImportModal({ open, onCancel, onImport }: PipelineImport
   };
 
   return (
-    <Modal
+    <Modal centered
       open={open}
       onCancel={() => {
         reset();
         onCancel();
       }}
       title="导入流水线配置文件"
-      width={520}
+      width={MODAL_WIDTH.form}
       okText="导入并打开编排"
       okButtonProps={{ disabled: !selected, loading: parsing }}
       onOk={handleImport}

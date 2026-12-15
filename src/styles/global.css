@@ -1,85 +1,119 @@
 /* ==========================================================================
-   设计令牌 —— 家族标准（值取自 SCA/SCM 实测代码）
-   主色：品牌紫 #6049e7 ｜ 圆角梯度 6/8/12 ｜ 底色冷调浅灰蓝 #f9fafd
+   设计令牌 —— 私有化全家桶（Gitee Design 私有云设计系统）
+   口径：v7.0 统一 UI 设计「pipe 用私有化全家桶配色，go 用公有云红色配色」
+   取数：osc.gitee.work/_design-system → data/tokens.json + data/primitives.json（2026-12-15）
+   主色 blue6 #0C62FF ｜ 圆角 2/4/6 ｜ 表面平面白、底色 #FAFBFB
    ========================================================================== */
 :root {
-  /* --- 主色阶：家族品牌紫。
-     变量名沿用 --pipe-blue-* 以兼容既有样式文件（9 个 css 文件大量引用），值已按家族规范替换为紫阶 --- */
-  --pipe-blue-1: #f0edff;
-  --pipe-blue-2: #e4dcff;
-  --pipe-blue-3: #d9d0ff;
-  --pipe-blue-4: #c4b4ff;
-  --pipe-blue-5: #7d68ea;
-  --pipe-blue-6: #6049e7;
-  --pipe-blue-7: #4a35c4;
-  --pipe-blue-8: #3a28a0;
-  --pipe-blue-9: #2b1d7a;
-  --pipe-blue-10: #1e1352;
+  /* --- 主色阶：私有化蓝 blue1~blue10，原样取 primitives.json，不插中间色。
+     变量名沿用 --pipe-blue-* 以兼容既有样式文件，值全部换成私有化蓝阶 --- */
+  --pipe-blue-1: #e6f3ff;
+  --pipe-blue-2: #b0d6ff;
+  --pipe-blue-3: #87bdff;
+  --pipe-blue-4: #5ea1ff;
+  --pipe-blue-5: #3683ff;
+  --pipe-blue-6: #0c62ff;
+  --pipe-blue-7: #0045d9;
+  --pipe-blue-8: #0033b3;
+  --pipe-blue-9: #00238c;
+  --pipe-blue-10: #001666;
 
+  /* --color-background-blue-default / hover / pressed */
   --pipe-primary: var(--pipe-blue-6);
   --pipe-primary-hover: var(--pipe-blue-5);
   --pipe-primary-active: var(--pipe-blue-7);
   --pipe-link: var(--pipe-blue-6);
   --pipe-info: var(--pipe-blue-6);
+  /* --color-background-blue-active：选中项底色（导航项 / 下拉项 / 选中卡片） */
+  --pipe-primary-subtle: var(--pipe-blue-1);
 
-  /* --- 中性色 --- */
+  /* --- 中性色：全部由基色 #091940 叠透明度推出（不另起一套灰） --- */
   --pipe-gray-1: #ffffff;
-  --pipe-gray-2: #f8f8f8;
-  --pipe-gray-3: #f5f5f8;
-  --pipe-gray-4: #f0f1f5;
-  --pipe-gray-5: #e9eaec;
-  --pipe-gray-6: #d9d9d9;
-  --pipe-gray-7: #848c9f;
-  --pipe-gray-8: #5a5b70;
-  --pipe-gray-9: #4d545e;
-  --pipe-gray-10: #1e2a3d;
+  --pipe-gray-2: #fafbfb; /* --color-background-neutral-area-subtle */
+  --pipe-gray-3: #f5f6f8; /* --color-background-neutral-area-bold */
+  --pipe-gray-4: #f1f2f4; /* --color-background-neutral-component / border-split */
+  --pipe-gray-5: #dadde3; /* --color-border-default */
+  --pipe-gray-6: rgba(9, 25, 64, 0.3); /* --color-text-placeholder */
+  --pipe-gray-7: rgba(9, 25, 64, 0.5); /* --color-text-secondary-subtle */
+  --pipe-gray-8: rgba(9, 25, 64, 0.7); /* --color-text-secondary-bold */
+  --pipe-gray-9: rgba(9, 25, 64, 0.9); /* --color-text-primary */
+  --pipe-gray-10: #091940; /* 基色本身 */
 
-  /* --- 语义色：降饱和深字 + 高亮淡底成对 --- */
-  --pipe-success: #00875a;
-  --pipe-success-bg: #e2ffee;
-  --pipe-success-border: #bfe9d8;
-  --pipe-success-text: #00875a;
-  --pipe-warning: #ffab00;
-  --pipe-warning-bg: #fff8e6;
-  --pipe-warning-border: #ffe8b8;
-  --pipe-warning-text: #b65c00;
-  --pipe-danger: #ff5630;
-  --pipe-danger-bg: #ffebe5;
-  --pipe-danger-border: #ffd3c8;
-  --pipe-danger-text: #de350d;
+  /* --- 语义色：feedback-default 与 tag 淡底成对，深字保证可读性 --- */
+  --pipe-success: #09b866; /* --color-feedback-success-default */
+  --pipe-success-bg: #dff7e8; /* --color-feedback-success-subtle */
+  --pipe-success-border: #a2ebbf; /* green2 */
+  --pipe-success-text: #009152; /* green7 */
+  --pipe-warning: #ffaa0c; /* --color-feedback-warning-default */
+  --pipe-warning-bg: #fffae6; /* --color-feedback-warning-subtle */
+  --pipe-warning-border: #ffe187; /* gold3 */
+  --pipe-warning-text: #d98600; /* gold7 */
+  --pipe-danger: #ff4d0d; /* --color-feedback-error-default */
+  --pipe-danger-bg: #fff1e6; /* --color-feedback-error-subtle */
+  --pipe-danger-border: #ffb387; /* red3 */
+  --pipe-danger-text: #d93300; /* red7 */
 
-  /* --- 辅助色 --- */
-  --pipe-teal: #0ea5e9;
-  --pipe-purple: #6049e7;
-  --pipe-magenta: #eb2f96;
-  --pipe-yellow: #fadb14;
-  --pipe-gold: #ca8a04;
+  /* --- 辅助色（primitives） --- */
+  --pipe-teal: #0cc0f2;
+  --pipe-purple: #5b42ff;
+  --pipe-magenta: #f23dad;
+  --pipe-yellow: #ffd20c;
+  --pipe-gold: #ffaa0c;
 
-  /* --- 文本 / 边框 / 背景 --- */
-  --pipe-text-primary: #1e2a3d;
-  --pipe-text-secondary: #4d545e;
-  --pipe-text-tertiary: #5a5b70;
-  --pipe-text-quaternary: #848c9f;
-  --pipe-border: #e9eaec;
-  --pipe-border-secondary: #ecedf0;
-  --pipe-bg-page: #f9fafd;
+  /* --- 文本 / 边框 / 背景（语义 token 直取） --- */
+  --pipe-text-primary: rgba(9, 25, 64, 0.9); /* --color-text-primary */
+  --pipe-text-secondary: rgba(9, 25, 64, 0.7); /* --color-text-secondary-bold */
+  --pipe-text-tertiary: rgba(9, 25, 64, 0.5); /* --color-text-secondary-subtle */
+  --pipe-text-quaternary: rgba(9, 25, 64, 0.3); /* --color-text-placeholder */
+  --pipe-border: #dadde3; /* --color-border-default */
+  --pipe-border-secondary: #f1f2f4; /* --color-border-split */
+  --pipe-bg-page: #fafbfb; /* area-subtle：页面底，划分区块但不抢眼 */
   --pipe-bg-sidebar: #ffffff;
-  --pipe-bg-active: var(--pipe-blue-1);
-  --pipe-bg-table-head: #f8f8f8;
-  --pipe-bg-subtle: #f8f8f8;
+  --pipe-bg-active: var(--pipe-blue-1); /* --color-background-blue-active */
+  --pipe-bg-table-head: #f5f6f8; /* area-bold：表头 */
+  --pipe-bg-subtle: #f5f6f8;
+  --pipe-bg-mask: rgba(9, 25, 64, 0.5); /* --color-background-mask */
 
-  /* --- 圆角梯度（容器 12 / 控件 8 / 小控件 6 / 标签 4） --- */
-  --pipe-radius-sm: 6px;
-  --pipe-radius: 8px;
-  --pipe-radius-lg: 12px;
-  --pipe-radius-tag: 4px;
+  /* --- 圆角梯度：radius-small 2 / default 4 / medium 6 / large 8 ---
+     私有化口径常规组件不用 8：卡片与弹窗 6，控件 4，小控件与标签 2。 */
+  --pipe-radius-sm: 2px;
+  --pipe-radius: 4px;
+  --pipe-radius-lg: 6px;
+  --pipe-radius-tag: 2px;
 
-  /* --- 卡片双层柔影 --- */
-  --pipe-shadow-card: 0 0 2px rgba(9, 25, 64, 0.1), 0 2px 6px -2px rgba(9, 25, 64, 0.25);
-  --pipe-shadow-popup: 0 0 2px rgba(9, 25, 64, 0.1), 0 6px 16px -4px rgba(9, 25, 64, 0.16);
+  /* --- 阴影：shadow-0 / 2 / 3 三档，**只给浮层** ---
+     ★ v7.0 明令「大页面不用容器框和阴影，阴影只保留给菜单、对话框这类浮层，而且很轻」。
+     所以这里刻意**没有静态卡片阴影档** —— 页面级容器一律平面白 + 细线分割。 */
+  --pipe-shadow-raise: 0 1px 4px 0 rgba(9, 25, 64, 0.1);
+  --pipe-shadow-popup: 0 0 1px 0 rgba(9, 25, 64, 0.32), 0 4px 8px -4px rgba(9, 25, 64, 0.12),
+    0 8px 16px 6px rgba(9, 25, 64, 0.06);
+  --pipe-shadow-overlay: 0 0 1px 0 rgba(9, 25, 64, 0.32), 0 8px 16px -8px rgba(9, 25, 64, 0.24),
+    0 12px 24px 8px rgba(9, 25, 64, 0.08);
 
-  --pipe-font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei',
-    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* --- 字号层级（type token 直取）---
+     v7.0 补：「标签、补充说明、页面常驻提示 12px；普通正文 14px/400；表单内容标题 14px/600；
+     弹窗抽屉标题 16px/600；页面菜单级标题 16px」。新增代码一律用 token，禁写字面值。
+
+     与设计系统 `--font-*` 一一对应（设计系统 data/tokens.json「字体样式」组）：
+       --pipe-fs-caption   ↔ --font-body-smallest    12px/400  标签、辅助文本、表头（12px/600）
+       --pipe-fs-secondary ↔ --font-body-secondary   13px/400  表单 label、辅助提示
+       --pipe-fs-body      ↔ --font-body            14px/400  正文及标准组件文字
+       --pipe-fs-label     ↔ --font-heading-175     14px/600  表单内容标题、小模块标题
+       --pipe-fs-title     ↔ --font-heading-200     16px/600  弹窗 / 抽屉 / 卡片 / 模块标题
+     三条口径：
+       ① 「正文」= 14px。旧版把 --pipe-fs-body 写成 13px，等于让正文套用了 secondary 那一档，
+          导航菜单、表格正文、分组名、会话标题全被压低一级，看着比设计稿小一号。
+       ② 13px 不是废档，但只属于表单 label 与辅助提示；标题类文字不能停在 13px
+          （设计系统的 #600 字重最小只到 12px 表头，13px/600 这一组合并不存在）。
+       ③ 层级靠缩进、颜色和字重区分，不靠缩字号——分组树的主行与子行同档 14px。 */
+  --pipe-fs-caption: 12px; /* 标签 / 补充说明 / 常驻提示 / 表头 —— 最小字号 */
+  --pipe-fs-secondary: 13px; /* 表单 label / 辅助提示 —— 只用于次级文本，不用于正文 */
+  --pipe-fs-body: 14px; /* 正文及标准组件文字（导航项 / 表格正文 / 列表名 / 控件文字） */
+  --pipe-fs-label: 14px; /* 表单内容标题 / 小模块标题（配 600 字重） */
+  --pipe-fs-title: 16px; /* 卡片 / 弹窗 / 抽屉 / 页面标题 */
+
+  --pipe-font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI',
+    'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -88,6 +122,7 @@ body {
   margin: 0;
   font-family: var(--pipe-font-family);
   font-size: 14px;
+  font-weight: 400;
   color: var(--pipe-text-primary);
   background: var(--pipe-bg-page);
   /* tnum：数字等宽，数值列/统计大字不左右跳动 */
@@ -131,11 +166,13 @@ body {
   --rc-virtual-list-scrollbar-bg: #bfbfbf;
 }
 /* ==================== 卡片 ==================== */
+/* ★ v7.0「大页面不用容器框和阴影」：卡片一律平面白 + 一条细边线，不投影、不加白描边。
+   阴影只留给菜单 / 下拉 / 气泡 / 弹窗 / 抽屉这类真浮层（见 --pipe-shadow-*）。 */
 .ant-card {
   animation: fadeSlideUp 0.5s ease-out both;
-  border-radius: 8px !important;
-  box-shadow: var(--pipe-shadow-card) !important;
-  border: 1px solid #fff !important;
+  border-radius: var(--pipe-radius-lg) !important;
+  box-shadow: none !important;
+  border: 1px solid var(--pipe-border-secondary) !important;
 }
 .ant-card:nth-child(1) { animation-delay: 0s; }
 .ant-card:nth-child(2) { animation-delay: 0.06s; }
@@ -154,20 +191,21 @@ body {
 
 }
 /* ==================== 表格 ==================== */
-/* 注意：实际生效的是这里，theme 的 headerBg #eaedf1 会被覆写 */
+/* 表头 12px（--font-heading-150 表头标题专用），字重 600 —— 全站只用 400/600 两档 */
 .ant-table-thead > tr > th {
-  font-weight: 500 !important;
-  font-size: 13px !important;
+  font-weight: 600 !important;
+  font-size: var(--pipe-fs-caption) !important;
   background: var(--pipe-bg-table-head) !important;
-  color: var(--pipe-text-quaternary) !important;
+  color: var(--pipe-text-secondary) !important;
   border-bottom: 1px solid var(--pipe-border-secondary) !important;
 }
 .ant-table-tbody > tr > td {
-  font-size: 13px !important;
-  border-bottom: 1px solid var(--pipe-border) !important;
+  font-size: var(--pipe-fs-body) !important;
+  border-bottom: 1px solid var(--pipe-border-secondary) !important;
 }
+/* --color-background-neutral-hover-table：行悬浮几乎不可察的底色，不抢眼 */
 .ant-table-tbody > tr:hover > td {
-  background: var(--pipe-bg-table-head) !important;
+  background: #09194005 !important;
 }
 /* ==================== 按钮 / 表单控件 ==================== */
 .ant-btn-primary {
@@ -196,21 +234,23 @@ body {
   border-radius: var(--pipe-radius-tag);
 }
 /* ==================== Segmented ==================== */
+/* --color-background-neutral-component：分段器轨道底色 */
 .ant-segmented {
-  background: #f0f1f5;
+  background: var(--pipe-gray-4);
 }
 .ant-segmented .ant-segmented-item-selected {
-  box-shadow: 0 1px 2px rgba(9, 25, 64, 0.1);
+  box-shadow: var(--pipe-shadow-raise);
 }
 /* ==================== Alert（成功态：淡绿底 + 绿字） ==================== */
+/* --color-feedback-success-subtle / border green2 / 深字 green7 */
 .ant-alert-success {
-  background-color: #f0fbf6;
-  border-color: #bfe9d8;
+  background-color: var(--pipe-success-bg);
+  border-color: var(--pipe-success-border);
 }
 .ant-alert-success .ant-alert-icon,
 .ant-alert-success .ant-alert-title,
 .ant-alert-success .ant-alert-description {
-  color: var(--pipe-success);
+  color: var(--pipe-success-text);
 }
 .view-toggle {
   display: flex;
@@ -232,12 +272,13 @@ body {
 }
 .view-toggle > button:not(.active):hover {
   color: var(--pipe-text-secondary);
-  background: #f6f7fd;
+  background: var(--pipe-gray-3);
 }
 .view-toggle > button.active {
-  background: rgba(96, 73, 231, 0.08);
+  /* --color-background-blue-active 选中底色 + 蓝字 */
+  background: var(--pipe-primary-subtle);
   color: var(--pipe-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 /* ==========================================================================
    侧边栏菜单 —— ★必须靠这套 CSS 而非 ConfigProvider Menu token
@@ -248,9 +289,9 @@ body {
 }
 .ant-menu-item-group > .ant-menu-item-group-title {
   padding: 8px !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: #646464 !important;
+  font-size: var(--pipe-fs-caption) !important;
+  font-weight: 600 !important;
+  color: var(--pipe-text-tertiary) !important;
   white-space: nowrap !important;
   line-height: 20px !important;
   margin-top: 4px !important;
@@ -261,13 +302,13 @@ body {
   display: flex !important;
   align-items: center !important;
   padding: 8px !important;
-  border-radius: 8px !important;
+  border-radius: var(--pipe-radius) !important;
   position: relative !important;
-  color: #646464 !important;
+  color: var(--pipe-text-secondary) !important;
   height: 32px !important;
   line-height: 32px !important;
   margin-bottom: 2px !important;
-  font-size: 13px !important;
+  font-size: var(--pipe-fs-body) !important;
   transition: background 0.2s, color 0.2s !important;
 }
 .ant-menu-item .ant-menu-item-icon,
@@ -278,38 +319,40 @@ body {
   line-height: 16px !important;
 }
 .ant-menu-item .ant-menu-title-content {
-  font-size: 13px !important;
+  font-size: var(--pipe-fs-body) !important;
   margin-left: 8px !important;
   line-height: 32px !important;
 }
+/* --color-background-neutral-hover-navigation */
 .ant-menu-item:not(.ant-menu-item-selected):hover {
-  background: rgba(0, 0, 0, 0.06) !important;
-  color: #202020 !important;
+  background: #0919400f !important;
+  color: var(--pipe-text-primary) !important;
 }
-/* ★选中态 = 灰底黑字加粗，不是 antd 默认的紫底 */
+/* ★选中态 = 蓝字 + 蓝底（--color-text-active / --color-background-blue-active）
+   v7.0「当前选中行用蓝色」：侧栏当前项是页面上少数几个该醒目的位置之一。 */
 .ant-menu-item-selected {
-  background: rgba(0, 0, 0, 0.06) !important;
-  color: #202020 !important;
+  background: var(--pipe-primary-subtle) !important;
+  color: var(--pipe-primary) !important;
 }
 .ant-menu-item-selected .ant-menu-title-content {
-  font-weight: 500 !important;
+  font-weight: 600 !important;
 }
 /* SubMenu（仅设置中心等深层收纳场景用） */
 .ant-menu-submenu > .ant-menu-submenu-title {
-  border-radius: 8px !important;
+  border-radius: var(--pipe-radius) !important;
   padding: 0 8px !important;
   margin-bottom: 2px !important;
   margin-top: 0 !important;
   height: 32px !important;
   line-height: 32px !important;
-  color: #646464 !important;
+  color: var(--pipe-text-secondary) !important;
 }
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-title-content {
-  font-size: 13px !important;
+  font-size: var(--pipe-fs-body) !important;
   margin-left: 8px !important;
 }
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-submenu-arrow {
-  color: #848c9f !important;
+  color: var(--pipe-text-quaternary) !important;
   position: static !important;
 }
 .ant-menu-submenu > .ant-menu-submenu-title .ant-menu-item-icon,
@@ -319,11 +362,11 @@ body {
   height: 16px !important;
 }
 .ant-menu-submenu:not(.ant-menu-submenu-selected) > .ant-menu-submenu-title:hover {
-  background: rgba(0, 0, 0, 0.06) !important;
-  color: #202020 !important;
+  background: #0919400f !important;
+  color: var(--pipe-text-primary) !important;
 }
 .ant-menu-submenu-selected > .ant-menu-submenu-title {
-  color: #202020 !important;
+  color: var(--pipe-primary) !important;
 }
 .ant-menu-submenu .ant-menu-item::before {
   content: '' !important;
@@ -331,7 +374,7 @@ body {
   width: 6px !important;
   height: 6px !important;
   border-radius: 50% !important;
-  background: #d9d9d9 !important;
+  background: var(--pipe-gray-5) !important;
   margin-left: 4px !important;
   flex-shrink: 0 !important;
 }
@@ -342,10 +385,10 @@ body {
   background: var(--pipe-primary) !important;
 }
 .ant-menu-submenu .ant-menu-item-selected {
-  background: rgba(0, 0, 0, 0.06) !important;
+  background: var(--pipe-primary-subtle) !important;
 }
 .ant-menu-submenu .ant-menu-item-selected .ant-menu-title-content {
-  font-weight: 500 !important;
+  font-weight: 600 !important;
 }
 /* 折叠模式 */
 .ant-menu-inline-collapsed .ant-menu-item {

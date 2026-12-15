@@ -26,6 +26,62 @@ export interface KeyValueItem {
   value: string;
 }
 
+/**
+ * 操作人身份参数（三个固定参数名）
+ *
+ * 与流水线内置参数（pipeline.*）并列的独立参数，但语义相反：内置参数描述「这一次运行」，
+ * 操作人参数描述「此刻在配置这个任务的人」，属编排态。运行期无此角色，故不进内置参数名册。
+ *
+ * 只在编排态配置接口（选择器 / 审批弹窗候选项等）的请求头、query、请求体里可引用；
+ * 写到运行期上下文（条件判断、其他插件入参）时编排期校验直接拦截，不静默取空值。
+ *
+ * 注意：当前版本尚未上参数重构，引用写法沿用老版 `${参数名}`，不是 ${{}}。
+ */
+export const OPERATOR_PARAM_NAMES = {
+  username: 'OPERATOR_USERNAME',
+  nickname: 'OPERATOR_NICKNAME',
+  userId: 'OPERATOR_USERID',
+} as const;
+
+/** 三个可取字段的完整引用写法 */
+export const OPERATOR_PARAM_REFS = {
+  username: '${OPERATOR_USERNAME}',
+  nickname: '${OPERATOR_NICKNAME}',
+  userId: '${OPERATOR_USERID}',
+} as const;
+
+/** 参数弹层展示用的说明 */
+export const OPERATOR_PARAM_DOCS: {
+  ref: string;
+  param: string;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    ref: OPERATOR_PARAM_REFS.username,
+    param: OPERATOR_PARAM_NAMES.username,
+    label: '用户名',
+    hint: '企业内唯一，适合目标系统做身份过滤与鉴权；用户改名后取值随之变化',
+  },
+  {
+    ref: OPERATOR_PARAM_REFS.nickname,
+    param: OPERATOR_PARAM_NAMES.nickname,
+    label: '昵称',
+    hint: '允许重复、随用户自行修改，仅适合展示，不作唯一标识',
+  },
+  {
+    ref: OPERATOR_PARAM_REFS.userId,
+    param: OPERATOR_PARAM_NAMES.userId,
+    label: '用户 ID',
+    hint: '全局唯一、不随改名变化，但与用户名不互通',
+  },
+];
+
+/** 是否引用了操作人身份参数 */
+export function hasOperatorRef(text: string): boolean {
+  return /^\s*\$\{\s*OPERATOR_[A-Z]+\s*}/.test(text);
+}
+
 /** 通过接口获取选项的配置 */
 export interface RemoteOptionConfig {
   method: OptionRequestMethod;

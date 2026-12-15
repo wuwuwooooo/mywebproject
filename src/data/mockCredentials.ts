@@ -57,7 +57,8 @@ export type CredentialVisibility = 'all' | 'groups';
 export interface Credential {
   id: string;
   /**
-   * 唯一标识：`CREDEN_<命名空间>_<标识>`，流水线任务里以 `${CREDEN_xxx}` 引用。
+   * 唯一标识：`<命名空间>_<标识>`（如 `osc_giteeCodeToken`），流水线任务里以 `${标识}` 引用。
+   * 早期前缀 CREDEN_ 已取消，前缀由引用写法承担。
    * 命名空间段由所属级别决定（个人=用户名、空间=空间标识、企业=企业标识），
    * 创建时由平台拼好、不可编辑——所以不同人 / 不同空间的同名凭证不会互相占名。
    * 创建后不可修改——它是流水线的引用锚点，改了会静默断开已有引用。
@@ -132,9 +133,9 @@ export const CREDENTIAL_SCOPE_LABEL: Record<CredentialScope, string> = {
 /** 各层级的定位与权限说明（用于页面说明条与表单提示） */
 export const CREDENTIAL_SCOPE_DESC: Record<CredentialScope, string> = {
   personal:
-    '仅你本人可见与引用，可在你有权访问的任意流水线中使用；任何人（包括空间管理员）都无法查看其内容。',
+    '归属创建人本人：只有本人能改内容。持有「管理所有凭证」权限点的人能在列表里看到他人的个人凭证条目（名称、地址、账号这类元信息），但看不到密钥内容、也不能编辑，只能删除。',
   space:
-    '由各空间管理员各自维护；本页汇总当前用户可见的多个空间凭证，可按所属空间筛选。适合测试环境账号、团队共用的部署密钥。',
+    '由各空间管理员在各自空间内维护；本页只汇总展示当前用户可见的既有空间凭证，可按所属空间筛选。新建空间凭证需前往目标空间的空间设置 → 凭证管理。',
   enterprise:
     '由企业管理员统一维护，可授权给任意空间的流水线分组使用；适合生产环境、统一制品库等不受空间边界限制的凭证。',
 };
@@ -146,9 +147,21 @@ export const CREDENTIAL_SCOPE_OWNER: Record<CredentialScope, string> = {
   enterprise: 'osc 企业',
 };
 
-/** 列表「归属」列与提示条共用：凭证归属到谁 */
-export function credentialOwnerText(item: Pick<Credential, 'scope' | 'spaceKey'>): string {
-  if (item.scope === 'personal') return CREDENTIAL_SCOPE_OWNER.personal;
+/**
+ * 列表「归属」列与提示条共用：凭证归属到谁。
+ *
+ * 个人凭证可能不属于当前登录人——持有「管理所有凭证」权限点的用户能在列表里
+ * 看到他人的个人凭证。此时写「本人」是错的，要写实际创建人，
+ * 否则管理员会以为这条是自己的、进而去点编辑。
+ */
+export function credentialOwnerText(
+  item: Pick<Credential, 'scope' | 'spaceKey' | 'createdBy'>,
+): string {
+  if (item.scope === 'personal') {
+    return item.createdBy === currentCredentialOwner()
+      ? CREDENTIAL_SCOPE_OWNER.personal
+      : item.createdBy;
+  }
   if (item.scope === 'space') return credentialSpaceName(item.spaceKey);
   return CREDENTIAL_SCOPE_OWNER.enterprise;
 }
@@ -308,8 +321,9 @@ export function normalizeCredentialServiceUrl(raw?: string): string | undefined 
 /* ========================================================================== *
  *  唯一标识与命名空间                                                          *
  *                                                                             *
- *  标识格式：<命名空间>_<标识>，任务里写 ${{pipeline.credential.<标识>}} 引用。    *
- *  CREDEN_ 前缀已取消——凭证改挂在 pipeline. 下，前缀由引用写法承担，          *
+ *  标识格式：<命名空间>_<标识>，任务里写 ${{pipeline.credential.<标识>}} 引用     *
+ *  （原型口径，对应重构版本）；需求文档基于现版本写 ${标识} 单花括号。            *
+ *  CREDEN_ 前缀已取消——凭证改挂 pipeline. 下，前缀由引用写法承担，          *
  *  标识里再带一层前缀就变成 CREDEN_ 与 pipeline. 两个前缀叠加。                 *
  *  命名空间段由所属级别决定，平台拼好、用户不可编辑：                             *
  *    个人 = 用户名      osc-admin → oscadmin                                   *
@@ -323,7 +337,12 @@ export function normalizeCredentialServiceUrl(raw?: string): string | undefined 
  *  否则解析没有唯一解——平台需要在创建用户 / 空间 / 企业时校验。                   *
  * ========================================================================== */
 
-/** 凭证引用的固定写法：${{pipeline.credential.<标识>}} */
+/**
+ * 重构版本的引用前缀 `pipeline.credential.`。
+ *
+ * 原型里凭证引用仍写成 `${{pipeline.credential.<标识>}}`（要演示重构形态），
+ * 需求文档基于现版本写成 `${标识}`。解析与生成两头都要认这个前缀。
+ */
 export const CREDENTIAL_REF_PREFIX = 'pipeline.credential.';
 
 /**
@@ -460,7 +479,8 @@ export interface ParsedCredentialKey {
 /**
  * 拆解标识：容忍用户粘贴的各种写法
  *   ${{pipeline.credential.osc_giteeCodeToken}} / pipeline.credential.osc_giteeCodeToken
- *   osc_giteeCodeToken / giteeCodeToken
+ *   ${osc_giteeCodeToken} / osc_giteeCodeToken
+ *   giteeCodeToken（裸标识段）
  *   ${CREDEN_osc_giteeCodeToken} / CREDEN_osc_giteeCodeToken（旧写法，前缀剥掉）
  */
 export function parseCredentialKey(key: string): ParsedCredentialKey {
@@ -522,7 +542,13 @@ export function composeCredentialKey(
 }
 
 
-/** 完整引用写法：${{pipeline.credential.<标识>}}，前缀由这里加，标识本身不再带前缀 */
+/**
+ * 完整引用写法：重构版本的 `${{pipeline.credential.<标识>}}`。
+ *
+ * 原型按裁决保留这套写法 —— 它要拿去演示重构后的形态；需求文档基于现版本，
+ * 写的是 `${标识}`。两边口径不同是**故意**的，不是没对齐。
+ * 解析侧必须认这条串，否则「复制引用写法」贴回任务里会被当成参数引用报错。
+ */
 export function formatCredentialRef(key: string): string {
   const parsed = parseCredentialKey(key);
   const id = parsed.legacy
@@ -1028,6 +1054,57 @@ const INITIAL_CREDENTIALS: Credential[] = [
     serviceUrl: 'http://test-upstream.example.com:8080',
     visibility: 'all',
   },
+  /**
+   * 以下三条是「别人的个人凭证」：本人不是创建人。
+   * 存在的意义只有一个——有「管理所有凭证」权限点的用户能看见这些条目
+   * （名称、类型、地址、创建人这类元信息），但看不到密钥内容、也不能编辑，
+   * 只能删除。没有权限点的用户则一条都看不到。
+   */
+  {
+    id: 'cred-per-04',
+    key: 'zhangsan_deployKey',
+    name: '张三的测试环境部署密钥',
+    type: 'ssh_key',
+    scope: 'personal',
+    description: '联调环境部署用，本人专用',
+    createdBy: 'zhangsan',
+    updatedBy: 'zhangsan',
+    createdAt: '2026-10-18 14:20:00',
+    updatedAt: '2026-11-25 10:05:00',
+    secretFields: ['username', 'privateKey'],
+    serviceUrl: 'ssh://deploy@test-bastion.example.com:22',
+    visibility: 'all',
+  },
+  {
+    id: 'cred-per-05',
+    key: 'lisi_swrToken',
+    name: '李四的镜像仓令牌',
+    type: 'access_token',
+    scope: 'personal',
+    description: '演练环境镜像推送',
+    createdBy: 'lisi',
+    updatedBy: 'lisi',
+    createdAt: '2026-09-26 16:42:00',
+    updatedAt: '2026-11-12 09:33:00',
+    secretFields: ['token'],
+    serviceUrl: 'https://swr.drill.example.com',
+    visibility: 'all',
+  },
+  {
+    id: 'cred-per-06',
+    key: 'wangwu_jenkinsAccount',
+    name: '王五的旧 Jenkins 账号',
+    type: 'username_password',
+    scope: 'personal',
+    description: '历史流水线迁移过渡用，计划下线',
+    createdBy: 'wangwu',
+    updatedBy: 'wangwu',
+    createdAt: '2026-08-30 11:15:00',
+    updatedAt: '2026-10-06 13:58:00',
+    secretFields: ['username', 'password'],
+    serviceUrl: 'https://jenkins.legacy.example.com',
+    visibility: 'all',
+  },
 ];
 
 /* ========================================================================== *
@@ -1045,6 +1122,158 @@ function nowText(): string {
 
 export function listCredentials(): Credential[] {
   return credentialsStore.map((item) => ({ ...item }));
+}
+
+/* ========================================================================== *
+ *  权限视角                                                                  *
+ *                                                                             *
+ *  需求（2.7.2）把「能进页面」与「能管公共凭证」拆成两层：                       *
+ *    - 菜单权限「凭证管理」决定左侧有没有入口；                                 *
+ *    - 数据权限点「管理所有凭证」决定进页面后能看到哪几级。                      *
+ *  本文件只表达第二层的数据可见性；能否进页面由应用外壳控制，原型不模拟菜单层。    *
+ *                                                                             *
+ *  三级凭证在两种视角下的差别：                                                 *
+ *    无权限点  只有「个人」一级：列本人的，看不到空间 / 企业，也看不到他人的个人； *
+ *    有权限点  全部 / 个人 / 空间 / 企业四级：个人页签列出所有人的个人凭证，      *
+ *             但只能改自己的、看他人的条目与元信息、删他人的。                   *
+ * ========================================================================== */
+
+/** 当前登录人是否持有数据权限点「管理所有凭证」 */
+export const HAS_CREDENTIAL_MANAGE_PERMISSION = true;
+
+/** 无权限点时可选的级别（只有个人） */
+export const CREDENTIAL_SCOPES_WITHOUT_PERMISSION: CredentialScope[] = ['personal'];
+
+/** 按权限点给出可切换的级别 */
+export function credentialScopesForPermission(hasManagePermission: boolean): CredentialScope[] {
+  return hasManagePermission ? CREDENTIAL_SCOPES : CREDENTIAL_SCOPES_WITHOUT_PERMISSION;
+}
+
+/** 是否别人的个人凭证（管理员能看见条目，但不能编辑） */
+export function isOthersPersonalCredential(item: Pick<Credential, 'scope' | 'createdBy'>): boolean {
+  return item.scope === 'personal' && item.createdBy !== currentCredentialOwner();
+}
+
+/**
+ * 能否编辑 / 维护这条凭证的内容。
+ * 个人凭证只有创建者本人能改——管理员能删，但改内容等于替别人换账号，不允许。
+ */
+export function canEditCredential(
+  item: Pick<Credential, 'scope' | 'createdBy'>,
+  hasManagePermission = HAS_CREDENTIAL_MANAGE_PERMISSION,
+): boolean {
+  if (item.scope !== 'personal') return hasManagePermission;
+  return item.createdBy === currentCredentialOwner();
+}
+
+/**
+ * 能否删除这条凭证。
+ * 有权限点的管理员可以删除任何人的个人凭证；个人凭证的本人当然也能删自己的。
+ */
+export function canDeleteCredential(
+  item: Pick<Credential, 'scope' | 'createdBy'>,
+  hasManagePermission = HAS_CREDENTIAL_MANAGE_PERMISSION,
+): boolean {
+  if (item.scope !== 'personal') return hasManagePermission;
+  return hasManagePermission || item.createdBy === currentCredentialOwner();
+}
+
+/**
+ * 当前视角下凭证管理页能看到哪些条目。
+ *
+ * 无权限点：只有本人的个人凭证（连他人的个人凭证都看不到——没有权限点就没有
+ *           「管理所有」的范围，页面上只剩自己的东西）。
+ * 有权限点：全部三级都可见，个人一级含他人的条目。
+ */
+export function listVisibleCredentials(hasManagePermission = HAS_CREDENTIAL_MANAGE_PERMISSION): Credential[] {
+  const items = listCredentials();
+  if (hasManagePermission) return items;
+  const owner = currentCredentialOwner();
+  return items.filter((item) => item.scope === 'personal' && item.createdBy === owner);
+}
+
+/**
+ * 空间设置 → 凭证管理里能看到的条目。
+ *
+ * 与产品设置那一侧不同，这一页只有两类：
+ *   ① 归属于本空间的空间凭证；
+ *   ② 可在本空间使用的企业凭证（visibleSpaces 为空表示对企业下所有空间开放）。
+ * 个人凭证一条都不出现——个人凭证只在产品设置里维护，不进空间侧清单。
+ */
+export function listSpaceScopeCredentials(spaceKey: string): Credential[] {
+  return listCredentials().filter((item) => {
+    if (item.scope === 'space') return item.spaceKey === spaceKey;
+    if (item.scope === 'enterprise') {
+      const spaces = item.visibleSpaces ?? [];
+      return spaces.length === 0 || spaces.includes(spaceKey);
+    }
+    return false;
+  });
+}
+
+/* ========================================================================== *
+ *  选择场景：编排侧 / 运行侧                                                   *
+ *                                                                             *
+ *  同一套三级凭证，两处能看到的范围不同：                                      *
+ *    编排侧  三级都可选，但个人一级只列编排人自己的 —— 别人的个人凭证不该出现在   *
+ *            我的配置页里。按需求（2.2.2 字段表）固定凭证与参数默认值的候选        *
+ *            都是「流水线有权限的企业 / 空间凭证 + 当前用户的个人凭证」。          *
+ *    运行侧  同样只列本次执行人自己的个人凭证 —— 别人看不到、也用不到你的。        *
+ *                                                                             *
+ *  两处的差别因此不在候选范围（都是「公共 + 本人个人」），而在用途：              *
+ *    编排侧选的个人凭证会被写进配置、随流水线流转，别人跑到这一步用的仍是这条；    *
+ *    运行侧的覆盖只作用于本次运行，不回写配置。                                  *
+ * ========================================================================== */
+
+/** 选凭证的场景 */
+export type CredentialPickScene = 'authoring' | 'runtime';
+
+/** 当前登录人（个人凭证的归属人；与创建凭证时写入的 createdBy 同源） */
+export function currentCredentialOwner(): string {
+  return CREDENTIAL_SCOPE_IDENTITIES.personal.identifier;
+}
+
+/**
+ * 该场景下可选的凭证：空间 / 企业全给，个人只给当前登录人自己的。
+ *
+ * 两个场景的候选范围一致（都是「公共 + 本人个人」），差别在用途而非范围：
+ * 编排侧写进配置、随流水线流转；运行侧只覆盖本次运行。
+ * `scene` 参数保留着，因为运行侧的候选将来若再收窄（如按执行人可见空间过滤）
+ * 只需改这里一处。
+ */
+export function listSelectableCredentials(scene: CredentialPickScene): Credential[] {
+  const owner = currentCredentialOwner();
+  void scene;
+  return listCredentials().filter(
+    (item) => item.scope !== 'personal' || item.createdBy === owner,
+  );
+}
+
+/**
+ * 按标识取一条凭证。
+ * 认三种写法：完整标识（osc_giteeCodeToken）、旧标识（CREDEN_sitRepo）、裸标识（sitRepo）。
+ */
+export function findCredentialByKey(key: string): Credential | undefined {
+  const raw = String(key ?? '').trim();
+  if (!raw) return undefined;
+  const direct = credentialsStore.find((item) => item.key === raw);
+  if (direct) return direct;
+  const parsed = parseCredentialKey(raw);
+  const normalized = parsed.legacy
+    ? parsed.slug
+    : `${parsed.namespace}${CREDENTIAL_NS_SEPARATOR}${parsed.slug}`;
+  return credentialsStore.find((item) => item.key === normalized);
+}
+
+/**
+ * 判断一段手写内容是不是一条真实存在的凭证标识。
+ *
+ * 只判存在性，不判「这条凭证你有权用」——按需求口径，编排人手写他人的个人凭证标识
+ * 不拦截、不告警（那属于执行期的身份问题，见方案边界）。这里的作用只有一个：
+ * 区分「用户写的是凭证」与「用户写的是一个参数引用或写错了」，好决定给哪条提示。
+ */
+export function credentialExists(key: string): boolean {
+  return findCredentialByKey(key) !== undefined;
 }
 
 export function countCredentialsByScope(): Record<CredentialScope, number> {
@@ -1134,6 +1363,16 @@ export function updateCredential(id: string, input: CredentialInput): Credential
   if (index < 0) throw new Error('凭证不存在');
   const current = credentialsStore[index];
   const name = input.name.trim();
+  /*
+   * 他人个人凭证不可改：管理员能看见条目、能删，但不能替别人换账号。
+   * UI 里那个「编辑」已经置灰，这里再拦一次——绕过界面直接调这个函数的路径
+   * 不该比界面更宽松。
+   */
+  if (!canEditCredential(current)) {
+    throw new Error(
+      `「${current.name}」是 ${current.createdBy} 的个人凭证，只有创建人本人能编辑`,
+    );
+  }
   // 标识里已经编码了所属级别的命名空间，跨级别只能新建凭证，不能原地改
   if (input.scope !== current.scope) {
     throw new Error('标识中已包含所属级别（命名空间），创建后不能跨级别迁移，请新建凭证');
@@ -1203,8 +1442,12 @@ export function updateCredentialPermission(
 }
 
 export function deleteCredential(id: string): boolean {
-  const next = credentialsStore.filter((item) => item.id !== id);
-  if (next.length === credentialsStore.length) return false;
-  credentialsStore = next;
+  const current = credentialsStore.find((item) => item.id === id);
+  if (!current) return false;
+  /* 与 UI 的按钮可见性同一口径：没权限点的用户连空间/企业凭证都看不到，更不该删得掉 */
+  if (!canDeleteCredential(current)) {
+    throw new Error('没有删除该凭证的权限');
+  }
+  credentialsStore = credentialsStore.filter((item) => item.id !== id);
   return true;
 }

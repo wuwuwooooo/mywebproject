@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App,
   Button,
-  Drawer,
   Form,
   Input,
   InputNumber,
@@ -82,7 +81,6 @@ import type { OrchestrationStage } from '../../data/mockPipelineOrchestration';
 import type { PipelineCreateSeed } from '../../data/pipelineCreateSeed';
 import {
   createDefaultTriggerConfig,
-  isGerritKind,
   type PipelineSource,
 } from '../../data/mockPipelineSources';
 import {
@@ -93,6 +91,7 @@ import {
   parsePostCallsFromYaml,
   toStageSummaries,
 } from '../../utils/pipelineOrchestrationYaml';
+import { findRancherClusterBlockReason } from '../../utils/rancherDeployUtils';
 import { PipelineAiAssistantPage } from './PipelineAiAssistantPage';
 import { PipelineVersionHistory } from './PipelineVersionHistory';
 import { PipelineSourcePanel } from './PipelineSourcePanel';
@@ -104,6 +103,7 @@ import {
   isStrictlyHigherThan,
 } from '../../utils/securityClassification';
 import { PIPELINE_GROUPS } from '../../data/mockPipelineGroups';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 type ConfigTab = 'basic' | 'parameters' | 'orchestration' | 'trigger' | 'notify';
 type ConfigView = 'config' | 'assistant' | 'versions';
@@ -795,10 +795,28 @@ export function PipelineConfigPage({
     ],
   );
 
-  const handleSave = useCallback((options?: { silent?: boolean }) => {
+  /**
+   * 保存；返回是否真的存下去了。
+   *
+   * 返回值的用处只有一处：`保存并运行` 不能在校验没过的时候照样弹运行确认框——
+   * 那会让人以为已经保存了，实际什么都没写。
+   */
+  const handleSave = useCallback((options?: { silent?: boolean }): boolean => {
     if (isYamlMode && validationErrors.length > 0) {
       message.error('保存失败！请调整流水线配置');
-      return;
+      return false;
+    }
+    /*
+     * 1218迭代：画布里放了 Rancher 部署任务、但当前编排人在 Rancher 上一个集群都看不到时，
+     * 这条流水线存下去也跑不起来（执行时按凭证托管身份找不到集群）。
+     * 集群候选是平台按登录身份实时拉的，不是画布上的可编辑数据，所以要在这里拦，
+     * 而不是留给任务面板做必填校验 —— 那种校验能通过（值本身是空，但不会报「没有候选」）。
+     */
+    const rancherBlockReason =
+      !isYamlMode ? findRancherClusterBlockReason(orchestrationStages) : undefined;
+    if (rancherBlockReason) {
+      message.error(rancherBlockReason);
+      return false;
     }
     const basicValues = basicForm.getFieldsValue();
     /**
@@ -912,6 +930,7 @@ export function PipelineConfigPage({
       globalVariables: effectiveVariables,
       postCalls: isYamlMode ? parsePostCallsFromYaml(yamlText) : postCalls,
     }, options);
+    return true;
   }, [
     isYamlMode,
     orchestrationMode,
@@ -927,16 +946,10 @@ export function PipelineConfigPage({
     sources,
   ]);
 
-  /** 画布上是否挂了 Gerrit 源（决定运行弹窗是否出现「按补丁集执行」） */
-  const hasGerritSource = sources.some((source) => isGerritKind(source.kind));
-  /** Gerrit 源是否开启投票回写（未开启时不出现回写勾选） */
-  const gerritVoteEnabled = sources.some(
-    (source) => isGerritKind(source.kind) && source.vote?.enabled,
-  );
-
   const handleSaveAndRun = () => {
-    handleSave();
-    // 打开「运行参数」确认弹窗；没有可覆盖参数时弹窗内会给出提示
+    // 保存没过校验时不要弹运行确认框：弹了就等于告诉人「存好了、可以跑了」
+    if (!handleSave()) return;
+    // 打开「源物料 + 触发参数」确认弹窗；没有可覆盖参数时弹窗内会给出提示
     setRunModalOpen(true);
   };
 
@@ -996,18 +1009,17 @@ export function PipelineConfigPage({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [orchestrationDirty]);
 
-  const handleRunConfirm = ({ overrides, patchset }: RunConfirmPayload) => {
+  const handleRunConfirm = ({ sources, overrides }: RunConfirmPayload) => {
     setRunModalOpen(false);
     const count = Object.keys(overrides).length;
-    if (patchset) {
-      message.success(
-        `已按补丁集发起执行（变更 #${patchset.change.number} · 补丁集 ${patchset.patchSet.number}${
-          patchset.writeVote ? ' · 结论将回写' : ' · 不回写评审单'
-        }）`,
-      );
-      return;
+    const integrated = sources.filter((s) => s.integrated).length;
+    const skipped = sources.length - integrated;
+    const parts: string[] = [];
+    if (sources.length > 0) {
+      parts.push(skipped > 0 ? `${integrated} 个源 · ${skipped} 个不集成` : `${integrated} 个源`);
     }
-    message.success(count > 0 ? `已发起执行（覆盖 ${count} 项运行参数）` : '已发起执行');
+    if (count > 0) parts.push(`覆盖 ${count} 项参数`);
+    message.success(`已发起执行${parts.length > 0 ? `（${parts.join(' · ')}）` : ''}`);
   };
 
   const handleCreateComplete = (blueprint: AiPipelineBlueprint) => {
@@ -1207,6 +1219,7 @@ export function PipelineConfigPage({
                    * 改过名字就立刻反映到阶段参数的判定上。
                    */
                   pipelineVariableNames={globalVariables.map((item) => item.name)}
+                  pipelineVariables={globalVariables}
                   onOpenSourceDrawer={(sourceId) => {
                     setSourceDrawerSourceId(sourceId);
                     setSourceDrawerOpen(true);
@@ -1523,24 +1536,22 @@ export function PipelineConfigPage({
         </button>
       </Tooltip>
 
-      {/* 保存并运行：先把当前编辑中的参数带入运行确认弹窗 */}
+      {/* 保存并运行：把当前编辑中的源与参数一起带进确认弹窗 */}
       <PipelineRunModal
         open={runModalOpen}
         pipeline={pipeline ? { ...pipeline, globalVariables } : undefined}
-        gerritSource={hasGerritSource}
-        voteEnabled={gerritVoteEnabled}
+        sourceOverride={sources}
         onCancel={() => setRunModalOpen(false)}
         onConfirm={handleRunConfirm}
       />
 
-      <Drawer
+      <PipeDrawer
         open={sourceDrawerOpen}
         onClose={() => setSourceDrawerOpen(false)}
         title={null}
         closable={false}
-        placement="right"
-        width={520}
-        destroyOnClose={false}
+        tier="config"
+        destroyOnHidden={false}
         styles={{ body: { padding: 0 } }}
         className="pipeline-config__source-drawer"
       >
@@ -1554,7 +1565,7 @@ export function PipelineConfigPage({
             setOrchestrationDirty(true);
           }}
         />
-      </Drawer>
+      </PipeDrawer>
 
       {modalContextHolder}
     </div>

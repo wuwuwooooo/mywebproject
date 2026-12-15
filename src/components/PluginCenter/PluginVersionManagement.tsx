@@ -17,11 +17,10 @@ import { PluginVersionCreateModal, type PluginVersionFormValues } from './Plugin
 import { PluginDevelopPage } from './PluginDevelopPage';
 import { PluginVersionListTable } from './PluginVersionListTable';
 import { PluginPermissionManagement } from './PluginPermissionManagement';
+import { DeleteConfirmModal } from '../Shared/DeleteConfirmModal';
 
 const UNPUBLISH_CONFIRM =
   '取消发布后，编排流水线时不可选择此插件版本，确认取消？';
-const ONLINE_CONFIRM = '上线后，编排流水线时可以添加该插件，确认上线？';
-const OFFLINE_CONFIRM = '下线后，编排流水线时不可添加该插件，确认下线？';
 
 interface PluginVersionManagementProps {
   plugin: PluginItem;
@@ -51,13 +50,15 @@ export function PluginVersionManagement({
   existingPluginIdentifiers,
 }: PluginVersionManagementProps) {
   const [activeMenu, setActiveMenu] = useState<PluginDetailMenuKey>('versions');
-  /** 审核策略来自「产品配置 → 通用配置 → 插件审核策略」，保存后此处即时生效 */
+  /** 审核策略来自「产品配置 → 系统设置 → 通用配置 → 插件审核策略」，保存后此处即时生效 */
   const auditPolicy = usePluginAuditPolicy();
   const auditEnabled = isPluginAuditRequired(auditPolicy);
   const [versions, setVersions] = useState<PluginVersionItem[]>(
     () => initialVersions ?? getPluginVersions(plugin.id),
   );
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  /** 待删除的版本：重删除走 DeleteConfirmModal（输入版本号才解锁） */
+  const [pendingDelete, setPendingDelete] = useState<PluginVersionItem | null>(null);
   const [developVersionId, setDevelopVersionId] = useState<string | null>(
     autoDevelopVersionId ?? null,
   );
@@ -163,41 +164,20 @@ export function PluginVersionManagement({
       message.warning('请先取消发布再进行删除');
       return;
     }
-
-    const refHint =
-      version.pipelineRefCount > 0 || version.templateRefCount > 0
-        ? `\n\n当前版本已被 ${version.pipelineRefCount} 条流水线、${version.templateRefCount} 个模板使用，删除后对应的流水线和模板将不可被正常使用。`
-        : '';
-
-    Modal.confirm({
-      title: '确认删除版本',
-      content: `1、版本删除后不可恢复${refHint}`,
-      okText: '确认删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: () => {
-        setVersions((prev) => prev.filter((v) => v.id !== version.id));
-        message.success(`版本 v${version.version} 已删除`);
-      },
-    });
+    /* 版本删除不可恢复，且可能被流水线 / 模板引用 → 交给双重保险弹窗，
+       后果文案在弹窗里按引用数分支出（原来这里的 refHint 拼接逻辑整体搬了过去） */
+    setPendingDelete(version);
   };
 
+  /** 上线 / 下线可逆，确认已下沉到顶栏按钮上的 PipeConfirm（飞书：频繁确认用气泡确认框） */
   const handleTogglePluginStatus = () => {
     const isOnline = plugin.status === 'online';
-    Modal.confirm({
-      title: isOnline ? '确认下线' : '确认上线',
-      content: isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM,
-      okText: '确认',
-      cancelText: '取消',
-      onOk: () => {
-        onPluginUpdate({
-          ...plugin,
-          status: isOnline ? 'offline' : 'online',
-          updatedAt: nowStr(),
-        });
-        message.success(isOnline ? `插件「${plugin.name}」已下线` : `插件「${plugin.name}」已上线`);
-      },
+    onPluginUpdate({
+      ...plugin,
+      status: isOnline ? 'offline' : 'online',
+      updatedAt: nowStr(),
     });
+    message.success(isOnline ? `插件「${plugin.name}」已下线` : `插件「${plugin.name}」已上线`);
   };
 
   const renderContent = () => {
@@ -210,7 +190,7 @@ export function PluginVersionManagement({
               <p className="plugin-detail__content-tip">
                 若需要供企业内其他用户使用，须先发布版本。
                 <span className="plugin-detail__content-policy">
-                  {`当前审核策略：${PLUGIN_AUDIT_POLICY_LABELS[auditPolicy]}，可在「产品配置 → 通用配置 → 插件审核策略」中调整`}
+                  {`当前审核策略：${PLUGIN_AUDIT_POLICY_LABELS[auditPolicy]}，可在「产品配置 → 系统设置 → 通用配置 → 插件审核策略」中调整`}
                 </span>
               </p>
             </div>
@@ -318,6 +298,29 @@ export function PluginVersionManagement({
         }}
         onSubmit={handleCreateVersion}
       />
+
+      <DeleteConfirmModal
+        open={pendingDelete !== null}
+        title="删除插件版本"
+        targetName={pendingDelete ? `v${pendingDelete.version}` : ''}
+        confirmText="删除版本"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          setVersions((prev) => prev.filter((v) => v.id !== pendingDelete.id));
+          message.success(`版本 v${pendingDelete.version} 已删除`);
+          setPendingDelete(null);
+        }}
+      >
+        <p>版本删除后不可恢复。</p>
+        {pendingDelete &&
+        (pendingDelete.pipelineRefCount > 0 || pendingDelete.templateRefCount > 0) ? (
+          <p>
+            当前版本已被 {pendingDelete.pipelineRefCount} 条流水线、
+            {pendingDelete.templateRefCount} 个模板使用，删除后对应的流水线和模板将不可被正常使用。
+          </p>
+        ) : null}
+      </DeleteConfirmModal>
     </div>
   );
 }

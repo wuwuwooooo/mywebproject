@@ -4,12 +4,19 @@ import {
   type PipelineTemplate,
   type PipelineTemplatePermission,
 } from '../../data/mockPipelineTemplates';
+import {
+  getTemplateCategoryCode,
+  getTemplateCategoryName,
+  listTemplateCategoryOptions,
+} from '../../data/mockTaxonomies';
 import '../../styles/templateManagement.css';
 
 export interface TemplateEditValues {
   name: string;
   description: string;
   permission: PipelineTemplatePermission;
+  /** 模板分类编码；空串表示未分类 */
+  categoryCode: string;
 }
 
 interface TemplateEditModalProps {
@@ -48,8 +55,24 @@ export function TemplateEditModal({
 }: TemplateEditModalProps) {
   const [form] = Form.useForm<TemplateEditValues>();
 
+  /**
+   * 分类选项 = 启用中的分类 + 本模板当前归属的那个（即使已停用）。
+   * 少了后半段，停用分类下的模板打开弹窗会显示裸编码，用户看不出自己在哪个分类里。
+   */
+  const categoryOptions = (() => {
+    const base = listTemplateCategoryOptions();
+    const currentCode = template ? getTemplateCategoryCode(template.id) : undefined;
+    if (currentCode && !base.some((o) => o.value === currentCode)) {
+      base.unshift({
+        value: currentCode,
+        label: `${getTemplateCategoryName(template!.id)}（已停用）`,
+      });
+    }
+    return base;
+  })();
+
   return (
-    <Modal
+    <Modal centered
       open={open}
       title="编辑模板"
       width={600}
@@ -65,6 +88,7 @@ export function TemplateEditModal({
           name: template.name,
           description: template.description,
           permission: template.permission,
+          categoryCode: getTemplateCategoryCode(template.id) ?? '',
         });
       }}
     >
@@ -97,6 +121,18 @@ export function TemplateEditModal({
           rules={[{ max: 120, message: '模板描述不超过 120 个字' }]}
         >
           <Input.TextArea rows={3} placeholder="如：编译构建 + 单元测试 + 代码扫描 + 制品归档" />
+        </Form.Item>
+
+        <Form.Item
+          label="模板分类"
+          name="categoryCode"
+          tooltip="分类取自「系统设置 → 分类与标签 → 模板分类」；停用的分类不会出现在下拉里，已归入的模板展示不变。"
+        >
+          <Select
+            allowClear
+            placeholder="未分类"
+            options={categoryOptions}
+          />
         </Form.Item>
 
         <Form.Item

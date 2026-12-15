@@ -6,6 +6,7 @@ import type {
   PluginFormComponent,
 } from '../../data/mockPluginDevConfig';
 import { createApprovalComponent, createSelectComponent } from '../../data/mockPluginDevConfig';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import {
   generateComponentName,
   getComponentsForPage,
@@ -275,10 +276,12 @@ export function PluginDevFormConfig({
       <Modal
         title="添加组件"
         open={addModalOpen}
+        centered
         onCancel={() => setAddModalOpen(false)}
         onOk={handleAdd}
-        okText="确定"
+        okText="添加组件"
         cancelText="取消"
+        width={MODAL_WIDTH.confirm}
       >
         <Select
           style={{ width: '100%', marginTop: 16 }}

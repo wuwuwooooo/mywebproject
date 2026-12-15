@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CredentialManagement } from '../CredentialManagement/CredentialManagement';
 import { HostManagement } from '../HostManagement/HostManagement';
+import { SchedulingClusterManagement } from '../SchedulingCluster/SchedulingClusterManagement';
 import { PluginCenterHome } from '../PluginCenter/PluginCenterHome';
 import {
   DEFAULT_PRODUCT_CONFIG_MENU,
@@ -9,10 +10,10 @@ import {
 import type { PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
 import { AiKnowledgeAuditPage } from '../Troubleshoot/AiKnowledgeAuditPage';
 import { AiModelConfigPage } from './AiModelConfigPage';
+import { DictionarySettings } from './DictionarySettings';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
 import { SystemSettings } from './SystemSettings';
-import { TagManagement } from './TagManagement';
 import { TemplateManagement } from './TemplateManagement';
 import '../../styles/productConfig.css';
 
@@ -62,8 +63,10 @@ export function ProductConfigLayout({
       <div className="product-config__content">
         {activeKey === 'host' ? (
           <HostManagement />
-        ) : activeKey === 'tag' ? (
-          <TagManagement />
+        ) : activeKey === 'cluster' ? (
+          <SchedulingClusterManagement />
+        ) : activeKey === 'dictionary' ? (
+          <DictionarySettings />
         ) : activeKey === 'template' ? (
           <TemplateManagement />
         ) : activeKey === 'credential' ? (

@@ -39,6 +39,7 @@ const JOB_STATUS_ICON: Record<JobRunStatus, React.ReactNode> = {
   pending: <MinusCircleFilled />,
   skipped: <MinusCircleFilled />,
   cancelled: <MinusCircleFilled />,
+  waiting_approval: <ClockCircleFilled />,
 };
 
 const STAGE_STATUS_ICON: Record<StageRunStatus, React.ReactNode> = {
@@ -51,12 +52,14 @@ const STAGE_STATUS_ICON: Record<StageRunStatus, React.ReactNode> = {
 
 /** 连线 / 竖向分支线颜色：跟状态走 */
 const LINE_COLOR: Record<StageRunStatus | JobRunStatus, string> = {
-  success: '#00875a',
-  failed: '#ff5630',
-  running: '#6049e7',
+  success: 'var(--pipe-success)',
+  failed: 'var(--pipe-danger)',
+  running: 'var(--pipe-primary)',
   pending: '#d9d9d9',
   skipped: '#d9d9d9',
   cancelled: '#d9d9d9',
+  // 等待审批用警告色：它既不是成功也不是失败，但**需要人动手**
+  waiting_approval: 'var(--pipe-warning)',
 };
 
 function parseDurationToSeconds(duration?: string): number {

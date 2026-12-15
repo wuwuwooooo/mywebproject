@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Drawer, Form, Input, Switch, Tooltip } from 'antd';
+import { Button, Form, Input, Switch, Tooltip } from 'antd';
 import {
   CheckOutlined,
   CopyOutlined,
@@ -8,6 +8,7 @@ import {
   ShrinkOutlined,
 } from '@ant-design/icons';
 import { CALLBACK_SCRIPT_PLACEHOLDER } from '../../data/mockPluginDevConfig';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 interface PluginDevCallbackConfigProps {
   enabled: boolean;
@@ -106,10 +107,9 @@ export function PluginDevCallbackConfig({
         </Form>
       )}
 
-      <Drawer
+      <PipeDrawer
         title="调用示例"
-        placement="right"
-        width={wide ? 760 : 560}
+        tier={wide ? 'readme' : 'detail'}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         mask={false}
@@ -199,7 +199,7 @@ export function PluginDevCallbackConfig({
             </li>
           </ul>
         </div>
-      </Drawer>
+      </PipeDrawer>
     </div>
   );
 }

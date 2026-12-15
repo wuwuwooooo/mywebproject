@@ -1,0 +1,364 @@
+/* ==========================================================================
+   iPipe-16744 · 人工卡位审批
+   —— 「审批待办」页（对齐既有产品页面）+ 运行详情页的卡位横幅 + 审批弹窗
+   —— 令牌一律走 --pipe-*，圆角/灰阶/语义色不另起一套
+   ========================================================================== */
+
+/* ------------------------------ 列表页 ------------------------------ */
+
+/* 表头样式统一由 global.css 的 .ant-table-thead 规则给出，本页不再重复声明 */
+
+.approval-table__id {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--pipe-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--pipe-fs-secondary);
+  cursor: pointer;
+}
+.approval-table__id:hover {
+  text-decoration: underline;
+}
+
+.approval-table__pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.approval-table__pipeline-name {
+  color: var(--pipe-text-primary);
+}
+.approval-table__pipeline-sub {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+
+.approval-table__examine {
+  color: var(--pipe-text-tertiary);
+  font-size: var(--pipe-fs-secondary);
+}
+
+.approval-table__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.approval-table__progress-num {
+  color: var(--pipe-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.approval-table__progress-names {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+
+/* 状态标签：只有文字色带语义，底色降饱和 */
+.approval-status {
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  padding: 0 8px;
+  line-height: 20px;
+}
+.approval-status.is-pending {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+.approval-status.is-approved {
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+}
+.approval-status.is-rejected {
+  background: var(--pipe-danger-bg);
+  color: var(--pipe-danger-text);
+}
+
+/* ------------------------------ 详情抽屉 ------------------------------ */
+
+.approval-drawer__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+
+.approval-drawer__object {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--pipe-bg-subtle);
+  border-radius: var(--pipe-radius);
+  margin-bottom: 20px;
+}
+.approval-drawer__row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.approval-drawer__key {
+  flex: 0 0 72px;
+  color: var(--pipe-text-quaternary);
+  font-size: var(--pipe-fs-secondary);
+}
+.approval-drawer__value {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-body);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.approval-drawer__value--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.approval-drawer__sub {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+
+.approval-drawer__section-title {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
+  margin: 20px 0 10px;
+}
+
+.approval-drawer__step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--pipe-border-secondary);
+}
+.approval-drawer__step-name {
+  color: var(--pipe-text-primary);
+  font-weight: 600;
+  font-size: var(--pipe-fs-label);
+}
+.approval-drawer__step-dept {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+.approval-drawer__step-conclusion {
+  font-size: 12px;
+  border-radius: var(--pipe-radius-tag);
+  padding: 0 8px;
+  line-height: 20px;
+}
+.approval-drawer__step-conclusion.is-pass {
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+}
+.approval-drawer__step-conclusion.is-fail {
+  background: var(--pipe-danger-bg);
+  color: var(--pipe-danger-text);
+}
+.approval-drawer__step-conclusion.is-pending {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+.approval-drawer__step-time {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.approval-drawer__step-comment {
+  flex: 1 0 100%;
+  color: var(--pipe-text-secondary);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 1.8;
+}
+
+.approval-drawer__field {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 0;
+}
+.approval-drawer__field-label {
+  flex: 0 0 132px;
+  color: var(--pipe-text-tertiary);
+  font-size: var(--pipe-fs-secondary);
+}
+.approval-drawer__field-value {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-body);
+}
+.approval-drawer__required {
+  color: var(--pipe-danger);
+  margin-right: 2px;
+}
+
+/* ------------------------------ 审批弹窗 ------------------------------ */
+
+.approval-modal__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.approval-modal__object {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--pipe-bg-subtle);
+  border-radius: var(--pipe-radius);
+}
+.approval-modal__object-row {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.approval-modal__object-key {
+  flex: 0 0 68px;
+  color: var(--pipe-text-quaternary);
+  font-size: var(--pipe-fs-secondary);
+}
+.approval-modal__object-value {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-body);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.approval-modal__object-value--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.approval-modal__object-sub {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+
+.approval-modal__alert {
+  margin-top: 12px;
+  border-radius: var(--pipe-radius);
+}
+
+.approval-modal__section {
+  margin-top: 20px;
+}
+.approval-modal__section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.approval-modal__section-title {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
+}
+.approval-modal__section-hint {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+.approval-modal__examine-tag {
+  background: var(--pipe-blue-1);
+  color: var(--pipe-primary);
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+}
+
+/* 审批进度 */
+.approval-step-list {
+  display: flex;
+  flex-direction: column;
+}
+.approval-step {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+}
+.approval-step__order {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pipe-gray-5);
+  margin-top: 6px;
+}
+.approval-step__main {
+  flex: 1;
+  min-width: 0;
+}
+.approval-step__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-step__name {
+  color: var(--pipe-text-primary);
+  font-size: var(--pipe-fs-body);
+}
+.approval-step__dept {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+}
+.approval-step__comment {
+  color: var(--pipe-text-secondary);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 1.8;
+  margin-top: 2px;
+}
+.approval-step__time {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.approval-step__tag {
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.approval-step__tag--pass {
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+}
+.approval-step__tag--fail {
+  background: var(--pipe-danger-bg);
+  color: var(--pipe-danger-text);
+}
+.approval-step__tag--pending {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+
+/* 待填字段：扁平单列 */
+.approval-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.approval-form__row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.approval-form__label {
+  flex: 0 0 104px;
+  color: var(--pipe-text-tertiary);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 32px;
+  text-align: right;
+}
+.approval-form__required {
+  color: var(--pipe-danger);
+  margin-right: 2px;
+}
+.approval-form__control {
+  flex: 1;
+  min-width: 0;
+}
+.approval-form__desc {
+  color: var(--pipe-text-quaternary);
+  font-size: 12px;
+  line-height: 1.8;
+  margin-top: 2px;
+}

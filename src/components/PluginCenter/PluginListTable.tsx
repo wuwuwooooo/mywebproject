@@ -2,13 +2,17 @@ import { Button, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { PluginItem } from '../../data/mockPlugins';
 import {
-  PLUGIN_CATEGORY_LABELS,
+  getPluginCategoryLabel,
   PLUGIN_PERMISSION_LABELS,
   PLUGIN_STATUS_LABELS,
 } from '../../data/mockPlugins';
 import { PluginIcon } from './PluginIcon';
 import { formatPluginActivityTime } from '../../utils/pluginUtils';
 import { formatUsernameLabel } from '../../utils/pluginPermissionUtils';
+import { PipeConfirm } from '../Shared/PipeConfirm';
+
+const ONLINE_CONFIRM = '上线后，编排流水线时可以添加该插件，确认上线？';
+const OFFLINE_CONFIRM = '下线后，编排流水线时不可添加该插件，确认下线？';
 
 interface PluginListTableProps {
   plugins: PluginItem[];
@@ -54,7 +58,7 @@ export function PluginListTable({
       dataIndex: 'category',
       key: 'category',
       width: 100,
-      render: (category: PluginItem['category']) => PLUGIN_CATEGORY_LABELS[category],
+      render: (category: PluginItem['category']) => getPluginCategoryLabel(category),
     },
     {
       title: '插件权限',
@@ -127,18 +131,21 @@ export function PluginListTable({
               </Button>
             </Tooltip>
             <Tooltip title={manageable ? undefined : '无管理权限'}>
-              <Button
-                type="link"
-                size="small"
-                danger={isOnline}
-                disabled={!manageable}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleStatus?.(record);
-                }}
-              >
-                {isOnline ? '下线' : '上线'}
-              </Button>
+              {/* 整行可点进详情，气泡确认框外面套一层 stopPropagation 的壳，避免点确认时误跳详情 */}
+              <span onClick={(e) => e.stopPropagation()}>
+                <PipeConfirm
+                  title={isOnline ? '下线该插件？' : '上线该插件？'}
+                  description={isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM}
+                  okText={isOnline ? '下线插件' : '上线插件'}
+                  disabled={!manageable}
+                  placement="bottom"
+                  onConfirm={() => onToggleStatus?.(record)}
+                >
+                  <Button type="link" size="small" danger={isOnline} disabled={!manageable}>
+                    {isOnline ? '下线' : '上线'}
+                  </Button>
+                </PipeConfirm>
+              </span>
             </Tooltip>
           </div>
         );

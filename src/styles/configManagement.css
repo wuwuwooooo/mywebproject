@@ -48,13 +48,9 @@
   gap: 8px;
 }
 
-.config-management__table .ant-table-thead > tr > th {
-  background: #fafafa;
-}
-
 .config-management__value {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-primary);
 }
 

@@ -2,12 +2,15 @@ import { Checkbox, Tooltip } from 'antd';
 import { ArrowUpOutlined, UserOutlined } from '@ant-design/icons';
 import type { PluginPermissionMember } from '../../data/mockPlugins';
 import { formatPermissionMemberLabel } from '../../utils/pluginPermissionUtils';
+import { PipeConfirm } from '../Shared/PipeConfirm';
 
 interface PluginPermissionManageMemberListProps {
   members: PluginPermissionMember[];
   ownerUsername: string;
   onSetOwner: (username: string) => void;
   onRemove: (member: PluginPermissionMember) => void;
+  /** 移除确认的文案（气泡确认框下沉到本组件，触发点在这里的按钮上） */
+  removeConfirm: { title: string; description: string; okText: string };
 }
 
 const AVATAR_COLORS = ['#1677ff', '#52c41a', '#722ed1', '#faad14', '#13c2c2'];
@@ -37,6 +40,7 @@ export function PluginPermissionManageMemberList({
   ownerUsername,
   onSetOwner,
   onRemove,
+  removeConfirm,
 }: PluginPermissionManageMemberListProps) {
   if (members.length === 0) {
     return <div className="plugin-permission__member-list-empty">暂无成员</div>;
@@ -78,13 +82,17 @@ export function PluginPermissionManageMemberList({
               )}
 
               {!isOwner && (
-                <button
-                  type="button"
-                  className="plugin-permission__remove-btn"
-                  onClick={() => onRemove(member)}
+                <PipeConfirm
+                  title={removeConfirm.title}
+                  description={removeConfirm.description}
+                  okText={removeConfirm.okText}
+                  danger
+                  onConfirm={() => onRemove(member)}
                 >
-                  移除
-                </button>
+                  <button type="button" className="plugin-permission__remove-btn">
+                    移除
+                  </button>
+                </PipeConfirm>
               )}
             </div>
           </div>

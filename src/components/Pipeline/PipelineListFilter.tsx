@@ -36,15 +36,13 @@ interface PipelineListFilterProps {
   /** 仓库级流水线：分支是必选维度，不允许清空（清空会变成「全部分支」） */
   branchRequired?: boolean;
   onReset: () => void;
-  /** 当前筛选结果条数，右端灰字「共 N 条」 */
-  total?: number;
 }
 
 /**
  * 列表工具条（家族规格）
  * ─ 一行 flex，gap 12，控件统一 32 高
  * ─ 左：搜索 256 + 高频条件 Select + 「筛选」浮层（低频条件收进浮层，避免换行拥挤）
- * ─ 右：共 N 条灰字 + 清空（仅在有筛选条件时出现，常态不占噪音位）
+ * ─ 右：清空（仅在有筛选条件时出现，常态不占噪音位）；条数只由分页器给出
  * ─ 主操作按钮不在这里，统一放页面标题行右侧
  */
 export function PipelineListFilter({
@@ -68,7 +66,6 @@ export function PipelineListFilter({
   branchRequired,
   branchDropdownHint,
   onReset,
-  total,
 }: PipelineListFilterProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   /* 浮层内先改草稿，点「应用」才落到筛选条件，避免每次输入都触发列表重算 */
@@ -213,11 +210,6 @@ export function PipelineListFilter({
         </Popover>
       )}
       <div className="pipeline-filter__right">
-        {total != null && (
-          <span className="pipeline-filter__count">
-            共 <strong>{total}</strong> 条
-          </span>
-        )}
         {hasAnyFilter && (
           <Button
             type="text"

@@ -115,6 +115,7 @@ import '../../styles/pluginCenter.css';
 import '../../styles/pipeline.css';
 /* Pipe AI 会话交互对齐 DSH：必须排在页面既有样式之后 */
 import '../../styles/pipeAiAssistant.css';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PendingRunConfig {
   messageId: string;
@@ -2744,7 +2745,7 @@ export function PipeProductAiAssistantPage() {
           </div>
         </div>
       </div>
-      <Modal
+      <Modal centered width={MODAL_WIDTH.form}
         title="确认应用修复"
         open={Boolean(confirmFix)}
         onCancel={() => setConfirmFix(null)}

@@ -6,8 +6,9 @@ import {
   SearchOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
+import { useMemo } from 'react';
 import type { PluginCategory } from '../../data/mockPlugins';
-import { PLUGIN_CATEGORIES } from '../../data/mockPlugins';
+import { listEnabledDictionary } from '../../data/mockTaxonomies';
 
 export type PluginViewMode = 'card' | 'list';
 
@@ -25,14 +26,6 @@ interface PluginCenterToolbarProps {
   onAiCreatePlugin: () => void;
 }
 
-const categoryOptions = [
-  { value: 'all', label: '不限' },
-  ...PLUGIN_CATEGORIES.filter((c) => c.key !== 'all').map((c) => ({
-    value: c.key,
-    label: c.label,
-  })),
-];
-
 export function PluginCenterToolbar({
   keyword,
   onKeywordChange,
@@ -46,6 +39,16 @@ export function PluginCenterToolbar({
   onCreatePlugin,
   onAiCreatePlugin,
 }: PluginCenterToolbarProps) {
+  /* 分类选项取自分类字典：运营在系统设置里新增的分类，这里即时可选，不再各处各维护一份 */
+  const categoryOptions = useMemo(
+    () =>
+      listEnabledDictionary('pluginCategory').map((item) => ({
+        value: item.code,
+        label: item.name,
+      })),
+    [],
+  );
+
   return (
     <div className="plugin-center__header">
       <div className="plugin-center__header-top">
@@ -80,7 +83,7 @@ export function PluginCenterToolbar({
             allowClear
             value={categoryFilter}
             onChange={onCategoryFilterChange}
-            options={categoryOptions.filter((o) => o.value !== 'all')}
+            options={categoryOptions}
           />
         </div>
         <Input

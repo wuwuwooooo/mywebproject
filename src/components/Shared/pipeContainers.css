@@ -1,0 +1,151 @@
+/* ==========================================================================
+   pipe 承载容器外壳（PipeDrawer / PipeConfirm / PipeTitle）
+   私有化口径：圆角 2/4/6 · 蒙层不 blur · 圆形关闭钮 · 标题居左按钮居右
+   ========================================================================== */
+
+/* ---------- 抽屉外壳 ---------- */
+/* 右滑出的抽屉：只圆左侧两角，取 radius 档位的 medium（6） */
+.pipe-drawer .ant-drawer-content {
+  border-radius: var(--pipe-radius-lg) 0 0 var(--pipe-radius-lg);
+}
+
+/* 顶部 / 底部不做视觉分隔线堆叠：一条极浅的边线即可 */
+.pipe-drawer .ant-drawer-header {
+  border-bottom: 1px solid var(--pipe-border-secondary);
+}
+
+.pipe-drawer .ant-drawer-footer {
+  border-top: 1px solid var(--pipe-border-secondary);
+  padding: 12px 20px;
+}
+
+/* 圆形关闭钮（家族口径：自定义圆形 X） */
+.pipe-drawer .ant-drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 8px;
+  border-radius: 999px;
+  color: var(--pipe-text-tertiary);
+  transition: background 0.15s, color 0.15s;
+}
+
+.pipe-drawer .ant-drawer-close:hover {
+  background: #0919400f;
+  color: var(--pipe-text-primary);
+}
+
+/* 标题居左（显式声明，避免被外层样式带偏） */
+.pipe-drawer .ant-drawer-title {
+  text-align: left;
+}
+
+/* 底部：左侧说明 + 右侧动作，同一水平线 */
+.pipe-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pipe-drawer__footer-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pipe-text-quaternary);
+}
+
+.pipe-drawer__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---------- 容器标题（PipeTitle） ---------- */
+.pipe-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pipe-title__main {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.pipe-title__dash {
+  color: var(--pipe-text-quaternary);
+}
+
+.pipe-title__suffix {
+  font-size: var(--pipe-fs-caption);
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+}
+
+/* ---------- 气泡确认框：与全站文字口径对齐 ---------- */
+/* 主按钮文案由调用方写成动作名（Verb + Noun），这里只统一观感 */
+.ant-popconfirm .ant-popconfirm-title {
+  font-size: var(--pipe-fs-body);
+  color: var(--pipe-text-primary);
+}
+
+.ant-popconfirm .ant-popconfirm-description {
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-tertiary);
+}
+
+/* ---------- 重删除双重保险（DeleteConfirmModal） ---------- */
+/* 警示框走语义 token（观感类底色永不内联，家族反模式在册） */
+.del-confirm__warn {
+  padding: 12px 14px;
+  border: 1px solid var(--pipe-warning-border);
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 1.7;
+}
+
+.del-confirm__warn p {
+  margin: 0 0 6px;
+}
+
+.del-confirm__warn p:last-child {
+  margin-bottom: 0;
+}
+
+.del-confirm__warn ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.del-confirm__warn li {
+  margin-bottom: 2px;
+}
+
+.del-confirm__hint {
+  margin: 16px 0 8px;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-secondary);
+}
+
+.del-confirm__hint b {
+  color: var(--pipe-text-primary);
+  font-weight: 600;
+}
+
+.del-confirm__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.del-confirm__title-icon {
+  color: var(--pipe-danger);
+}

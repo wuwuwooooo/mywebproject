@@ -18,6 +18,8 @@ import {
   getValidManualOptions,
   sanitizeDefaultValueForOptions,
 } from '../../utils/pipelineGlobalVariableUtils';
+import { OPERATOR_PARAM_DOCS } from '../../data/optionConfig';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface OptionsDraft {
   optionSource: PipelineVariableOptionSource;
@@ -110,13 +112,13 @@ export function PipelineGlobalVariableOptionsModal({
 
   if (!variable || !draft) {
     return (
-      <Modal
+      <Modal centered
         title="配置选项"
         open={open}
         onCancel={onCancel}
         footer={null}
-        destroyOnClose
-        width={640}
+        destroyOnHidden
+        width={MODAL_WIDTH.form}
       />
     );
   }
@@ -293,12 +295,12 @@ export function PipelineGlobalVariableOptionsModal({
   };
 
   return (
-    <Modal
+    <Modal centered
       title="配置选项"
       open={open}
       onCancel={onCancel}
-      width={640}
-      destroyOnClose
+      width={MODAL_WIDTH.form}
+      destroyOnHidden
       className="pipeline-global-var-options-modal"
       footer={
         <div className="pipeline-global-var-options-modal__footer">
@@ -371,11 +373,31 @@ export function PipelineGlobalVariableOptionsModal({
             </div>
 
             {/* iPipe-16644：接口取选项支持填写请求头（内网网关 / 开放平台鉴权）。
-                值可用 ${参数名} 引用本流水线的全局参数，令牌不必写死在配置里。 */}
+                值可用 ${参数名} 引用本流水线的全局参数，令牌不必写死在配置里。
+                也可引用操作人身份参数，把「当前配置该任务的人」传给目标系统。 */}
             <div className="pipeline-global-var-options-modal__field pipeline-global-var-options-modal__field--stack">
               <span className="pipeline-global-var-options-modal__label">
                 请求头
-                <Tooltip title="可配置鉴权头等自定义请求头，支持通过 ${} 引用本流水线的全局参数，如 Authorization: Bearer ${DEPLOY_TOKEN}；名称为空的行不会被发出">
+                <Tooltip
+                  styles={{ root: { maxWidth: 460 } }}
+                  title={
+                    <div className="pipeline-global-var-options-modal__operator-tip">
+                      <p>
+                        可配置鉴权头等自定义请求头，支持通过 {'${}'} 方式引用本流水线的全局参数，
+                        如 Authorization: Bearer {'${DEPLOY_TOKEN}'}；名称为空的行不会被发出。
+                      </p>
+                      <p>
+                        需要把「当前配置该任务的人」传给目标系统时，直接在值里引用参数即可，
+                        请求发出前会自动解析为配置人本人：
+                      </p>
+                      {OPERATOR_PARAM_DOCS.map((doc) => (
+                        <p key={doc.param}>
+                          <code>{doc.ref}</code>（{doc.label}）— {doc.hint}
+                        </p>
+                      ))}
+                    </div>
+                  }
+                >
                   <QuestionCircleOutlined className="pipeline-global-var-options-modal__help" />
                 </Tooltip>
               </span>

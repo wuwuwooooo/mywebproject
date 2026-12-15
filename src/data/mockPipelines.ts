@@ -7,8 +7,20 @@ import type { SecurityLevel } from '../utils/securityClassification';
 /** 流水线配置方式 */
 export type PipelineConfigMode = 'visual' | 'yaml';
 
-/** 流水线最近运行状态 */
-export type PipelineRunStatus = 'success' | 'failed' | 'running' | 'idle' | 'cancelled';
+/**
+ * 流水线最近运行状态。
+ *
+ * `waiting_approval`（iPipe-16744 新增）：运行跑到含「人工卡位」的任务、正等审批人处理。
+ * 它**不是** `running` 的细分——卡位期间流水线没有在执行任何东西，
+ * 与真正在跑必须能一眼分开，否则外部系统只能看到一个笼统的「运行中」。
+ */
+export type PipelineRunStatus =
+  | 'success'
+  | 'failed'
+  | 'running'
+  | 'idle'
+  | 'cancelled'
+  | 'waiting_approval';
 
 /** 运行阶段节点状态（列表运行阶段列） */
 export type StageRunStatus = 'success' | 'failed' | 'cancelled' | 'skipped' | 'pending';
@@ -17,7 +29,20 @@ export type StageRunStatus = 'success' | 'failed' | 'cancelled' | 'skipped' | 'p
 export interface PipelineStageSummary {
   id: string;
   name: string;
-  jobs: { id: string; name: string; plugin?: string; dependsOn?: string[] }[];
+  jobs: {
+    id: string;
+    name: string;
+    plugin?: string;
+    dependsOn?: string[];
+    /**
+     * iPipe-16744：该任务所用插件里配置了「人工审批」业务组件，
+     * 也就是流水线侧说的「人工卡位」，执行到该任务会挂起等待审批。
+     *
+     * ⚠️ 判定依据是**插件的组件配置**，不是任务名、也不是「是不是人工审批插件」——
+     * 「镜像发布审批」「制品晋级」这类插件只要挂了该组件，同样是人工卡位任务。
+     */
+    hasManualGate?: boolean;
+  }[];
 }
 
 /** 后置调用的触发时机：流水线跑完后按最终结果决定调不调 */
@@ -210,6 +235,7 @@ export const PIPELINE_RUN_STATUS_LABELS: Record<PipelineRunStatus, string> = {
   running: '运行中',
   idle: '未运行',
   cancelled: '已取消',
+  waiting_approval: '等待审批',
 };
 
 /** 新建空白 YAML 流水线默认模板 */
@@ -405,7 +431,7 @@ sources:
     trigger:
       enabled: true
       events:
-        - patchsetUpload
+        - patchsetCreated
         - changeMerged
       rules:
         branchMatchRules:
@@ -493,7 +519,464 @@ stages:
           - clone_a
           - clone_b`;
 
+/**
+ * 全源流水线：一条流水线把四类源（代码 / 制品 / 流水线 / 集成交付）全挂上，
+ * 用来走查手动触发时「每个源各选一份物料 + 单独决定是否集成」这条路径。
+ *
+ * sources 的 key 与 `mockPipelineRunSources.ts` 里的演示源清单逐一对齐 ——
+ * 画布、YAML、运行弹窗三处看的是同一批源，改一处就要三处一起改。
+ */
+const YAML_ALL_SOURCE_PIPELINE = `pipelineName: 全源全插件运行测试流水线
+
+sources:
+  gerrit-run-test:
+    type: gerrit
+    aliasName: gerrit-run-test
+    repo: platform/core-service
+    endpoint: https://review.example.com
+    branch: bkw_branch1
+  gitee-one-run-test:
+    type: code
+    aliasName: gitee-one-run-test
+    repo: gitee-one-run-test
+    branch: master
+  gitlab-run-test:
+    type: gitlab
+    aliasName: gitlab-run-test
+    repo: gitlab-run-test
+    branch: test
+  svn-run-test:
+    type: svn
+    aliasName: svn-run-test
+    repo: svn-run-test
+    branch: trunk
+  product-run-test:
+    type: delivery
+    aliasName: product-run-test
+    repo: demo
+  service-run-test:
+    type: delivery
+    aliasName: service-run-test
+    repo: demo
+  jfrog-image-run-test:
+    type: jfrog
+    aliasName: jfrog-image-run-test
+    repo: demo/app
+  jfrog-generic-run-test:
+    type: jfrog
+    aliasName: jfrog-generic-run-test
+    repo: release/notes
+  pipeline-source-run-test:
+    type: pipeline
+    aliasName: pipeline-source-run-test
+    repo: Pipe_Maven_编译构建-Release
+  gitee-repo-docker-run-test:
+    type: repo
+    aliasName: gitee-repo-docker-run-test
+    repo: plugin/base
+  gitee-repo-generic-run-test:
+    type: repo
+    aliasName: gitee-repo-generic-run-test
+    repo: docs
+
+stages:
+  scan:
+    name: 门禁扫描
+    executionMode: parallel
+    jobs:
+      gerrit_gate_scan:
+        plugin: BUG_BYE_JAVA
+        name: Gerrit 门禁扫描
+  build:
+    name: 构建
+    executionMode: parallel
+    jobs:
+      maven_build:
+        plugin: JAVA_MAVEN
+        name: Maven 编译构建
+      unit_test:
+        plugin: MAVEN_UNIT_TEST
+        name: 单元测试
+      npm_install:
+        plugin: NPM_BUILD
+        name: 前端依赖安装
+      npm_build:
+        plugin: NPM_BUILD
+        name: 前端编译
+      legacy_build:
+        plugin: HOST_COMPILATION
+        name: 遗留模块编译
+  artifact:
+    name: 制品
+    executionMode: serial
+    jobs:
+      sign_check:
+        plugin: HOST_SCRIPT
+        name: 制品签名校验
+        language: shell
+        os: Linux
+        command: |
+          ./verify-sign.sh
+        resourceId:
+          - build-server-01
+      archive:
+        plugin: HOST_SCRIPT
+        name: 制品归档
+        language: shell
+        os: Linux
+        command: |
+          ./archive.sh
+        resourceId:
+          - build-server-01
+  image:
+    name: 镜像
+    executionMode: parallel
+    jobs:
+      base_image_build:
+        plugin: IMAGE_BUILD
+        name: 基础镜像构建
+      image_push:
+        plugin: IMAGE_BUILD
+        name: 镜像推送
+  deploy:
+    name: 部署
+    executionMode: serial
+    jobs:
+      upstream_deploy:
+        plugin: K8S_DEPLOY
+        name: 上游产物下游部署
+      gray_deploy:
+        plugin: K8S_DEPLOY
+        name: 服务灰度部署
+      product_package:
+        plugin: HOST_SCRIPT
+        name: 产品集成打包
+        language: shell
+        os: Linux
+        command: |
+          ./package.sh
+        resourceId:
+          - build-server-01`;
+
+/**
+ * 1218迭代：Rancher 部署演示流水线的 YAML。
+ *
+ * 两个部署任务的 `with` 段就是插件表单填出来的值 —— 集群写的是 Rancher 集群标识
+ * （不是集群名），命名空间手填，Chart 路径相对代码源根目录。
+ * 把这份 YAML 留在数据里，是为了让「任务详情」Tab 能从版本快照里还原出配置，
+ * 也方便对着脚本核对这些字段到底落在哪。
+ */
+const YAML_RANCHER_DEPLOY_PIPELINE = `pipelineName: 订单服务 Rancher 发布
+
+sources:
+  order-service:
+    type: code
+    aliasName: order-service
+    repo: order-service
+    branch: master
+    trigger:
+      enabled: true
+      events:
+        - codeCommit
+      rules:
+        branchMatchRules:
+          - mode: include
+            pattern: master
+
+stages:
+  build:
+    name: 构建
+    executionMode: parallel
+    jobs:
+      maven_build:
+        plugin: JAVA_MAVEN_BUILD
+        name: Maven 编译构建
+  image:
+    name: 镜像
+    executionMode: parallel
+    jobs:
+      image_build:
+        plugin: DOCKER_BUILD
+        name: 镜像构建
+  deploy:
+    name: 部署
+    executionMode: serial
+    jobs:
+      helm_release:
+        plugin: RANCHER_HELM_DEPLOY@v1.0.0
+        name: Helm 部署 order-service
+        with:
+          cluster: c-9x2f7
+          namespace: order-service
+          chartPath: deploy/charts/order-service
+          releaseName: order-service
+          valuesFiles: deploy/charts/order-service/values-prod.yaml
+      k8s_rollout:
+        plugin: RANCHER_K8S_DEPLOY@v1.0.0
+        name: K8s 部署 payment-api
+        dependsOn:
+          - helm_release
+        with:
+          cluster: c-9x2f7
+          namespace: payment-service
+          workloadKind: Deployment
+          workloadName: payment-api
+          image: registry.osc.internal/payment-api:3.4.0
+          replicas: "2"`;
+
 export const PIPELINES: PipelineItem[] = [
+  /**
+   * 1218迭代：Rancher 部署演示流水线。
+   *
+   * 放在数组首位，是因为「Pod 详情」这类界面藏在运行详情抽屉里，
+   * 需求文档要截图就得先在列表里点得着；排在数组末尾会被分页翻过去。
+   *
+   * 这条流水线刻意同时挂 helm 与 k8s 两个部署任务：两者的表单字段不同，
+   * 但集群候选、执行身份、成功判定、Pod 详情是同一套口径，
+   * 放在一条流水线里才看得出「同一套机制、不同的交付物」。
+   */
+  {
+    id: 'pl-rancher-deploy',
+    name: '订单服务 Rancher 发布',
+    groupId: 'grp-osc',
+    groupName: 'osc全局_共享',
+    tags: ['tag-ent-cicd'],
+    configMode: 'visual',
+    creator: 'osc-admin',
+    triggerUser: 'osc-admin',
+    sourceRepo: 'order-service',
+    sourceBranch: 'master',
+    sourceInfo: 'order-service · master',
+    stages: [
+      { id: 'build', name: '构建', jobs: [{ id: 'maven_build', name: 'Maven 编译构建' }] },
+      { id: 'image', name: '镜像', jobs: [{ id: 'image_build', name: '镜像构建' }] },
+      /**
+       * 部署阶段串行，顺序是「先订单服务、后支付服务」。
+       * 串行在这里不只是演示——两个任务改的是相邻命名空间里同一套微服务，
+       * 并行发出等于让两边的 Pod 互相挤掉。
+       */
+      {
+        id: 'deploy',
+        name: '部署',
+        jobs: [
+          { id: 'helm_release', name: 'Helm 部署 order-service', plugin: 'RANCHER_HELM_DEPLOY@v1.0.0' },
+          {
+            id: 'k8s_rollout',
+            name: 'K8s 部署 payment-api',
+            plugin: 'RANCHER_K8S_DEPLOY@v1.0.0',
+            dependsOn: ['helm_release'],
+          },
+        ],
+      },
+    ],
+    /**
+     * Helm 那步成功、K8s 那步失败（Pod 起不来）。
+     * 这正好覆盖主路径：部署失败 → 抽屉里看 Pod 详情 → 日志末尾自动带出 Pod 事件。
+     */
+    stageRunStatuses: ['success', 'success', 'failed'],
+    triggerInfo: '手动运行',
+    lastRunStatus: 'failed',
+    lastRunNumber: 7,
+    lastRunDuration: '3m 12s',
+    lastRunTime: '2026-12-04 10:43:52',
+    endInfo: 'osc-admin 在 2026-12-04 10:43:52 运行失败',
+    isCreatedByMe: true,
+    updatedAt: '2026-12-04 10:20:00',
+    yamlContent: YAML_RANCHER_DEPLOY_PIPELINE,
+    securityClassification: 'jimi',
+  },
+  /**
+   * iPipe-16744 演示：一次卡在人工卡位的运行。
+   * 它的 `lastRunStatus` 是 waiting_approval，卡位任务本身也是 waiting_approval——
+   * 运行级与任务级必须一致，否则详情页会出现「运行在等人、任务在运行中」的自相矛盾。
+   */
+  {
+    id: 'pl-approval-gate',
+    name: '生产发布流水线（含人工卡位）',
+    groupId: 'grp-walkthrough',
+    groupName: 'pipe产品走查_备用空间',
+    tags: ['tag-ent-java'],
+    configMode: 'visual',
+    creator: 'osc-admin',
+    triggerUser: 'osc-admin',
+    sourceRepo: 'pipe_java_maven',
+    sourceBranch: 'release',
+    sourceInfo: 'pipe_java_maven · release',
+    stages: [
+      { id: 'build', name: '构建', jobs: [{ id: 'maven', name: 'Maven 编译构建' }] },
+      { id: 'image', name: '镜像', jobs: [{ id: 'image_build', name: '镜像构建' }] },
+      {
+        id: 'approval',
+        name: '发布审批',
+        // 演示：该任务用的不是「人工审批」插件，而是「镜像发布审批」——
+        // 它的插件里配了「人工审批」组件，所以同样是人工卡位任务
+        jobs: [
+          {
+            id: 'manual_approval',
+            name: '人工卡位（发布审批）',
+            plugin: 'image_release_approval',
+            hasManualGate: true,
+          },
+        ],
+      },
+      { id: 'deploy', name: '部署', jobs: [{ id: 'k8s_deploy', name: 'K8s 部署' }] },
+    ],
+    stageRunStatuses: ['success', 'success', 'pending', 'pending'],
+    triggerInfo: '手动运行',
+    lastRunStatus: 'waiting_approval',
+    lastRunNumber: 128,
+    lastRunDuration: '1m 42s',
+    lastRunTime: '2026-12-03 10:02:16',
+    endInfo: 'osc-admin 在 2026-12-03 10:02:16 发起运行，当前卡在「人工卡位（发布审批）」等待审批',
+    isCreatedByMe: true,
+    isFavorite: false,
+    updatedAt: '2026-12-03 10:02:16',
+    securityClassification: 'jimi',
+  },
+  {
+    /**
+     * 全源流水线：手动触发的多源物料选择与「是否集成」都以它作演示载体。
+     *
+     * 放在数组首位是有意为之：列表默认每页 10 条、按数组顺序展示，
+     * 排在第 12 位会被分页翻到第二页，走查时第一眼找不到。
+     */
+    id: 'pl-run-all-sources',
+    name: '全源全插件运行测试流水线',
+    groupId: 'grp-walkthrough',
+    groupName: 'pipe产品走查_备用空间',
+    tags: ['tag-ent-cicd'],
+    configMode: 'yaml',
+    creator: 'osc-admin',
+    triggerUser: 'osc-admin',
+    /** 多源流水线没有「主代码库」这一说，这里取第一个代码源做列表展示 */
+    sourceRepo: 'gitee-one-run-test',
+    sourceBranch: 'master',
+    sourceInfo: 'gitee-one-run-test · master 等 11 个源',
+    stages: [
+      { id: 'scan', name: '门禁扫描', jobs: [{ id: 'gerrit_gate_scan', name: 'Gerrit 门禁扫描' }] },
+      {
+        id: 'build',
+        name: '构建',
+        jobs: [
+          { id: 'maven_build', name: 'Maven 编译构建' },
+          { id: 'unit_test', name: '单元测试' },
+          { id: 'npm_install', name: '前端依赖安装' },
+          { id: 'npm_build', name: '前端编译' },
+          { id: 'legacy_build', name: '遗留模块编译' },
+        ],
+      },
+      {
+        id: 'artifact',
+        name: '制品',
+        jobs: [
+          { id: 'sign_check', name: '制品签名校验' },
+          { id: 'archive', name: '制品归档' },
+        ],
+      },
+      {
+        id: 'image',
+        name: '镜像',
+        jobs: [
+          { id: 'base_image_build', name: '基础镜像构建' },
+          { id: 'image_push', name: '镜像推送' },
+        ],
+      },
+      {
+        id: 'deploy',
+        name: '部署',
+        jobs: [
+          { id: 'upstream_deploy', name: '上游产物下游部署' },
+          { id: 'gray_deploy', name: '服务灰度部署' },
+          { id: 'product_package', name: '产品集成打包' },
+        ],
+      },
+    ],
+    stageRunStatuses: ['success', 'success', 'success', 'success', 'success'],
+    triggerInfo: '手动运行',
+    lastRunStatus: 'success',
+    lastRunNumber: 12,
+    lastRunDuration: '6m 40s',
+    lastRunTime: '2026-11-30 20:12:35',
+    endInfo: 'osc-admin 在 2026-11-30 20:12:35 运行成功',
+    isCreatedByMe: true,
+    updatedAt: '2026-11-30 20:12:35',
+    yamlContent: YAML_ALL_SOURCE_PIPELINE,
+    securityClassification: 'jimi',
+    /*
+     * 触发参数：三档覆盖「普通参数 / 加密参数 / 单选参数」，
+     * 用来演示运行弹窗里这三类参数各自的控件形态。
+     */
+    globalVariables: [
+      {
+        id: 'var-all-1',
+        name: 'TARGET_ENV',
+        type: 'select',
+        required: true,
+        runtimeParam: true,
+        defaultValue: 'test',
+        description: '部署目标环境',
+        optionSource: 'manual',
+        options: [
+          { label: '测试环境', value: 'test' },
+          { label: '预发环境', value: 'staging' },
+          { label: '生产环境', value: 'prod' },
+        ],
+      },
+      {
+        id: 'var-all-2',
+        name: 'IMAGE_TAG',
+        type: 'text',
+        required: false,
+        runtimeParam: true,
+        defaultValue: 'plugin-20222',
+        description: '本次构建产物的镜像 tag，留空则按构建号生成',
+      },
+      {
+        id: 'var-all-3',
+        name: 'DEPLOY_TOKEN',
+        type: 'text',
+        required: true,
+        runtimeParam: true,
+        defaultValue: 'sk-live-demo-token',
+        description: '部署访问令牌',
+        encrypted: true,
+      },
+      {
+        id: 'var-all-4',
+        name: 'MAVEN_GOALS',
+        type: 'text',
+        required: false,
+        runtimeParam: true,
+        defaultValue: 'clean package -DskipTests',
+        description: 'Maven 构建目标',
+      },
+      {
+        id: 'var-all-5',
+        name: 'SMOKE_CASES',
+        type: 'multiSelect',
+        required: false,
+        runtimeParam: true,
+        defaultValue: 'checkout,payment',
+        description: '本次要跑的冒烟用例集',
+        optionSource: 'manual',
+        options: [
+          { label: '下单主流程', value: 'checkout' },
+          { label: '支付回调', value: 'payment' },
+          { label: '订单查询', value: 'query' },
+          { label: '取消订单', value: 'cancel' },
+        ],
+      },
+      {
+        id: 'var-all-6',
+        name: 'NOTIFY_ON_FAIL',
+        type: 'text',
+        required: false,
+        runtimeParam: false,
+        defaultValue: 'true',
+        description: '失败时是否通知到群，由平台统一维护',
+      },
+    ],
+  },
   {
     id: 'pl-pipe-001',
     name: 'Pipe_Java_编译构建-日常',

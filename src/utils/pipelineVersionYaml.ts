@@ -1,9 +1,16 @@
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { NotifyMethod, NotifyTargetType, PipelineItem } from '../data/mockPipelines';
 import { notifyMethodValuesOf } from '../data/mockPipelineAdvancedConfig';
 import type { PipelineChangeItem, PipelineVersionItem } from '../data/mockPipelineVersions';
-import type { StageExecutionMode } from '../data/mockPipelineOrchestration';
+import { DEFAULT_STAGE_TRIGGER, type StageExecutionMode } from '../data/mockPipelineOrchestration';
 import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../data/mockPipelineAdvancedConfig';
+import {
+  DEFAULT_PIPELINE_GLOBAL_VARIABLES,
+  ENCRYPTED_VALUE_MASK,
+  type PipelineGlobalVariable,
+  type PipelineGlobalVariableType,
+} from '../data/mockPipelineGlobalVariables';
+import { buildCredentialRef, buildSecretRef } from './pipelineVariablesYaml';
 
 /**
  * 版本记录 → YAML 快照
@@ -21,16 +28,66 @@ import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../data/mockPipelineAdvancedCo
 interface JobDoc {
   name: string;
   plugin?: string;
+  /** 插件版本（YAML 里是 `plugin: IDENTIFIER@VERSION`，拆开存是为了变更对比时能区分） */
+  pluginVersion?: string;
   image?: string;
   timeout?: number;
   retries?: number;
   dependsOn?: string[];
+  /** 执行命令（脚本类任务的 command 段） */
+  command?: string;
+  /** 质量门禁 */
+  qualityGate?: boolean;
+  /** 任务类型 */
+  taskType?: string;
+  /* ── 以下取自流水线当前 YAML，重放时整体沿用（不会被某条变更单独改写） ── */
+  /** 插件表单填写的值（YAML 里的 with 段） */
+  withValues?: Record<string, string | string[] | boolean>;
+  /** 失败处理：阻断 / 不阻断 */
+  failureStrategy?: 'abort' | 'ignore';
+  /** 执行条件表达式 */
+  runCondition?: string;
+  /** 跳过本任务 */
+  skip?: boolean;
+  /** 超时开关关闭（timeout: 0 的显式写法） */
+  timeoutDisabled?: boolean;
+  /** 重试间隔（秒） */
+  retryInterval?: number;
+  /** 执行节点架构 */
+  arch?: string;
+  /** 资源规格 */
+  resourceSpec?: string;
+  /** 构建缓存 */
+  cache?: { enabled: boolean; scope?: string; paths?: string[] };
+  /** 任务级通知：纯自定义，只认运行态四个场景 */
+  notify?: {
+    enabled: boolean;
+    onEvents?: string[];
+    methods?: NotifyMethod[];
+    target?: string;
+    members?: string[];
+    groupRobotKind?: string;
+    groupWebhook?: string;
+    content?: string;
+  };
 }
 
 interface StageDoc {
   name: string;
   executionMode: StageExecutionMode;
   jobs: Record<string, JobDoc>;
+  /** 阶段参数：本阶段内新增 / 覆盖的变量 */
+  params?: { key: string; value: string }[];
+  /** 触发策略（缺省按平台默认） */
+  trigger?: { auto: boolean; manual: boolean };
+  /** 跳过本阶段 */
+  skip?: boolean;
+  /** 执行条件表达式 */
+  runCondition?: string;
+  /** 与前一个阶段的关系：serial 默认不写，parallel 显式声明 */
+  linkMode?: StageExecutionMode;
+  /** 需要人工审批才能通过 */
+  needsApproval?: boolean;
 }
 
 interface SourceDoc {
@@ -42,7 +99,14 @@ interface SourceDoc {
 interface DocState {
   pipelineName: string;
   sources: Record<string, SourceDoc>;
-  variables: Record<string, string>;
+  /**
+   * 全局参数：按参数名索引的完整定义。
+   *
+   * 为什么不再只存「名称 → 值」：版本页要回答的是「这个版本当时参数是怎么配的」，
+   * 只有名称和值答不出类型、必填、是否运行参数。重放时变更记录改的是取值，
+   * 其余字段沿用种子里的定义。
+   */
+  variables: Record<string, PipelineVersionVariable>;
   stages: Record<string, StageDoc>;
   /** 平台侧运行控制（不在 YAML 里，但属于版本配置的一部分） */
   run: {
@@ -61,6 +125,16 @@ interface DocState {
    * 并没有被单独记录；从这份种子取真实取值，避免重放出空场景 / 空内容的通知。
    */
   notifySeed: Record<string, VersionNotifyRule>;
+  /**
+   * 阶段 / 任务的完整配置种子（按名称索引）。
+   *
+   * 重放时「后续版本才新增」的阶段与任务会先被摘掉、轮到那一版再补回来。
+   * 变更记录里只记了名称，光靠它补回来会只剩一个空壳 —— 参数、触发策略、
+   * 命令、插件表单值全丢。补回时从这份种子取配置。
+   */
+  stageSeed: Record<string, StageDoc>;
+  /** 任务种子：键是 `阶段名/任务名` */
+  jobSeed: Record<string, JobDoc>;
 }
 
 /** 一条通知规则在某个版本里的形态 */
@@ -77,6 +151,36 @@ export interface VersionNotifyRule {
   /** 通知到群时的群机器人 Webhook 地址 */
   groupWebhook?: string;
   content: string;
+}
+
+/**
+ * 一个版本里的一个全局参数。
+ *
+ * 不只给「名称 + 值」：类型、是否必填、是否为运行参数、是否加密、选项来源
+ * 都是参数配置的一部分 —— 只显示名称和值，等于让人以为这些设置当年不存在。
+ * 取值口径与配置页「参数设计」表格一致。
+ */
+export interface PipelineVersionVariable {
+  name: string;
+  /** 参数类型：文本 / 多行文本 / 单选 / 多选 / 凭证 */
+  type: PipelineGlobalVariableType;
+  /** 必填 */
+  required: boolean;
+  /**
+   * 是否为运行参数。
+   * 凭证类型恒为可覆盖（取值在运行弹窗里按人切换），不看这个开关 ——
+   * 与 `pipelineGlobalVariableUtils` 的判定口径保持一致。
+   */
+  runtimeParam: boolean;
+  /** 默认值；加密参数显示占位掩码，不出现明文 */
+  value: string;
+  /** 是否加密存储 */
+  encrypted: boolean;
+  description?: string;
+  /** 单选 / 多选的选项来源 */
+  optionSource?: 'manual' | 'api';
+  /** 选项个数，单选多选才有；只报数量，不铺开整张选项表 */
+  optionCount?: number;
 }
 
 /**
@@ -97,23 +201,10 @@ export interface PipelineVersionConfig {
     /** 触发规则，来自 YAML 的 source.trigger */
     triggerRule?: string;
   };
-  /** 全局参数（变量名 → 值） */
-  variables: { name: string; value: string }[];
+  /** 全局参数 */
+  variables: PipelineVersionVariable[];
   /** 流程编排 */
-  stages: {
-    id: string;
-    name: string;
-    executionMode: StageExecutionMode;
-    jobs: {
-      id: string;
-      name: string;
-      plugin?: string;
-      image?: string;
-      timeout?: number;
-      retries?: number;
-      dependsOn?: string[];
-    }[];
-  }[];
+  stages: PipelineVersionStage[];
   /** 触发与运行 */
   run: {
     cron: string;
@@ -126,6 +217,77 @@ export interface PipelineVersionConfig {
   };
   /** 通知及高级配置 */
   notifyRules: VersionNotifyRule[];
+}
+
+/**
+ * 一个版本里的一个阶段。
+ *
+ * 阶段 / 任务的字段口径与「阶段配置」「任务配置」两个抽屉保持一致 ——
+ * 版本记录里点进去看到的就是当时那份配置，少一个字段就会让人怀疑
+ * 「这个版本到底是不是运行用的那一版」。
+ */
+export interface PipelineVersionStage {
+  id: string;
+  name: string;
+  /** 阶段内任务的编排方式。画布上不再展示它，但抽屉里要说清怎么跑 */
+  executionMode: StageExecutionMode;
+  /** 与前一个阶段的关系（首个阶段不生效） */
+  linkMode?: StageExecutionMode;
+  params: { key: string; value: string }[];
+  trigger: { auto: boolean; manual: boolean };
+  /** 跳过本阶段 */
+  skipped?: boolean;
+  /** 执行条件表达式 */
+  runCondition?: string;
+  /** 需要人工审批 */
+  needsApproval?: boolean;
+  jobs: PipelineVersionJob[];
+}
+
+/** 一个版本里的一个任务 */
+export interface PipelineVersionJob {
+  id: string;
+  name: string;
+  /** 插件标识（不带版本后缀） */
+  plugin?: string;
+  /** 插件版本，与 plugin 合成 `IDENTIFIER@VERSION` 展示 */
+  pluginVersion?: string;
+  image?: string;
+  timeout?: number;
+  retries?: number;
+  dependsOn?: string[];
+  command?: string;
+  /** 任务类型 */
+  taskType?: string;
+  /** 质量门禁 */
+  qualityGate?: boolean;
+  /** 插件表单填写的值 */
+  withValues?: Record<string, string | string[] | boolean>;
+  /** 失败处理 */
+  failureStrategy?: 'abort' | 'ignore';
+  /** 执行条件表达式 */
+  runCondition?: string;
+  /** 跳过本任务 */
+  skipped?: boolean;
+  /** 「超时终止」开关是否打开（关闭时任务不限时长） */
+  timeoutDisabled?: boolean;
+  /** 重试间隔（秒） */
+  retryInterval?: number;
+  /** 执行节点架构 */
+  arch?: string;
+  /** 资源规格 */
+  resourceSpec?: string;
+  cache?: { enabled: boolean; scope?: string; paths?: string[] };
+  notify?: {
+    enabled: boolean;
+    onEvents?: string[];
+    methods?: NotifyMethod[];
+    target?: string;
+    members?: string[];
+    groupRobotKind?: string;
+    groupWebhook?: string;
+    content?: string;
+  };
 }
 
 export interface PipelineVersionYamlSnapshot {
@@ -198,7 +360,14 @@ function ensureStage(state: DocState, stageName: string): StageDoc {
   const hit = findStage(state, stageName);
   if (hit) return hit;
   const key = slugifyId(stageName, `stage_${Object.keys(state.stages).length + 1}`);
-  const stage: StageDoc = { name: stageName, executionMode: 'serial', jobs: {} };
+  /*
+   * 补回被摘掉的阶段时优先用种子里的完整配置（参数 / 触发策略 / 跳过 / 执行条件），
+   * 否则重放出来的这个阶段只剩名字，抽屉里一片空。
+   */
+  const seed = state.stageSeed[stageName];
+  const stage: StageDoc = seed
+    ? { ...seed, jobs: {} }
+    : { name: stageName, executionMode: 'serial', jobs: {} };
   state.stages[key] = stage;
   return stage;
 }
@@ -208,7 +377,8 @@ function ensureJob(state: DocState, stageName: string | undefined, jobName: stri
   const hitEntry = Object.entries(stage.jobs).find(([, job]) => job.name === jobName);
   if (hitEntry) return hitEntry[1];
   const key = slugifyId(jobName, `job_${Object.keys(stage.jobs).length + 1}`);
-  const job: JobDoc = { name: jobName, plugin: 'BUILTIN_SCRIPT' };
+  const seed = state.jobSeed[`${stage.name}/${jobName}`];
+  const job: JobDoc = seed ? { ...seed } : { name: jobName, plugin: 'BUILTIN_SCRIPT' };
   stage.jobs[key] = job;
   return job;
 }
@@ -227,35 +397,159 @@ function removeStage(state: DocState, stageName: string): void {
 
 /** 变更对象此刻是否存在（修改类变更不能凭空创建对象） */
 
+/**
+ * 流水线当前 YAML 里的阶段 / 任务细节。
+ *
+ * 版本变更记录只记「改了什么」，不记「本来就有什么」——命令、插件表单值、
+ * 触发与运行策略这些没人改过的字段，只能从当前 YAML 里取。
+ * 取不到（这条流水线没有 yamlContent）时返回空表，由调用侧兜底默认值。
+ */
+interface PipelineYamlDetail {
+  stages: Record<string, Record<string, unknown>>;
+  jobs: Record<string, Record<string, unknown>>;
+}
+
+function readYamlDetail(pipeline: PipelineItem): PipelineYamlDetail {
+  const text = pipeline.yamlContent;
+  if (!text) return { stages: {}, jobs: {} };
+  let doc: Record<string, unknown> | null = null;
+  try {
+    doc = parse(text) as Record<string, unknown> | null;
+  } catch {
+    return { stages: {}, jobs: {} };
+  }
+  const rawStages = doc?.stages;
+  if (!rawStages || typeof rawStages !== 'object' || Array.isArray(rawStages)) {
+    return { stages: {}, jobs: {} };
+  }
+  const stages: Record<string, Record<string, unknown>> = {};
+  const jobs: Record<string, Record<string, unknown>> = {};
+  for (const [stageKey, stage] of Object.entries(rawStages as Record<string, unknown>)) {
+    if (!stage || typeof stage !== 'object' || Array.isArray(stage)) continue;
+    const stageDoc = stage as Record<string, unknown>;
+    stages[stageKey] = stageDoc;
+    const stageJobs = stageDoc.jobs;
+    if (!stageJobs || typeof stageJobs !== 'object' || Array.isArray(stageJobs)) continue;
+    for (const [jobKey, job] of Object.entries(stageJobs as Record<string, unknown>)) {
+      if (!job || typeof job !== 'object' || Array.isArray(job)) continue;
+      jobs[`${stageKey}/${jobKey}`] = job as Record<string, unknown>;
+    }
+  }
+  return { stages, jobs };
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+function num(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+/** 任务卡片 / 抽屉里的插件标识：YAML 里可能带 `@v1.0.0` 版本后缀 */
+function splitPluginRef(ref?: string): { plugin?: string; version?: string } {
+  if (!ref) return {};
+  const at = ref.lastIndexOf('@');
+  if (at <= 0) return { plugin: ref };
+  return { plugin: ref.slice(0, at), version: ref.slice(at + 1) };
+}
+
+/**
+ * 阶段内任务的编排方式。
+ *
+ * 判据与编排画布一致：显式写了 `executionMode` 就用它，
+ * 没写时「任务之间有 dependsOn 串联」视为串行，否则并行。
+ */
+function readStageExecutionMode(stageYaml: Record<string, unknown>, jobs: Record<string, JobDoc>) {
+  if (stageYaml.executionMode === 'serial' || stageYaml.executionMode === 'parallel') {
+    return stageYaml.executionMode;
+  }
+  return Object.values(jobs).some((job) => job.dependsOn?.length) ? 'serial' : 'parallel';
+}
+
 /** 以当前流水线结构为底稿（含阶段 / 任务 / 源），供版本重放使用 */
 function createInitialState(pipeline: PipelineItem): DocState {
   const { repo, branch } = splitSourceInfo(pipeline.sourceInfo);
   const advanced = pipeline.advancedConfig ?? DEFAULT_PIPELINE_ADVANCED_CONFIG;
   const stages: Record<string, StageDoc> = {};
+  const detail = readYamlDetail(pipeline);
 
   pipeline.stages.forEach((stage) => {
+    const stageKey = slugifyId(stage.id, slugifyId(stage.name, 'stage'));
+    const stageYaml = detail.stages[stage.id] ?? detail.stages[stageKey] ?? {};
     const jobs: Record<string, JobDoc> = {};
+
     stage.jobs.forEach((job) => {
-      jobs[slugifyId(job.id, slugifyId(job.name, 'job'))] = {
+      const jobKey = slugifyId(job.id, slugifyId(job.name, 'job'));
+      const jobYaml = detail.jobs[`${stage.id}/${job.id}`] ?? detail.jobs[`${stageKey}/${jobKey}`] ?? {};
+      const pluginRef = str(jobYaml.plugin) ?? job.plugin;
+      const { plugin, version: pluginVersion } = splitPluginRef(pluginRef);
+      jobs[jobKey] = {
         name: job.name,
-        plugin: job.plugin ?? 'BUILTIN_SCRIPT',
+        plugin: plugin ?? 'BUILTIN_SCRIPT',
+        pluginVersion,
         ...(job.dependsOn?.length ? { dependsOn: job.dependsOn } : {}),
+        // 以下取自当前 YAML：版本变更记录里没人改这些字段，重放时整体沿用
+        command: str(jobYaml.command),
+        image: str(jobYaml.image),
+        timeout: num(jobYaml.timeout),
+        retries: num(jobYaml.retries),
+        qualityGate: jobYaml.qualityGate === true ? true : undefined,
+        taskType: str(jobYaml.taskType),
+        withValues:
+          jobYaml.with && typeof jobYaml.with === 'object' && !Array.isArray(jobYaml.with)
+            ? (jobYaml.with as Record<string, string | string[] | boolean>)
+            : undefined,
+        failureStrategy: jobYaml.continueOnError === true ? 'ignore' : 'abort',
+        runCondition: str(jobYaml.runCondition),
+        skip: jobYaml.skip === true ? true : undefined,
+        timeoutDisabled: jobYaml.timeout === 0 ? true : undefined,
+        retryInterval: num(jobYaml.retryInterval),
+        arch: str(jobYaml.arch),
+        resourceSpec: str(jobYaml.resourceSpec),
+        cache:
+          jobYaml.cache && typeof jobYaml.cache === 'object' && !Array.isArray(jobYaml.cache)
+            ? {
+                enabled: (jobYaml.cache as Record<string, unknown>).enabled !== false,
+                scope: str((jobYaml.cache as Record<string, unknown>).scope),
+                paths: Array.isArray((jobYaml.cache as Record<string, unknown>).paths)
+                  ? ((jobYaml.cache as Record<string, unknown>).paths as unknown[]).map(String)
+                  : undefined,
+              }
+            : undefined,
       };
     });
-    stages[slugifyId(stage.id, slugifyId(stage.name, 'stage'))] = {
+
+    stages[stageKey] = {
       name: stage.name,
-      // 执行方式统一取「串行」作为历史起点：后续版本若把它改成并行，
-      // 重放时才会产生一条真实差异（有 dependsOn 的任务本就串行）
-      executionMode: 'serial',
+      /*
+       * 执行方式以当前配置为准，不再一律写「串行」。
+       * 画布上要点出「哪些任务在同一条并行链路里」，判据必须是真实编排方式；
+       * 而 v3 把某个阶段改成并行、v5 又改回串行这类变更，仍由变更记录重放出来。
+       */
+      executionMode: readStageExecutionMode(stageYaml, jobs),
       jobs,
+      params: buildStageParamsFromYaml(stageYaml.parameters),
+      trigger: buildStageTriggerFromYaml(stageYaml.trigger),
+      skip: stageYaml.skip === true ? true : undefined,
+      runCondition: str(stageYaml.runCondition),
+      linkMode: stageYaml.stageLinkMode === 'parallel' ? 'parallel' : undefined,
+      needsApproval: stageYaml.approval === 'required' ? true : undefined,
     };
   });
+
+  const variableSeed = buildVariableSeed(pipeline);
 
   return {
     pipelineName: pipeline.name,
     sources: { [slugifyId(repo, 'source')]: { repo, branch } },
-    // 历史遗留的构建缓存开关（在 v4 被删除）：底稿先保留，删除那一刻才形成 diff
-    variables: { BUILD_CACHE: 'true' },
+    /*
+     * 参数以流水线的真实定义为底稿。
+     * 变更记录里被删除的历史参数（如 v4 删掉的 BUILD_CACHE）不在这份定义里，
+     * 由「删除」那条变更的 before 值补回，删除那一刻才形成 diff ——
+     * 原来在这里写死一条 BUILD_CACHE 的做法会让版本页显示流水线根本没有的参数。
+     */
+    variables: variableSeed,
     stages,
     // 运行控制与通知取当前值作为「最新状态」，早期版本的差异由变更记录倒推
     run: {
@@ -272,6 +566,120 @@ function createInitialState(pipeline: PipelineItem): DocState {
     notifySeed: Object.fromEntries(
       (advanced.notifyRules ?? []).map((rule) => [rule.id, { ...rule }]),
     ),
+    /*
+     * 阶段 / 任务种子按名称索引：重放时补回被摘掉的对象用的是「名称」，
+     * 而 state.stages 的键是规范化后的 id，两套键在这里各存一份。
+     */
+    stageSeed: Object.fromEntries(
+      Object.values(stages).map((stage) => [stage.name, { ...stage, jobs: { ...stage.jobs } }]),
+    ),
+    jobSeed: Object.fromEntries(
+      Object.values(stages).flatMap((stage) =>
+        Object.values(stage.jobs).map(
+          (job) => [`${stage.name}/${job.name}`, { ...job }] as const,
+        ),
+      ),
+    ),
+  };
+}
+
+/**
+ * 流水线的当前参数定义 → 版本重放用的参数种子。
+ *
+ * 原来这里只有一条写死的 `BUILD_CACHE`，于是版本页「参数设计」显示的是假参数，
+ * 流水线真实的全局参数一个都看不到 —— 比不显示更糟，因为看着像真的。
+ * 改成以 `pipeline.globalVariables` 为准，没有定义时才退回平台默认那套演示参数。
+ */
+function buildVariableSeed(pipeline: PipelineItem): Record<string, PipelineVersionVariable> {
+  const source = pipeline.globalVariables ?? DEFAULT_PIPELINE_GLOBAL_VARIABLES;
+  const seed: Record<string, PipelineVersionVariable> = {};
+
+  source.forEach((variable) => {
+    const name = variable.name.trim();
+    if (!name) return;
+    seed[name] = {
+      name,
+      type: variable.type,
+      required: variable.required,
+      /* 凭证类型的值在运行时可按人替换，恒为可覆盖，不看开关 —— 与配置页同一口径 */
+      runtimeParam: variable.type === 'credential' ? true : Boolean(variable.runtimeParam),
+      value: variable.defaultValue,
+      encrypted: Boolean(variable.encrypted),
+      description: variable.description,
+      ...(variable.type === 'select' || variable.type === 'multiSelect'
+        ? {
+            optionSource: variable.optionSource ?? 'manual',
+            optionCount: countVariableOptions(variable),
+          }
+        : {}),
+    };
+  });
+
+  return seed;
+}
+
+/** 选项个数：接口来源按最近一次成功拉取的缓存算，手动来源按列表长度算 */
+function countVariableOptions(variable: PipelineGlobalVariable): number {
+  if (variable.optionSource === 'api') return variable.apiOptions?.fetchedOptions?.length ?? 0;
+  return variable.options?.length ?? 0;
+}
+
+/** 变更记录里凭空补回的历史参数：只知道名字与取值，其余按最朴素的一档兜底 */
+function createLegacyVariable(name: string, value: string): PipelineVersionVariable {
+  return {
+    name,
+    type: 'text',
+    required: false,
+    runtimeParam: false,
+    value,
+    encrypted: false,
+  };
+}
+
+/**
+ * 从变更描述里读出参数类型与必填。
+ *
+ * 「prod（文本，必填）」这类写法是变更记录既有的表达方式：括号里是元信息。
+ * 新增参数的那一条只记了取值，类型与必填只能从这里取；读不到就按文本 / 非必填，
+ * 不编造一个更「像样」的值。
+ */
+function parseVariableMeta(raw?: string): Pick<PipelineVersionVariable, 'type' | 'required'> {
+  const meta: Pick<PipelineVersionVariable, 'type' | 'required'> = {
+    type: 'text',
+    required: false,
+  };
+  if (!raw) return meta;
+
+  const inner = raw.match(/（(.+)）/)?.[1];
+  if (!inner) return meta;
+
+  // 「多行文本」要先于「文本」匹配，否则会被前者吞掉
+  if (inner.includes('多行文本')) meta.type = 'textarea';
+  else if (inner.includes('多选')) meta.type = 'multiSelect';
+  else if (inner.includes('单选')) meta.type = 'select';
+  else if (inner.includes('凭证')) meta.type = 'credential';
+  else if (inner.includes('文本')) meta.type = 'text';
+
+  meta.required = inner.includes('必填') && !inner.includes('非必填') && !inner.includes('选填');
+  return meta;
+}
+function buildStageParamsFromYaml(raw: unknown): { key: string; value: string }[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  return Object.entries(raw as Record<string, unknown>).map(([key, value]) => ({
+    key,
+    value: String(value ?? ''),
+  }));
+}
+
+/** YAML 的 `trigger` 段 → 触发策略；没写就按平台默认 */
+function buildStageTriggerFromYaml(raw: unknown): { auto: boolean; manual: boolean } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_STAGE_TRIGGER };
+  }
+  const doc = raw as Record<string, unknown>;
+  return {
+    auto: typeof doc.auto === 'boolean' ? doc.auto : DEFAULT_STAGE_TRIGGER.auto,
+    manual: typeof doc.manual === 'boolean' ? doc.manual : DEFAULT_STAGE_TRIGGER.manual,
   };
 }
 
@@ -329,9 +737,34 @@ function applyChange(state: DocState, change: PipelineChangeItem, phase: 'before
         delete state.variables[change.target];
         return;
       }
-      if (change.kind === 'modified' && !(change.target in state.variables)) return;
+      /*
+       * 删除那一版的 before 阶段要把参数补回底稿 ——
+       * 底稿以流水线当前定义为准，历史上被删掉的参数不在里面，不补回来
+       * 就没有「删除」这个动作可演。此时只知道取值，其余按朴素一档兜底。
+       */
+      const existing = state.variables[change.target];
+      if (!existing) {
+        if (change.kind !== 'added') {
+          const legacyValue = toYamlValue(change.field ?? '默认值', raw);
+          if (legacyValue !== undefined) {
+            state.variables[change.target] = createLegacyVariable(
+              change.target,
+              String(legacyValue),
+            );
+          }
+          return;
+        }
+        state.variables[change.target] = {
+          ...createLegacyVariable(change.target, ''),
+          ...parseVariableMeta(raw),
+        };
+      } else if (change.kind === 'added') {
+        // 「新增」那条的括号元信息（类型 / 必填）比底稿里的默认值更可信
+        Object.assign(existing, parseVariableMeta(raw));
+      }
+
       const value = toYamlValue(change.field ?? '默认值', raw);
-      if (value !== undefined) state.variables[change.target] = String(value);
+      if (value !== undefined) state.variables[change.target].value = String(value);
       return;
     }
     case '触发规则': {
@@ -436,6 +869,72 @@ function applyJobField(job: JobDoc, change: PipelineChangeItem, raw?: string): v
   }
 }
 
+/** 任务文档：`plugin` 按 `IDENTIFIER@VERSION` 合成，与配置页写出的 YAML 同一形态 */
+function buildJobDoc(job: JobDoc): Record<string, unknown> {
+  const jobDoc: Record<string, unknown> = { name: job.name };
+  if (job.plugin) {
+    jobDoc.plugin = job.pluginVersion ? `${job.plugin}@${job.pluginVersion}` : job.plugin;
+  }
+  if (job.image) jobDoc.image = job.image;
+  if (job.command) jobDoc.command = job.command;
+  if (job.timeout !== undefined) jobDoc.timeout = job.timeout;
+  if (job.retries !== undefined) jobDoc.retries = job.retries;
+  if (job.retryInterval !== undefined) jobDoc.retryInterval = job.retryInterval;
+  if (job.dependsOn?.length) jobDoc.dependsOn = job.dependsOn;
+  if (job.withValues && Object.keys(job.withValues).length > 0) jobDoc.with = job.withValues;
+  if (job.failureStrategy === 'ignore') jobDoc.continueOnError = true;
+  if (job.runCondition) jobDoc.runCondition = job.runCondition;
+  if (job.skip) jobDoc.skip = true;
+  if (job.qualityGate) jobDoc.qualityGate = true;
+  if (job.taskType) jobDoc.taskType = job.taskType;
+  if (job.arch) jobDoc.arch = job.arch;
+  if (job.resourceSpec) jobDoc.resourceSpec = job.resourceSpec;
+  if (job.cache?.enabled) {
+    const cacheDoc: Record<string, unknown> = { enabled: true };
+    if (job.cache.scope) cacheDoc.scope = job.cache.scope;
+    if (job.cache.paths?.length) cacheDoc.paths = job.cache.paths;
+    jobDoc.cache = cacheDoc;
+  }
+  return jobDoc;
+}
+
+/** 阶段文档：名称与策略在前、jobs 居中、编排方式在后，与配置页写出的顺序一致 */
+function buildStageDoc(stage: StageDoc): Record<string, unknown> {
+  const stageDoc: Record<string, unknown> = { name: stage.name };
+  if (stage.params?.length) {
+    stageDoc.parameters = Object.fromEntries(stage.params.map((param) => [param.key, param.value]));
+  }
+  if (
+    stage.trigger &&
+    (stage.trigger.auto !== DEFAULT_STAGE_TRIGGER.auto ||
+      stage.trigger.manual !== DEFAULT_STAGE_TRIGGER.manual)
+  ) {
+    stageDoc.trigger = { auto: stage.trigger.auto, manual: stage.trigger.manual };
+  }
+  if (stage.skip) stageDoc.skip = true;
+  if (stage.runCondition) stageDoc.runCondition = stage.runCondition;
+
+  const jobs: Record<string, unknown> = {};
+  for (const [jobKey, job] of Object.entries(stage.jobs)) {
+    jobs[jobKey] = buildJobDoc(job);
+  }
+  stageDoc.jobs = jobs;
+
+  stageDoc.executionMode = stage.executionMode;
+  if (stage.linkMode === 'parallel') stageDoc.stageLinkMode = 'parallel';
+  if (stage.needsApproval) stageDoc.approval = 'required';
+  return stageDoc;
+}
+
+/** 把阶段集合渲染成 stages 段（完整 YAML 与「只含编排」的对比用 YAML 共用） */
+function buildStagesDoc(state: DocState, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  const stages: Record<string, unknown> = {};
+  for (const [stageKey, stage] of Object.entries(state.stages)) {
+    stages[stageKey] = buildStageDoc(stage);
+  }
+  return { ...extra, stages };
+}
+
 function renderState(state: DocState): string {
   const doc: Record<string, unknown> = { pipelineName: state.pipelineName };
 
@@ -450,25 +949,24 @@ function renderState(state: DocState): string {
   }
 
   if (Object.keys(state.variables).length > 0) {
-    doc.variables = { ...state.variables };
+    /*
+     * YAML 的 variables 段只承载默认值（规范如此，元信息在 x-pipe-parameters）。
+     * 加密参数与凭证参数不落明文：加密写 $(secret:名) 引用，凭证写 ${标识}，
+     * 与 `pipelineVariablesYaml` 的写入口径一致 —— 同一份配置在两处不能长得不一样。
+     */
+    const variablesDoc: Record<string, string> = {};
+    for (const [name, variable] of Object.entries(state.variables)) {
+      if (variable.type === 'credential') {
+        variablesDoc[name] = variable.value.trim() ? buildCredentialRef(variable.value.trim()) : '';
+        continue;
+      }
+      variablesDoc[name] = variable.encrypted ? buildSecretRef(name) : variable.value;
+    }
+    doc.variables = variablesDoc;
   }
 
   if (Object.keys(state.stages).length > 0) {
-    const stages: Record<string, unknown> = {};
-    for (const [stageKey, stage] of Object.entries(state.stages)) {
-      const jobs: Record<string, unknown> = {};
-      for (const [jobKey, job] of Object.entries(stage.jobs)) {
-        const jobDoc: Record<string, unknown> = { name: job.name };
-        if (job.plugin) jobDoc.plugin = job.plugin;
-        if (job.image) jobDoc.image = job.image;
-        if (job.timeout !== undefined) jobDoc.timeout = job.timeout;
-        if (job.retries !== undefined) jobDoc.retries = job.retries;
-        if (job.dependsOn?.length) jobDoc.dependsOn = job.dependsOn;
-        jobs[jobKey] = jobDoc;
-      }
-      stages[stageKey] = { name: stage.name, executionMode: stage.executionMode, jobs };
-    }
-    doc.stages = stages;
+    doc.stages = buildStagesDoc(state).stages;
   }
 
   return stringify(doc, { indent: 2, lineWidth: 0 });
@@ -477,23 +975,7 @@ function renderState(state: DocState): string {
 /** 只渲染流程编排（stages），供「版本对比」聚焦两版编排差异 */
 function renderStagesYaml(state: DocState): string {
   if (Object.keys(state.stages).length === 0) return '';
-
-  const stages: Record<string, unknown> = {};
-  for (const [stageKey, stage] of Object.entries(state.stages)) {
-    const jobs: Record<string, unknown> = {};
-    for (const [jobKey, job] of Object.entries(stage.jobs)) {
-      const jobDoc: Record<string, unknown> = { name: job.name };
-      if (job.plugin) jobDoc.plugin = job.plugin;
-      if (job.image) jobDoc.image = job.image;
-      if (job.timeout !== undefined) jobDoc.timeout = job.timeout;
-      if (job.retries !== undefined) jobDoc.retries = job.retries;
-      if (job.dependsOn?.length) jobDoc.dependsOn = job.dependsOn;
-      jobs[jobKey] = jobDoc;
-    }
-    stages[stageKey] = { name: stage.name, executionMode: stage.executionMode, jobs };
-  }
-
-  return stringify({ stages }, { indent: 2, lineWidth: 0 });
+  return stringify(buildStagesDoc(state), { indent: 2, lineWidth: 0 });
 }
 
 /** 把重放后的状态导出成「配置详情」用的结构化配置 */
@@ -510,19 +992,43 @@ function renderConfig(state: DocState, pipeline: PipelineItem): PipelineVersionC
       triggerInfo: pipeline.triggerInfo,
       triggerRule: source?.trigger,
     },
-    variables: Object.entries(state.variables).map(([name, value]) => ({ name, value })),
+    variables: Object.values(state.variables).map((variable) => ({
+      ...variable,
+      /* 加密参数只给掩码：版本页是只读视图，没有理由把明文摆出来 */
+      value: variable.encrypted ? ENCRYPTED_VALUE_MASK : variable.value,
+    })),
     stages: Object.entries(state.stages).map(([id, stage]) => ({
       id,
       name: stage.name,
       executionMode: stage.executionMode,
+      linkMode: stage.linkMode,
+      params: stage.params ?? [],
+      trigger: stage.trigger ?? { ...DEFAULT_STAGE_TRIGGER },
+      skipped: stage.skip,
+      runCondition: stage.runCondition,
+      needsApproval: stage.needsApproval,
       jobs: Object.entries(stage.jobs).map(([jobId, job]) => ({
         id: jobId,
         name: job.name,
         plugin: job.plugin,
+        pluginVersion: job.pluginVersion,
         image: job.image,
         timeout: job.timeout,
         retries: job.retries,
         dependsOn: job.dependsOn,
+        command: job.command,
+        taskType: job.taskType,
+        qualityGate: job.qualityGate,
+        withValues: job.withValues,
+        failureStrategy: job.failureStrategy,
+        runCondition: job.runCondition,
+        skipped: job.skip,
+        timeoutDisabled: job.timeoutDisabled,
+        retryInterval: job.retryInterval,
+        arch: job.arch,
+        resourceSpec: job.resourceSpec,
+        cache: job.cache,
+        notify: job.notify,
       })),
     })),
     run: { ...state.run },
@@ -587,6 +1093,11 @@ function replayVersions(
     .forEach((change) => {
       if (change.objectType === '任务') removeJob(state, parseScopeName(change.scope), change.target);
       if (change.objectType === '阶段') removeStage(state, change.target);
+      /*
+       * 参数同理：底稿取的是流水线当前的参数定义，v4 才新增的参数不能出现在 v1~v3 里，
+       * 否则每个版本都显示一堆明明还没配的参数。摘掉，等新增那一版重放时补回。
+       */
+      if (change.objectType === '全局参数') delete state.variables[change.target];
     });
 
   // 历史上被删除、且已不在当前结构里的阶段 / 任务，补回底稿，
@@ -596,6 +1107,18 @@ function replayVersions(
     .forEach((change) => {
       if (change.objectType === '任务') ensureJob(state, parseScopeName(change.scope), change.target);
       if (change.objectType === '阶段') ensureStage(state, change.target);
+      /*
+       * 被删除的历史参数同理：它已不在流水线当前定义里，不补回底稿就没有可删的东西。
+       * 这里的补回也在 before 阶段已经走过一次（applyChange 里「不存在则补」的兜底），
+       * 两处都写是为了不依赖变更记录的顺序 —— 谁先被处理都能补上。
+       */
+      if (change.objectType === '全局参数' && !state.variables[change.target]) {
+        const legacyValue = toYamlValue(change.field ?? '默认值', change.before);
+        state.variables[change.target] = createLegacyVariable(
+          change.target,
+          legacyValue === undefined ? '' : String(legacyValue),
+        );
+      }
     });
 
   /**

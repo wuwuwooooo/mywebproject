@@ -6,6 +6,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popover,
   Radio,
   Select,
   Switch,
@@ -308,7 +309,9 @@ function summarizeTarget(rule?: { targetType?: string; targetIds?: string[] }): 
 const TARGET_TYPE_EXTRA: Record<string, string> = {
   triggerUser: '通知给触发本次运行的用户',
   specified: '从下方名单里选用户或用户组',
-  groupChat: '通过群机器人发到群里，需选择机器人类型并填写对应地址',
+  /* 群机器人地址与通知方式一一对应（飞书 / 企微 / 通用 webhook 各是各的地址），
+     所以「通知到群」只支持一种方式——切过来时会自动把多选收敛成一个 */
+  groupChat: '通过群机器人发到群里。机器人地址与通知方式一一对应，因此通知到群只支持一种方式',
 };
 
 /** 场景分两组摊开：用户配通知时想的是「跑挂了要通知」还是「有人动了我的流水线要通知」 */
@@ -409,8 +412,9 @@ function GroupRobotFields({ fieldName, kind }: { fieldName: number; kind: GroupR
 /**
  * 通知内容：**内置模板固定不可选** + 用户增补 + 参数插入，**不做预览**。
  *
- * 「不可选」这件事必须在界面上看得见——所以模板整段只读展示，
- * 但**只作一行灰字**，不占边框容器：它本就不可编辑，撑成卡片只会跟增补输入框抢注意力。
+ * 「内置模板默认不占位」——它不可改，常驻展示只会跟增补输入框抢注意力、
+ * 把卡体撑长。改成字段下方一个「查看内置模板」文字按钮，点了用 Popover 看，
+ * 默认收起。按钮与「插入参数」同排：左边是「看系统给什么」，右边是「往里加什么」。
  */
 function NotifyContentFields({ fieldName, scenes }: { fieldName: number; scenes: string[] }) {
   const form = Form.useFormInstance();
@@ -430,11 +434,6 @@ function NotifyContentFields({ fieldName, scenes }: { fieldName: number; scenes:
       wrapperCol={NOTIFY_WRAPPER_COL}
       className="pipeline-notify__content-item"
     >
-      <div className="pipeline-notify__builtin-row">
-        <span className="pipeline-notify__builtin-tag">内置模板 · 固定</span>
-        <span className="pipeline-notify__builtin-text">{template}</span>
-      </div>
-
       <Form.Item name={[fieldName, 'content']} noStyle>
         <Input.TextArea
           className="pipeline-notify__append"
@@ -444,6 +443,17 @@ function NotifyContentFields({ fieldName, scenes }: { fieldName: number; scenes:
       </Form.Item>
 
       <div className="pipeline-notify__content-actions">
+        <Popover
+          trigger="click"
+          placement="bottomLeft"
+          title="内置模板（固定，不可修改）"
+          content={<div className="pipeline-notify__builtin-text">{template}</div>}
+        >
+          <Button type="link" size="small" className="pipeline-notify__link-btn">
+            查看内置模板
+          </Button>
+        </Popover>
+
         <Dropdown
           trigger={['click']}
           menu={{
@@ -459,7 +469,7 @@ function NotifyContentFields({ fieldName, scenes }: { fieldName: number; scenes:
             onClick: ({ key }) => insertParam(key),
           }}
         >
-          <Button type="link" size="small" className="pipeline-notify__param-btn">
+          <Button type="link" size="small" className="pipeline-notify__link-btn">
             插入参数
           </Button>
         </Dropdown>
@@ -536,6 +546,7 @@ function NotifyRuleCard({
   onRemove: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const form = Form.useFormInstance();
 
   return (
     <Form.Item
@@ -621,7 +632,7 @@ function NotifyRuleCard({
                     name={[field.name, 'methods']}
                     labelCol={NOTIFY_LABEL_COL}
                     wrapperCol={NOTIFY_WRAPPER_COL}
-                    tooltip="站内信与邮件按人投递，不支持通知到群"
+                    tooltip="机器人地址与通知方式一一对应（飞书 / 企微 / 通用 webhook 各是各的地址），所以只能选一种；站内信与邮件按人投递，不出现在群通知里"
                     rules={[{ required: true, message: '请选择群机器人类型' }]}
                     getValueProps={(value: NotifyMethod[] | undefined) => ({
                       value: Array.isArray(value) ? value[0] : value,
@@ -653,14 +664,39 @@ function NotifyRuleCard({
                   </Form.Item>
                 )}
 
+                {/* 通知对象不用 name 绑定，改手写 value/onChange：
+                    切到 / 切出「通知到群」时要顺带归一通知方式，光靠字段绑定做不到 */}
                 <Form.Item
                   label="通知对象"
-                  name={[field.name, 'targetType']}
                   labelCol={NOTIFY_LABEL_COL}
                   wrapperCol={NOTIFY_WRAPPER_COL}
                   extra={TARGET_TYPE_EXTRA[rule?.targetType ?? 'triggerUser']}
                 >
-                  <Select options={PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS} />
+                  <Select
+                    value={rule?.targetType ?? 'triggerUser'}
+                    options={PIPELINE_NOTIFY_TARGET_TYPE_OPTIONS}
+                    onChange={(next: string) => {
+                      const path = ['notifyRules', field.name];
+                      const currentMethods = (rule?.methods ?? []) as NotifyMethod[];
+                      if (next === 'groupChat') {
+                        /* 通知到群只允许一种方式：从已选里挑出群能力的那一类，多选收敛成单选 */
+                        const capable = currentMethods.filter(
+                          (method) => GROUP_ROBOT_KIND_OF_METHOD[method],
+                        );
+                        form.setFieldValue([...path, 'methods'], capable.slice(0, 1));
+                        form.setFieldValue(
+                          [...path, 'groupRobotKind'],
+                          capable[0] ? GROUP_ROBOT_KIND_OF_METHOD[capable[0]] : undefined,
+                        );
+                      } else if (rule?.targetType === 'groupChat') {
+                        /* 从「通知到群」切回来：这一个方式是给群机器人选的，
+                           按人投递要重新挑渠道，所以一并清掉（必填校验会提示重选） */
+                        form.setFieldValue([...path, 'methods'], []);
+                        form.setFieldValue([...path, 'groupRobotKind'], undefined);
+                      }
+                      form.setFieldValue([...path, 'targetType'], next);
+                    }}
+                  />
                 </Form.Item>
 
                 {/* 条件字段：跟着对象类型长出来，不留空控件 */}

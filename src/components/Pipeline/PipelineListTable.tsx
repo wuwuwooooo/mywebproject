@@ -1,9 +1,10 @@
-import { Button, Dropdown, Pagination, Space, Table, Tooltip, message } from 'antd';
+import { Button, Dropdown, Pagination, Space, Table, Tag, Tooltip, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { MenuProps } from 'antd';
 import {
   BranchesOutlined,
   CheckCircleFilled,
+  ClockCircleFilled,
   ClockCircleOutlined,
   CloseCircleFilled,
   CloudUploadOutlined,
@@ -31,7 +32,7 @@ import { PipelineRunStageIcons } from './PipelineRunStageIcons';
  * ★ 色值口径（与「运行阶段」列共用同一套）：**图标取语义色本体**
  *   （--pipe-success / --pipe-danger / --pipe-primary），文字才用 -text 深字变体。
  *   之前这里拿 -text 变体给图标上色（失败 #de350d），而运行阶段的圆点用语义色本体
- *   （失败 #ff5630），同一屏里同一个「失败」出现两种红——用户点名「两块 icon 不协调」。
+ *   （失败取 --pipe-danger 本体），同一屏里同一个「失败」出现两种红——用户点名「两块 icon 不协调」。
  */
 const STATUS_STYLE: Record<
   PipelineRunStatus,
@@ -62,13 +63,19 @@ const STATUS_STYLE: Record<
     label: '未运行',
     color: 'var(--pipe-text-quaternary)',
   },
+  // 与 成功/失败/已取消 同族：一律用实心圆图标（*CircleFilled），不用线性图标
+  waiting_approval: {
+    icon: <ClockCircleFilled />,
+    label: '等待审批',
+    color: 'var(--pipe-warning)',
+  },
 };
 
 /**
  * 触发方式 → 图标与色。列表这一列位宽只有 80px，只放「谁把我叫起来的」这一层
  * （自动触发 / 手动运行 / 定时触发 / 接口调用）；具体是代码提交还是合并请求，
  * 属于源级事件的细分，留给运行详情的因果链去讲。
- * 彩色只作语义信号：自动触发绿 / 接口调用紫 / 手动与定时中性。
+ * 彩色只作语义信号：自动触发绿 / 接口调用蓝 / 手动与定时中性。
  *
  * 文案取自 `triggerSourceLabel()`，不在这里写死 —— 这四个词是全平台共用口径，
  * 各写一份必然出现「列表叫代码推送、详情叫自动触发」这种对不上的情况。
@@ -98,16 +105,16 @@ function triggerVisual(info: string) {
   return { ...TRIGGER_VISUAL[label], label, event };
 }
 
-/** 首字母头像色板（家族 AvatarIcon 同源，同一个人多行同色） */
+/** 首字母头像色板：取私有化 avatar 七色，同一个人多行同色 */
 const AVATAR_PALETTE = [
-  '#6049e7',
-  '#7c5ce7',
-  '#0c62ff',
-  '#0ea5e9',
-  '#16a34a',
-  '#ca8a04',
-  '#f97316',
-  '#ef4444',
+  /* 取私有化 avatar 色阶（--color-background-avatar-*）：不另起色阶 */
+  '#5EA1FF',
+  '#A994FF',
+  '#0CC0F2',
+  '#4DD18B',
+  '#FFD15E',
+  '#FF945E',
+  '#FF91CE',
 ];
 
 function avatarColor(name: string) {
@@ -129,6 +136,10 @@ interface PipelineListTableProps {
   onOpenRun: (pipeline: PipelineItem) => void;
   /** 打开版本记录：配置历史与「有没有跑过」无关，未运行过的流水线同样可回看与回滚 */
   onOpenVersions: (pipeline: PipelineItem) => void;
+  /** 「更多」菜单里的权限管理：流水线可以脱离分组继承、自己单独授权 */
+  onOpenPermission?: (pipeline: PipelineItem) => void;
+  /** 已脱离分组继承、自己单独授权的流水线 id（列表行给「权限自定义」标识） */
+  customPermissionPipelineIds?: string[];
   /** 点标签 → 以该标签筛选列表（标签在列表上是分类入口，不只是装饰） */
   onTagClick?: (tagId: string) => void;
   /**
@@ -157,6 +168,8 @@ export function PipelineListTable({
   onRun,
   onOpenRun,
   onOpenVersions,
+  onOpenPermission,
+  customPermissionPipelineIds,
   onTagClick,
   hiddenColumns,
   branchColumn,
@@ -227,6 +240,12 @@ export function PipelineListTable({
     },
     { type: 'divider' },
     {
+      key: 'permission',
+      label: '权限管理',
+      onClick: () => onOpenPermission?.(record),
+    },
+    { type: 'divider' },
+    {
       key: 'delete',
       label: '删除流水线',
       danger: true,
@@ -262,6 +281,13 @@ export function PipelineListTable({
                 <span className="pipeline__table-name is-static" title={name}>
                   {name}
                 </span>
+              )}
+              {customPermissionPipelineIds?.includes(record.id) && (
+                <Tooltip title="已脱离分组继承：本流水线单独授权，不再跟随所属分组的授权变更">
+                  <Tag bordered={false} color="blue" className="pipeline__permission-tag">
+                    权限自定义
+                  </Tag>
+                </Tooltip>
               )}
             </div>
             {/* 副行恒占位（无标签时给「—」），否则单行与双行的行高会打架 */}
@@ -306,13 +332,13 @@ export function PipelineListTable({
       ),
     },
     {
-      /* 列头叫「最新运行」而不是「状态」：这一列承载的是「最近一次运行的结果 + 编号」，
-         叫状态会让人以为它是流水线自身的开关态（启用/停用），语义对不上。
+      /* 列头叫「最新运行状态」：这一列承载的是「最近一次运行的结果 + 编号」。
          形态是不带底色的 icon + 中性文字，构建号另起第二行 —— 一屏十几行扫下来
-         只有 icon 带色，比整块淡底徽标安静得多 */
-      title: '最新运行',
+         只有 icon 带色，比整块淡底徽标安静得多。
+         宽度 112：结论文字升到 14px 后「等待审批」四字需要更宽的位；88 会折行 */
+      title: '最新运行状态',
       key: 'latestRun',
-      width: 80,
+      width: 112,
       render: (_, record) => {
         const cfg = STATUS_STYLE[record.lastRunStatus];
         const clickable = record.configMode === 'visual' && record.lastRunStatus !== 'idle';
@@ -388,10 +414,12 @@ export function PipelineListTable({
     {
       /* 两行：第一行「是谁把它叫起来的」（触发方式），第二行「具体是什么事件」。
          以前只有方式、没有事件，而事件恰恰是自动触发里最有判断力的一层信息
-         （代码提交 / 创建·更新合并请求…），不该只藏在运行详情里。 */
+         （代码提交 / 创建·更新合并请求…），不该只藏在运行详情里。
+         宽度 104：首行升到 14px 后，「自动触发」四字 + 图标 + 间距 + 单元格内边距约需 91，
+         88 会撑出省略号，因此加宽 16 */
       title: '触发方式',
       key: 'triggerSource',
-      width: 88,
+      width: 104,
       render: (_, record) => {
         const v = triggerVisual(record.triggerInfo);
         return (
@@ -544,9 +572,10 @@ export function PipelineListTable({
         dataSource={data}
         size="middle"
         pagination={false}
-        /* 列宽合计 842 + 勾选列 32 = 874（「触发方式」升为两行后加宽 8）；
+        /* 列宽合计：名称192 + 分组84 + 最新运行112 + 源102 + 触发方式104 + 运行阶段96
+           + 触发信息108 + 操作92 = 890，加勾选列 32 = 922；
            仓库级流水线摘掉「分组」「源」、补回「分支」后另算 */
-        scroll={{ x: !hiddenColumns?.length ? 874 : branchColumn ? 792 : 640 }}
+        scroll={{ x: !hiddenColumns?.length ? 922 : branchColumn ? 840 : 688 }}
         rowSelection={{
           selectedRowKeys,
           onChange: onSelectionChange,

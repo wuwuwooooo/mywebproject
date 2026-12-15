@@ -192,12 +192,21 @@ export function PipelineGlobalVariables({
     resolveVariableOptions(variable).length;
 
   const renderDefaultValue = (variable: PipelineGlobalVariable) => {
-    /* 凭证参数：值是指向凭证中心的一条引用，不是自由文本 */
+    /**
+     * 凭证参数：值是指向凭证中心的一条引用，不是自由文本。
+     *
+     * 这里只能选凭证、不能写参数引用（`showOnlyCredentials`）—— 参数的默认值就是
+     * 「这条流水线默认指向哪条凭证」，在这里再套一层参数引用会变成引用套引用。
+     * 候选只给空间与企业凭证：个人凭证进了默认值，等于把某一个人的账号写进了
+     * 一条可能被全组共用的流水线配置。
+     */
     if (isCredentialVariableType(variable.type)) {
       return (
         <CredentialVariableSelect
           value={variable.defaultValue}
           disabled={readOnly}
+          scene="authoring"
+          showOnlyCredentials
           onChange={(next) => updateVariable(variable.id, { defaultValue: next })}
         />
       );
@@ -400,11 +409,24 @@ export function PipelineGlobalVariables({
               </div>
 
               <div className="pipeline-global-variables__col pipeline-global-variables__col--runtime">
-                <Switch
-                  checked={Boolean(variable.runtimeParam)}
-                  disabled={readOnly}
-                  onChange={(runtimeParam) => updateVariable(variable.id, { runtimeParam })}
-                />
+                {/*
+                  凭证参数固定为可覆盖、不给关闭。
+                  它存在的意义就是「编排人配默认账号、执行人换自己的账号」，
+                  关掉这个开关等于把个人凭证唯一的使用路径堵死。
+                  这里渲染成置灰的开启态，而不是直接抹掉这一列 —— 抹掉会让人以为
+                  这一格「没有这个概念」，置灰才能表达「有，但不允许关」。
+                */}
+                {isCredentialVariableType(variable.type) ? (
+                  <Tooltip title="凭证参数始终可在运行时覆盖，不支持关闭">
+                    <Switch checked disabled />
+                  </Tooltip>
+                ) : (
+                  <Switch
+                    checked={Boolean(variable.runtimeParam)}
+                    disabled={readOnly}
+                    onChange={(runtimeParam) => updateVariable(variable.id, { runtimeParam })}
+                  />
+                )}
               </div>
 
               <div className="pipeline-global-variables__col pipeline-global-variables__col--desc">
@@ -427,15 +449,6 @@ export function PipelineGlobalVariables({
           );
         })}
       </div>
-
-      {/* 加密边界说明 */}
-      <p className="pipeline-param-design__note">
-        加密参数的边界：加密值加密落库、接口不返回内容、日志中自动脱敏。任务里只能以引用方式使用，任何一环都不把明文交出去。需要更新时重新输入，不做「查看原值再改」。
-      </p>
-      {/* 凭证参数与加密参数容易混淆，主动说清差别，避免用户用错类型 */}
-      <p className="pipeline-param-design__note">
-        凭证参数的边界：默认值存的是凭证中心里的一条引用，不是密钥内容本身。凭证由「凭证管理」按个人 / 空间 / 企业三级统一维护，轮换、停用、授权都在那边做，本页只负责「这条流水线用哪一条」。因此它不提供加密开关——内容已在凭证中心加密托管；也不允许填写明文，避免密钥绕过凭证中心落进流水线配置。凭证上可以维护服务地址（可选）：维护了，任务就按该地址访问、不必再填；没维护，由插件自己填写地址。
-      </p>
     </div>
   );
 
@@ -594,11 +607,7 @@ export function PipelineGlobalVariables({
         <InfoCircleOutlined className="pipeline-param-design__intro-icon" />
         <div className="pipeline-param-design__intro-text">
           <p>
-            参数统一写 <code>{'${{}}'}</code> 双花括号：系统参数写全名，自定义参数写裸名；
-            脚本里的环境变量仍是 <code>{'${VAR}'}</code> 单花括号。
-          </p>
-          <p>
-            自定义参数同名时的取值优先级：<ParamPriorityChain />。
+            在流水线中，参数统一通过 <code>{'${{}}'}</code> 双花括号方式引用；自定义参数同名时的取值优先级：<ParamPriorityChain />；
             勾选「运行参数」的参数可在每次执行时覆盖，其余只用这里的默认值。
           </p>
         </div>

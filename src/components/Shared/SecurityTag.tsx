@@ -61,7 +61,7 @@ export function SecurityTag({
         padding: '0 8px',
         height: 20,
         fontSize: 12,
-        fontWeight: 500,
+        fontWeight: 600,
         lineHeight: '20px',
         borderRadius: 4,
         backgroundColor: resolved.colors.bg,

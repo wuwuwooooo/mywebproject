@@ -24,6 +24,9 @@ lark-auth-qr.png
 .venv-img/
 result.png
 result.webp
+dist-preview/
+draft_*/
+._*
 
 # 需求文档与配图（只在本地维护，不提交到 GitHub）
 docs/

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   标签管理（产品配置 → 资源管理 → 标签管理）
+   标签管理（产品配置 → 系统设置 → 分类与标签 → 标签）
    布局与凭证管理一致：白底面板 + 级别切换 + 工具栏 + 表格，不做卡片容器
    ========================================================================== */
 
@@ -44,14 +44,14 @@
 }
 
 .tag-management__title-tip {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-quaternary);
   cursor: help;
 }
 
 .tag-management__intro {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-tertiary);
 }
@@ -76,7 +76,7 @@
   padding: 8px 12px;
   border-radius: var(--pipe-radius-sm);
   background: var(--pipe-blue-1);
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-secondary);
 }
@@ -115,21 +115,7 @@
   color: var(--pipe-text-quaternary);
 }
 
-.tag-management__count {
-  font-size: 13px;
-  color: var(--pipe-text-quaternary);
-}
-
-.tag-management__count strong {
-  font-weight: 600;
-  color: var(--pipe-text-secondary);
-}
-
 /* ------------------------------- 表格 ------------------------------- */
-
-.tag-management__table .ant-table-thead > tr > th {
-  background: #fafafa;
-}
 
 .tag-management__name-cell {
   display: flex;
@@ -148,7 +134,7 @@
   white-space: nowrap;
 }
 
-/* 级别标签：与凭证管理同一套三色口径（灰 / 紫 / 金） */
+/* 级别标签：与凭证管理同一套三色口径（灰 / 蓝 / 金） */
 .tag-management__scope-tag {
   display: inline-flex;
   align-items: center;
@@ -205,7 +191,7 @@
 }
 
 .tag-management__delete-confirm {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-secondary);
 }
@@ -243,7 +229,7 @@
 .pipeline-tag-chip--compact {
   height: 18px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
 }
 

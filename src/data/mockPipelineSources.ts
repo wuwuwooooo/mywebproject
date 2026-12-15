@@ -148,8 +148,13 @@ export function isNativeKind(kind: PipelineSourceKind): boolean {
   return PIPELINE_SOURCE_KIND_META[kind].native;
 }
 
-/** 可选的具体对象（原型用静态清单，真实实现走各源类型的仓库查询接口） */
-export const SOURCE_REF_OPTIONS: Record<PipelineSourceKind, string[]> = {
+/**
+ * 可选的具体对象（原型用静态清单，真实实现走各源类型的仓库查询接口）。
+ *
+ * 不含集成交付源：它的对象是「产品 / 服务」，两侧清单完全不同，
+ * 各自放在 DELIVERY_REF_OPTIONS 里，按 deliveryKind 取（见 refOptionsOf）。
+ */
+export const SOURCE_REF_OPTIONS: Record<Exclude<PipelineSourceKind, 'delivery'>, string[]> = {
   code: ['harmony-linter-demo', 'java-maven-pipe-repo', 'spring-boot-demo'],
   gitlab: ['pay-gateway', 'order-service', 'risk-engine'],
   svn: ['legacy-erp', 'legacy-report'],
@@ -157,7 +162,6 @@ export const SOURCE_REF_OPTIONS: Record<PipelineSourceKind, string[]> = {
   repo: ['release-build', 'snapshot-local'],
   jfrog: ['libs-release-local'],
   pipeline: ['Pipe_Maven_编译构建-Release'],
-  delivery: ['支付中台 3.2'],
 };
 
 /** 分支候选（真实实现读代码库分支列表） */
@@ -191,7 +195,7 @@ export type TriggerEventKey =
   | 'codeCommit'
   | 'createUpdatePR'
   | 'createTag'
-  | 'patchsetUpload'
+  | 'patchsetCreated'
   | 'changeMerged'
   | 'branchPush'
   | 'artifactPush'
@@ -350,10 +354,10 @@ const TRIGGER_EVENTS_BY_CATEGORY: Record<SourceCategory, TriggerEventDef[]> = {
 /** Gerrit 事件：以「变更 + 补丁集」为评审单位，没有合并请求对象 */
 const GERRIT_TRIGGER_EVENTS: TriggerEventDef[] = [
   {
-    key: 'patchsetUpload',
-    label: '补丁集上传',
-    triggerValue: 'PATCHSET_UPLOAD',
-    tip: '上传新的变更或给已有变更追加补丁集时触发，用于合入前门禁验证',
+    key: 'patchsetCreated',
+    label: '补丁集创建/更新',
+    triggerValue: 'PATCHSET_CREATED',
+    tip: '创建新的变更或向已有变更追加补丁集时触发，用于合入前门禁验证',
     rules: [
       {
         key: 'gTargetBranchRules',
@@ -461,7 +465,7 @@ export function describeEventSourceKinds(triggerValue: string): string {
 /**
  * 参数文档里不展示的事件所出自的源。
  *
- * Gerrit 目前不在参数文档的取值表里露出：它的「补丁集上传 / 变更合入 / 分支直推」
+ * Gerrit 目前不在参数文档的取值表里露出：它的「补丁集创建/更新 / 变更合入 / 分支直推」
  * 是评审流程内部的概念，列进枚举会让只用代码库的用户去判断一堆用不上的分支。
  * 注意这**只是文档展示口径**，`TRIGGER_EVENTS_BY_KIND` 里 Gerrit 的事件照旧存在 ——
  * Gerrit 源卡片上仍然要能勾选，删掉会直接让这类源配不了自动触发。
@@ -639,6 +643,9 @@ export function triggerEventLabels(
     .map((e) => e.label);
 }
 
+/** 集成交付源的对象种类：产品源只交付产品版本，服务源只交付服务版本 */
+export type DeliverySourceKind = 'product' | 'service';
+
 /** 流水线源（编辑页右侧「源配置」面板使用） */
 export interface PipelineSource {
   id: string;
@@ -651,6 +658,14 @@ export interface PipelineSource {
   space?: string;
   /** 代码库 / 制品库标识，用于生成默认 workspaceId */
   refKey: string;
+  /**
+   * 交付源的对象种类（仅 delivery 源使用）。
+   *
+   * 产品版本和服务版本是交付侧两个不同的对象，不能互换：
+   * 产品源拿不到服务版本，服务源也不该看到产品版本。
+   * 运行弹窗据此决定只给「产品版本」还是只给「服务版本」。
+   */
+  deliveryKind?: DeliverySourceKind;
   /** 默认分支 / 标签（仅代码源使用） */
   defaultBranch?: string;
   /** 自动触发配置 */
@@ -756,7 +771,18 @@ export const DEMO_PIPELINE_SOURCES: PipelineSource[] = [
   },
 ];
 
-/** 外部系统 Webhook 配置文档入口（第三方源开启自动触发时提示用户去配置） */
+/** 可选的交付对象（原型用静态清单，真实实现走交付侧的版本查询接口） */
+export const DELIVERY_REF_OPTIONS: Record<DeliverySourceKind, string[]> = {
+  product: ['支付中台 3.2', '订单中心 2.1', '风控平台 1.6'],
+  service: ['支付网关', '订单服务', '风控引擎'],
+};
+
+/** 交付源种类对应的展示名 */
+export const DELIVERY_SOURCE_KIND_LABEL: Record<DeliverySourceKind, string> = {
+  product: '产品源',
+  service: '服务源',
+};
+
 export const SOURCE_WEBHOOK_DOC_URL = 'https://help.gitee.com/pipe/source-webhook';
 
 /** 工作区标识校验：英文 / 数字 / 下划线 / 中划线 */

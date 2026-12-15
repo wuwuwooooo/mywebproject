@@ -83,6 +83,14 @@ export const PLUGIN_CATEGORY_LABELS: Record<Exclude<PluginCategory, 'all'>, stri
   tool: '工具',
 };
 
+/**
+ * 分类名的展示兜底：分类字典（系统设置 → 分类与标签）允许运营新增分类，
+ * 新增项不在上面的固定枚举里，直接查表会渲染成空白，因此统一走这个函数。
+ */
+export function getPluginCategoryLabel(code: string): string {
+  return PLUGIN_CATEGORY_LABELS[code as Exclude<PluginCategory, 'all'>] ?? code;
+}
+
 export const PLUGIN_CATEGORIES: PluginCategoryItem[] = [
   { key: 'all', label: '全部插件' },
   { key: 'security', label: '安全扫描' },
@@ -394,6 +402,49 @@ export const PLUGINS: PluginItem[] = [
     developer: 'osc-admin',
     createdAt: '2026-11-11',
     updatedAt: '2026-11-11',
+    isBuiltIn: true,
+  },
+  /**
+   * Rancher 对接：osc helm 部署。
+   *
+   * 平台内置的发布部署类插件。编排时选集群（候选按编排人权限实时拉取）
+   * 与填命名空间，Chart 从本流水线选定的代码源目录里取；
+   * 发起时按所选凭证托管的身份在 Rancher 上执行，部署后可在任务抽屉里看本次 Pod。
+   */
+  {
+    id: 'p19',
+    name: 'osc helm 部署',
+    identifier: 'RANCHER_HELM_DEPLOY',
+    description:
+      '对接 Rancher，把代码源目录里的 Helm Chart 部署到所选集群；按所选凭证托管的身份执行，部署后就地查看本次 Pod',
+    category: 'deploy',
+    permission: 'enterprise_public',
+    status: 'online',
+    iconColor: '#2f54eb',
+    iconText: 'Helm',
+    developer: 'osc-admin',
+    createdAt: '2026-12-01',
+    updatedAt: '2026-12-01',
+    isBuiltIn: true,
+  },
+  /**
+   * Rancher 对接：osc k8s 部署。
+   * 与 helm 部署共用集群候选与执行身份口径，差别在于交付物是工作负载而不是 Chart。
+   */
+  {
+    id: 'p20',
+    name: 'osc k8s 部署',
+    identifier: 'RANCHER_K8S_DEPLOY',
+    description:
+      '对接 Rancher，新建或更新所选集群里的工作负载；按所选凭证托管的身份执行，等副本全部就绪才算成功',
+    category: 'deploy',
+    permission: 'enterprise_public',
+    status: 'online',
+    iconColor: '#13c2c2',
+    iconText: 'K8s',
+    developer: 'osc-admin',
+    createdAt: '2026-12-01',
+    updatedAt: '2026-12-01',
     isBuiltIn: true,
   },
 ];

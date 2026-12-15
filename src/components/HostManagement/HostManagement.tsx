@@ -23,31 +23,52 @@ import dayjs from 'dayjs';
 import {
   HOST_ENVIRONMENT_LABEL,
   HOST_ENVIRONMENT_OPTIONS,
-  HOST_GROUPS,
   HOSTS,
   UNASSIGNED_GROUP_ID,
+  groupSubtreeIds,
   type Host,
   type HostEnvironment,
   type HostGroup,
 } from '../../data/mockHosts';
+import { PIPELINE_GROUP_TREE } from '../../data/mockPipelineGroups';
+import { buildHostGroupTasks, buildHostTasks } from '../../data/mockHostGroupTasks';
+import { hostCategoryApi } from '../../data/mockTaxonomies';
+import { useHostGroups } from './useHostGroups';
 import { AddHostModal, type AddHostFormValues } from './AddHostModal';
+import { DeleteConfirmModal } from '../Shared/DeleteConfirmModal';
+import { EditHostModal, type EditHostFormValues } from './EditHostModal';
 import { HostDetailDrawer } from './HostDetailDrawer';
-import { HostGroupEditDrawer, type HostGroupFormValues } from './HostGroupEditDrawer';
+import { HostTasksDrawer } from './HostTasksDrawer';
+import { HostTerminalDrawer } from './HostTerminalDrawer';
+import { HostGroupEditModal, type HostGroupFormValues } from './HostGroupEditModal';
+import { HostGroupMoveModal } from './HostGroupMoveModal';
+import { HostGroupPermissionModal } from './HostGroupPermissionModal';
+import { HostGroupTasksDrawer } from './HostGroupTasksDrawer';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import { HostGroupNav } from './HostGroupNav';
 import '../../styles/hostManagement.css';
 
-/** 环境标签：生产用警示橙（发布要小心）、准生产品牌紫、测试中性灰，一列三档不堆色 */
+/** 环境标签：生产用警示橙（发布要小心）、准生产主色、测试中性灰，一列三档不堆色 */
 const ENV_TAG_CLASS: Record<HostEnvironment, string> = {
   production: 'host-management__env-tag--production',
   staging: 'host-management__env-tag--staging',
   test: 'host-management__env-tag--test',
 };
 
-/* 行内动作只有「管理」+「删除」两档，不按行分叉，因此菜单项是常量 */
-const HOST_MENU_ITEMS: MenuProps['items'] = [
-  { key: 'detail', label: '管理' },
+/**
+ * 行内动作：**编辑主机 / 配置 / 任务** 收进 ⋯ 菜单，常驻位只留「配置」。
+ *
+ * 排序口径（按频次）：配置（排查先看它，也最常点）→ 任务（看这机器在忙什么）→ 编辑 → 分隔线 → 删除。
+ * 管理动作（重连 / 重启 / 关机 / 终端）**不在这里**：
+ *   它们不是「信息操作」而是「对机器的操作」，混进信息菜单＝把危险按钮埋在一堆只读入口中间。
+ *   统一放在「配置」抽屉顶部，用户在看着这台机器的状态时才可能想起来点它们。
+ */
+const buildHostMenuItems = (): MenuProps['items'] => [
+  { key: 'config', label: '查看主机配置' },
+  { key: 'tasks', label: '查看主机任务' },
+  { key: 'edit', label: '编辑主机' },
   { type: 'divider', key: 'divider' },
-  { key: 'delete', label: '删除', danger: true },
+  { key: 'delete', label: '删除主机', danger: true },
 ];
 
 /** 最近更新时间文案：与模板管理共用一套格式，避免各处各写一份 dayjs().format */
@@ -59,16 +80,31 @@ function nowText(): string {
  * 主机管理（产品设置 → 资源管理 → 主机管理）
  *
  * 定位：主机 = 承载流水线任务的执行节点。本页负责按分组看清有哪些节点、
- * 归属哪个环境、当前跑着多少任务，以及纳管新主机、查看详情、删除下线、维护分组。
+ * 归属哪个环境、当前跑着多少任务，以及纳管新主机、维护分组、管理单台机器。
  *
- * 版式与模板管理 / 凭证管理 / 标签管理一致：白底面板 + 标题 + 工具条 + 表格。
+ * **单台主机的四项操作**（容器按 v7.0 判定树选，不要随手改）：
+ *   · 编辑主机   → 弹窗 520：名称 / 描述 / 任务并发限制（平台侧可写的三个字段）
+ *   · 查看主机配置 → 抽屉 680：基础信息 / Agent 信息 / 网卡配置（纯只读）
+ *   · 查看主机任务 → 抽屉 680：排队中 / 运行中 / 已完成，与主机组任务同一套版式
+ *   · 删除主机   → 双重保险弹窗（输入主机名解锁）
+ *
+ * **机器管理能力**（重连 / 重启 / 关机 / Web 终端）**不在行内菜单里**：
+ * 它们是「对机器下手的动作」，混进一堆只读信息入口会把危险操作埋起来。
+ * 前三个是确认类弹窗、从「查看主机配置」抽屉顶部发起 —— 用户看着这台机器的状态时才会想起来点；
+ * Web 终端是**独立的全屏容器**（沉浸式、长时间停留、要独占焦点），同样从配置抽屉拉起。
+ *
+ * 版式与模板管理 / 凭证管理一致：白底面板 + 标题 + 工具条 + 表格。
  * 区别只有左栏——主机有成建制的**分组**，因此保留 232 宽的分组导航（与流水线列表的分组侧栏同一口径），
  * 分组的主机数由清单实时派生，分组本身可新建 / 重命名 / 删除，删除分组时组内主机回落到「未分配主机组」。
+ *
+ * 分组数据与「系统设置 → 分类与标签 → 主机分类」是**同一份字典**：这里的新建/改名/删除都走字典的写接口，
+ * 不做本地副本，否则会和分类页各说一套。
  */
 export function HostManagement() {
   /* 主机与分组都是会变的：纳管 / 删除主机、增删改分组都要真实反映在界面上 */
   const [hosts, setHosts] = useState<Host[]>(() => [...HOSTS]);
-  const [groups, setGroups] = useState<HostGroup[]>(() => [...HOST_GROUPS]);
+  /* 分组直接订阅主机分类字典：分类页改了名字，这里的侧栏立刻跟着变 */
+  const groups = useHostGroups();
 
   const [selectedGroupId, setSelectedGroupId] = useState('all');
   const [groupSearch, setGroupSearch] = useState('');
@@ -80,13 +116,26 @@ export function HostManagement() {
 
   /* 添加主机弹窗 */
   const [addHostOpen, setAddHostOpen] = useState(false);
+  /** 单台主机删除：不可恢复 + 可能压着运行中任务 → 双重保险弹窗（输入主机名才解锁） */
+  const [pendingDeleteHost, setPendingDeleteHost] = useState<Host | null>(null);
 
   /* 主机详情抽屉 */
   const [detailHost, setDetailHost] = useState<Host | null>(null);
+  /** 编辑主机（名称 / 描述 / 并发限制）：弹窗 */
+  const [editingHost, setEditingHost] = useState<Host | null>(null);
+  /** 查看主机任务：抽屉 */
+  const [tasksHost, setTasksHost] = useState<Host | null>(null);
+  /** Web 终端：独立容器（沉浸式会话，不塞进配置抽屉） */
+  const [terminalHost, setTerminalHost] = useState<Host | null>(null);
 
-  /* 主机分组抽屉（新建 / 编辑：名称 + 描述） */
-  const [groupDrawerOpen, setGroupDrawerOpen] = useState(false);
+  /* 主机分组弹窗 / 抽屉：新建（顶层）× 新建子分组 × 编辑 × 移动 × 权限 × 任务 */
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<HostGroup | null>(null);
+  /** 新建子分组时的父分组；null = 新建顶层分组 */
+  const [parentGroup, setParentGroup] = useState<HostGroup | null>(null);
+  const [movingGroup, setMovingGroup] = useState<HostGroup | null>(null);
+  const [permissionGroup, setPermissionGroup] = useState<HostGroup | null>(null);
+  const [tasksGroup, setTasksGroup] = useState<HostGroup | null>(null);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId);
   /* 页头标题跟着左栏选中项走：分组侧栏版式下，标题讲「现在在看哪一组」比重复模块名有用 */
@@ -94,21 +143,82 @@ export function HostManagement() {
 
   const hasFilter = keyword.trim().length > 0 || environmentFilter != null;
 
+  /**
+   * 选中的分组范围包含**全部子分组**：父组的计数就是子树汇总，
+   * 点进去只看直属主机的话，徽章写着 5 而列表只有 2 行，两个数字当场打架。
+   */
+  const selectedGroupIds = useMemo(
+    () => (selectedGroupId === 'all' ? null : groupSubtreeIds(groups, selectedGroupId)),
+    [groups, selectedGroupId],
+  );
+
   const filteredHosts = useMemo(() => {
     const query = keyword.trim().toLowerCase();
     return hosts.filter((host) => {
-      if (selectedGroupId !== 'all' && host.groupId !== selectedGroupId) return false;
+      if (selectedGroupIds && !selectedGroupIds.includes(host.groupId)) return false;
       if (environmentFilter && host.environment !== environmentFilter) return false;
       if (!query) return true;
       /* 搜索按名称 + 主机 ID：IP 型主机名的 ID 记不住，两个字段一起搜才好用 */
       return host.name.toLowerCase().includes(query) || host.id.toLowerCase().includes(query);
     });
-  }, [hosts, keyword, selectedGroupId, environmentFilter]);
+  }, [hosts, keyword, selectedGroupIds, environmentFilter]);
 
   /** 已勾选的主机（从全量里取，切换分组 / 筛选不会让已选条目消失） */
   const selectedHosts = useMemo(
     () => hosts.filter((host) => selectedRowKeys.includes(host.id)),
     [hosts, selectedRowKeys],
+  );
+
+  /**
+   * 流水线分组选项：给「主机权限」与「权限管理」两处弹窗共用。
+   * 走 PIPELINE_GROUP_TREE（与流水线列表左栏同一份数据），按层级缩进成树形候选。
+   */
+  const pipelineGroupSelectOptions = useMemo(() => {
+    const depthOf = (id: string): number => {
+      let depth = 0;
+      let cursor: string | undefined = PIPELINE_GROUP_TREE.find((node) => node.id === id)?.parentId;
+      const guard = new Set<string>();
+      while (cursor && !guard.has(cursor)) {
+        guard.add(cursor);
+        depth += 1;
+        cursor = PIPELINE_GROUP_TREE.find((node) => node.id === cursor)?.parentId;
+      }
+      return depth;
+    };
+    return PIPELINE_GROUP_TREE.map((node) => ({
+      /* 树形层级在平面下拉里靠全角缩进 + 上级名表达，避免为了一棵两层的树开一个 TreeSelect */
+      label: `${'　'.repeat(depthOf(node.id))}${node.name}`,
+      value: node.id,
+    }));
+  }, []);
+
+  const pipelineGroupTree = useMemo(() => {
+    type NodeOption = { title: string; value: string; children?: NodeOption[] };
+    const build = (parentId: string | undefined): NodeOption[] =>
+      PIPELINE_GROUP_TREE.filter((node) => node.parentId === parentId).map((node) => {
+        const children = build(node.id);
+        return {
+          title: node.name,
+          value: node.id,
+          ...(children.length > 0 ? { children } : {}),
+        };
+      });
+    return build(undefined);
+  }, []);
+
+  /** 该分组（含子分组）当前的任务清单：抽屉打开时才算，避免每帧都跑一遍派生 */
+  const groupTasks = useMemo(() => {
+    if (!tasksGroup) return [];
+    return buildHostGroupTasks(
+      tasksGroup.id,
+      groupSubtreeIds(groups, tasksGroup.id),
+    );
+  }, [tasksGroup, groups]);
+
+  /** 单台主机上的任务：只在这台机器的任务抽屉打开时派生 */
+  const hostTasks = useMemo(
+    () => (tasksHost ? buildHostTasks(tasksHost.id, hosts) : []),
+    [tasksHost, hosts],
   );
 
   const resetFilters = () => {
@@ -127,7 +237,7 @@ export function HostManagement() {
       id: crypto.randomUUID(),
       /* 纳管时只知道 IP：主机名与操作系统都要等 agent 上报 */
       name: primaryIp,
-      online: false,
+      state: 'offline',
       groupId: values.groupId,
       groupName: group?.name ?? values.groupId,
       environment: values.environment,
@@ -147,11 +257,19 @@ export function HostManagement() {
     message.success('已提交纳管任务，节点心跳恢复后状态变为「在线」');
   };
 
-  /** 删除：二次确认，讲清对运行中任务的影响 */
+  /** 删除：单台走双重保险，批量走普通弹窗（讲清对运行中任务的影响） */
   const confirmDeleteHosts = (targets: Host[]) => {
+    /* 单台 → 重删除双重保险：输入主机名才解锁确定按钮 */
+    if (targets.length === 1) {
+      setPendingDeleteHost(targets[0]);
+      return;
+    }
+
+    /* 批量 → 普通弹窗：批量场景让用户逐字输入不现实，
+       第二把锁改落在「数量 + 清单 + 后果」上（判定树的批量例外） */
     const runningTasks = targets.reduce((sum, host) => sum + host.runningTasks, 0);
     Modal.confirm({
-      title: targets.length > 1 ? `确认删除选中的 ${targets.length} 台主机？` : '确认删除该主机？',
+      title: `确认删除选中的 ${targets.length} 台主机？`,
       icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-danger)' }} />,
       content: (
         <div className="host-management__delete-content">
@@ -180,61 +298,178 @@ export function HostManagement() {
         setHosts((prev) => prev.filter((host) => !ids.includes(host.id)));
         setSelectedRowKeys((prev) => prev.filter((key) => !ids.includes(String(key))));
         setDetailHost((prev) => (prev && ids.includes(prev.id) ? null : prev));
-        message.success(
-          targets.length > 1 ? `已删除 ${targets.length} 台主机` : `已删除主机「${targets[0].name}」`,
-        );
+        message.success(`已删除 ${targets.length} 台主机`);
       },
     });
   };
 
   const handleHostMenuClick = (record: Host, key: string) => {
-    if (key === 'detail') setDetailHost(record);
+    if (key === 'config') setDetailHost(record);
+    if (key === 'tasks') setTasksHost(record);
+    if (key === 'edit') setEditingHost(record);
     if (key === 'delete') confirmDeleteHosts([record]);
+  };
+
+  /* --------------------------- 编辑主机与机器管理 --------------------------- */
+
+  const handleEditHostSubmit = (values: EditHostFormValues) => {
+    if (!editingHost) return;
+    setHosts((prev) =>
+      prev.map((host) =>
+        host.id === editingHost.id
+          ? {
+              ...host,
+              name: values.name,
+              description: values.description,
+              maxConcurrency: values.maxConcurrency,
+              /* 改了并发上限或名称都算一次配置变更，更新时间跟着走 */
+              updatedAt: nowText(),
+            }
+          : host,
+      ),
+    );
+    message.success(`主机「${values.name}」已保存`);
+    setEditingHost(null);
+  };
+
+  /** 重连：只在离线时有意义；在线主机重连等于重建一次握手，也允许（agent 卡死时用） */
+  const handleReconnect = (target: Host) => {
+    Modal.confirm({
+      title: target.state === 'online' ? `重连「${target.name}」` : `尝试重连「${target.name}」？`,
+      icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-warning)' }} />,
+      content: (
+        <div className="host-management__delete-content">
+          <p className="host-management__delete-lead">
+            {target.state === 'online'
+              ? '重连会重建与 agent 的握手，不会重启主机也不会打断正在跑的任务；agent 卡死时用它。'
+              : `主机自 ${target.updatedAt} 起没有心跳。重连会尝试重新唤起 agent；成功后自动回到调度池。`}
+          </p>
+        </div>
+      ),
+      okText: '重连',
+      cancelText: '取消',
+      onOk: () => message.success(`已向「${target.name}」下发重连指令`),
+    });
+  };
+
+  /** 重启 / 关机：会把运行中的任务打断，且是从平台下发的不可逆动作 → 重确认 + 讲清后果 */
+  const handlePowerAction = (target: Host, action: 'restart' | 'shutdown') => {
+    const isRestart = action === 'restart';
+    Modal.confirm({
+      title: `${isRestart ? '重启' : '关机'}「${target.name}」？`,
+      icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-danger)' }} />,
+      width: MODAL_WIDTH.confirm,
+      content: (
+        <div className="host-management__delete-content">
+          <p className="host-management__delete-lead">
+            {target.runningTasks > 0
+              ? `这台主机上还有 ${target.runningTasks} 个任务在运行，${
+                  isRestart ? '重启后任务会失败并需要重新调度' : '关机后任务会被强制终止'
+                }。`
+              : isRestart
+                ? '重启期间主机不接新任务，恢复心跳后自动回到调度池。'
+                : '关机后节点从调度池移除，不再接任何任务，需要重新开机才能恢复。'}
+          </p>
+          <p className="host-management__delete-name">
+            {isRestart
+              ? '重启由 agent 执行，主机上未落盘的工作会丢失。'
+              : '关机后只能用带外管理或人工开机恢复，平台无法远程开机。'}
+          </p>
+        </div>
+      ),
+      okText: isRestart ? '重启' : '关机',
+      okType: isRestart ? 'primary' : 'danger',
+      cancelText: '取消',
+      onOk: () =>
+        message.success(
+          isRestart ? `已向「${target.name}」下发重启指令` : `已向「${target.name}」下发关机指令`,
+        ),
+    });
   };
 
   /* -------------------------------- 分组维护 -------------------------------- */
 
+  /** 新建顶层分组 */
   const openCreateGroup = () => {
     setEditingGroup(null);
-    setGroupDrawerOpen(true);
+    setParentGroup(null);
+    setGroupModalOpen(true);
+  };
+
+  /** 新建子分组：把父分组带进弹窗，标题与「主机权限」默认值都靠它 */
+  const openCreateChildGroup = (group: HostGroup) => {
+    setEditingGroup(null);
+    setParentGroup(group);
+    setGroupModalOpen(true);
   };
 
   const openEditGroup = (group: HostGroup) => {
     setEditingGroup(group);
-    setGroupDrawerOpen(true);
+    setParentGroup(null);
+    setGroupModalOpen(true);
   };
 
   const handleGroupSubmit = (values: HostGroupFormValues) => {
     if (editingGroup) {
       /* 改名要连带改主机上的分组名快照，否则列表列还停在旧名字 */
-      setGroups((prev) =>
-        prev.map((group) =>
-          group.id === editingGroup.id
-            ? { ...group, name: values.name, description: values.description }
-            : group,
-        ),
-      );
+      hostCategoryApi.rename(editingGroup.id, values.name, values.description);
+      /* 编辑形态不带授权（它是「更多 → 权限管理」的活）：没给就不写，别把已有配置清成「不限」 */
+      if (values.pipelineGroupIds !== undefined) {
+        hostCategoryApi.setPipelineGroups(editingGroup.id, values.pipelineGroupIds);
+      }
       setHosts((prev) =>
         prev.map((host) =>
           host.groupId === editingGroup.id ? { ...host, groupName: values.name } : host,
         ),
       );
-      message.success(`分组「${values.name}」已保存`);
+      message.success(`分组「${values.name}」已保存，分类字典同步更新`);
     } else {
-      setGroups((prev) => [
-        ...prev,
-        { id: `grp-${Date.now()}`, name: values.name, description: values.description },
-      ]);
-      message.success(`已新建分组「${values.name}」`);
+      const created = hostCategoryApi.create(values.name, values.description, {
+        parentId: parentGroup?.id,
+        pipelineGroupIds: values.pipelineGroupIds ?? parentGroup?.pipelineGroupIds ?? [],
+      });
+      message.success(
+        parentGroup
+          ? `已在「${parentGroup.name}」下新建子分组「${values.name}」`
+          : `已新建分组「${values.name}」，同时写入「分类与标签」的主机分类`,
+      );
+      /* 新建的分组直接切过去：用户刚建完，下一步就是往里面放主机 */
+      if (created) setSelectedGroupId(created.id);
     }
-    setGroupDrawerOpen(false);
+    setGroupModalOpen(false);
     setEditingGroup(null);
+    setParentGroup(null);
   };
 
-  /** 删除分组：只解散归属，不动主机——组内主机回落到「未分配主机组」 */
+  /** 移动分组：只改上级，不动组内主机与子分组（子孙整棵子树跟着走） */
+  const handleMoveGroup = (targetParentId: string | null) => {
+    if (!movingGroup) return;
+    hostCategoryApi.move(movingGroup.id, targetParentId ?? undefined);
+    message.success(`已将分组「${movingGroup.name}」移动到新位置`);
+    setMovingGroup(null);
+  };
+
+  /** 权限管理：只管本组可用的流水线分组，不动主机归属 */
+  const handlePermissionSubmit = (pipelineGroupIds: string[]) => {
+    if (!permissionGroup) return;
+    hostCategoryApi.setPipelineGroups(permissionGroup.id, pipelineGroupIds);
+    message.success(
+      pipelineGroupIds.length > 0
+        ? `「${permissionGroup.name}」的可用流水线分组已更新（${pipelineGroupIds.length} 个）`
+        : `「${permissionGroup.name}」已改为不限流水线分组`,
+    );
+    setPermissionGroup(null);
+  };
+
+  /** 删除分组：只解散归属，不动主机——组内主机（含子分组的主机）一律回落「未分配主机组」 */
   const handleDeleteGroup = (group: HostGroup) => {
     if (group.id === UNASSIGNED_GROUP_ID) return;
-    const affected = hosts.filter((host) => host.groupId === group.id);
+    /* 连同子分组一起删：留着子组会成为挂在已删父组上的孤儿，左栏根本渲染不出来 */
+    const subtreeIds = groupSubtreeIds(groups, group.id);
+    const descendants = groups.filter(
+      (item) => item.id !== group.id && subtreeIds.includes(item.id),
+    );
+    const affected = hosts.filter((host) => subtreeIds.includes(host.groupId));
     const fallbackName =
       groups.find((item) => item.id === UNASSIGNED_GROUP_ID)?.name ?? '未分配主机组';
 
@@ -250,6 +485,7 @@ export function HostManagement() {
           </p>
           <p className="host-management__delete-name">
             分组：<b>{group.name}</b>
+            {descendants.length > 0 ? `（连同 ${descendants.length} 个子分组一起删除）` : ''}
           </p>
         </div>
       ),
@@ -257,17 +493,22 @@ export function HostManagement() {
       okType: 'danger',
       cancelText: '取消',
       onOk: () => {
-        setGroups((prev) => prev.filter((item) => item.id !== group.id));
+        hostCategoryApi.removeSubtree(group.id);
         setHosts((prev) =>
           prev.map((host) =>
-            host.groupId === group.id
+            subtreeIds.includes(host.groupId)
               ? { ...host, groupId: UNASSIGNED_GROUP_ID, groupName: fallbackName }
               : host,
           ),
         );
-        /* 正在看这个分组：切回全部主机，避免停在一个已经不存在的作用域上 */
-        if (selectedGroupId === group.id) setSelectedGroupId('all');
-        message.success(`已删除分组「${group.name}」`);
+        /* 正在看这个分组（或它的某个子分组）：切回全部主机，避免停在已不存在的作用域上 */
+        if (selectedGroupId !== 'all' && subtreeIds.includes(selectedGroupId)) {
+          setSelectedGroupId('all');
+        }
+        setTasksGroup((prev) =>
+          prev && subtreeIds.includes(prev.id) ? null : prev,
+        );
+        message.success(`已删除分组「${group.name}」，分类字典同步移除`);
       },
     });
   };
@@ -344,12 +585,26 @@ export function HostManagement() {
       ),
     },
     {
-      title: '操作系统',
-      dataIndex: 'os',
-      width: 210,
-      ellipsis: true,
-      /* agent 上报前为空：统一显示「—」灰字，不留白也不编造版本号 */
-      render: (os: string) => (os ? os : <span className="host-management__muted">—</span>),
+      /* 描述优先于操作系统：描述是用户自己写的「这台机器干嘛的」，
+         比一串版本号更该在列表里被看见；操作系统退成第二行的补充信息 */
+      title: '描述 / 操作系统',
+      dataIndex: 'description',
+      width: 260,
+      render: (_, record) => (
+        <div className="host-management__desc-cell">
+          {record.description ? (
+            <span className="host-management__desc" title={record.description}>
+              {record.description}
+            </span>
+          ) : (
+            <span className="host-management__muted">未填写</span>
+          )}
+          {/* 操作系统由 agent 上报，纳管完成前为空：显示「—」灰字，不编造版本号 */}
+          <span className="host-management__os-line">
+            {record.os || '—'}
+          </span>
+        </div>
+      ),
     },
     {
       title: '最近更新时间',
@@ -360,18 +615,20 @@ export function HostManagement() {
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 130,
       fixed: 'right',
       render: (_, record) => (
         <div className="host-management__actions">
+          {/* 常驻位只留「配置」：它是排查这台机器时的第一站，点击率远高于其余三项；
+              编辑 / 任务 / 删除收进 ⋯ 菜单，与主机分组行的分工同一套逻辑 */}
           <Button type="link" size="small" onClick={() => setDetailHost(record)}>
-            管理
+            配置
           </Button>
           <Dropdown
             trigger={['click']}
             placement="bottomRight"
             menu={{
-              items: HOST_MENU_ITEMS,
+              items: buildHostMenuItems(),
               onClick: ({ key, domEvent }) => {
                 domEvent.stopPropagation();
                 handleHostMenuClick(record, key);
@@ -394,6 +651,10 @@ export function HostManagement() {
         searchText={groupSearch}
         onCreateGroup={openCreateGroup}
         onEditGroup={openEditGroup}
+        onCreateChildGroup={openCreateChildGroup}
+        onMoveGroup={setMovingGroup}
+        onOpenPermission={setPermissionGroup}
+        onViewTasks={setTasksGroup}
         onDeleteGroup={handleDeleteGroup}
         onSelectGroup={(groupId) => {
           setSelectedGroupId(groupId);
@@ -454,13 +715,17 @@ export function HostManagement() {
 
         {selectedRowKeys.length > 0 ? (
           <div className="host-management__batch">
-            <span className="host-management__batch-count">
-              已选择 <strong>{selectedRowKeys.length}</strong> 台主机
-            </span>
-            <Button danger onClick={() => confirmDeleteHosts(selectedHosts)}>
-              批量删除（{selectedRowKeys.length}）
+            已选 <strong>{selectedRowKeys.length}</strong> 台
+            <span className="host-management__batch-gap" />
+            <Button
+              type="link"
+              size="small"
+              className="is-danger"
+              onClick={() => confirmDeleteHosts(selectedHosts)}
+            >
+              批量删除
             </Button>
-            <Button type="link" onClick={() => setSelectedRowKeys([])}>
+            <Button type="text" size="small" onClick={() => setSelectedRowKeys([])}>
               取消选择
             </Button>
           </div>
@@ -502,11 +767,41 @@ export function HostManagement() {
               setPageSize(size);
             },
           }}
-          scroll={{ x: 1250 }}
+          scroll={{ x: 1320 }}
         />
       </div>
 
-      <HostDetailDrawer host={detailHost} onClose={() => setDetailHost(null)} />
+      <HostDetailDrawer
+        host={detailHost}
+        onClose={() => setDetailHost(null)}
+        onReconnect={handleReconnect}
+        onRestart={(target) => handlePowerAction(target, 'restart')}
+        onShutdown={(target) => handlePowerAction(target, 'shutdown')}
+        onOpenTerminal={(target) => {
+          /* 从配置抽屉拉起终端：先把配置收掉，避免两个容器叠着抢焦点 */
+          setDetailHost(null);
+          setTerminalHost(target);
+        }}
+      />
+
+      <HostTasksDrawer
+        host={tasksHost}
+        rows={hostTasks}
+        onClose={() => setTasksHost(null)}
+      />
+
+      <HostTerminalDrawer host={terminalHost} onClose={() => setTerminalHost(null)} />
+
+      <EditHostModal
+        key={editingHost?.id ?? 'none'}
+        open={editingHost != null}
+        host={editingHost}
+        existingNames={hosts
+          .filter((host) => host.id !== editingHost?.id)
+          .map((host) => host.name)}
+        onCancel={() => setEditingHost(null)}
+        onSubmit={handleEditHostSubmit}
+      />
 
       <AddHostModal
         open={addHostOpen}
@@ -514,18 +809,71 @@ export function HostManagement() {
         onSubmit={handleAddHost}
       />
 
-      <HostGroupEditDrawer
-        open={groupDrawerOpen}
+      <HostGroupEditModal
+        /* 换目标即重挂：新建子分组、编辑、新建顶层三种形态的表单与默认值互不串味 */
+        key={editingGroup?.id ?? (parentGroup ? `child-${parentGroup.id}` : 'new-root')}
+        open={groupModalOpen}
         group={editingGroup}
+        parentGroup={parentGroup}
         existingNames={groups
           .filter((group) => group.id !== editingGroup?.id)
           .map((group) => group.name)}
+        pipelineGroupOptions={pipelineGroupSelectOptions}
         onCancel={() => {
-          setGroupDrawerOpen(false);
+          setGroupModalOpen(false);
           setEditingGroup(null);
+          setParentGroup(null);
         }}
         onSubmit={handleGroupSubmit}
       />
+
+      <HostGroupMoveModal
+        key={`move-${movingGroup?.id ?? 'none'}`}
+        open={movingGroup != null}
+        group={movingGroup}
+        groups={groups}
+        onCancel={() => setMovingGroup(null)}
+        onSubmit={handleMoveGroup}
+      />
+
+      <HostGroupPermissionModal
+        key={`perm-${permissionGroup?.id ?? 'none'}`}
+        open={permissionGroup != null}
+        group={permissionGroup}
+        pipelineGroupTree={pipelineGroupTree}
+        onCancel={() => setPermissionGroup(null)}
+        onSubmit={handlePermissionSubmit}
+      />
+
+      <HostGroupTasksDrawer
+        group={tasksGroup}
+        rows={groupTasks}
+        onClose={() => setTasksGroup(null)}
+      />
+
+      <DeleteConfirmModal
+        open={pendingDeleteHost !== null}
+        title="删除主机"
+        targetName={pendingDeleteHost?.name ?? ''}
+        confirmText="删除主机"
+        onCancel={() => setPendingDeleteHost(null)}
+        onConfirm={() => {
+          const target = pendingDeleteHost;
+          if (!target) return;
+          setHosts((prev) => prev.filter((host) => host.id !== target.id));
+          setSelectedRowKeys((prev) => prev.filter((key) => key !== target.id));
+          setDetailHost((prev) => (prev && prev.id === target.id ? null : prev));
+          message.success(`已删除主机「${target.name}」`);
+          setPendingDeleteHost(null);
+        }}
+      >
+        <p>
+          {pendingDeleteHost && pendingDeleteHost.runningTasks > 0
+            ? `这台主机上还有 ${pendingDeleteHost.runningTasks} 个任务在运行，删除后任务会失败并需要重新调度。`
+            : '删除后平台不再向这台主机派发任务，纳管关系需要重新添加才能恢复。'}
+        </p>
+        <p>该主机同时退出所属主机组与资源池的调度范围。</p>
+      </DeleteConfirmModal>
     </div>
   );
 }

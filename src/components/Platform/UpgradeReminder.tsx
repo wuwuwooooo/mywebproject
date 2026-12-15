@@ -7,6 +7,7 @@ import {
   type UpgradeLevel,
 } from '../../data/mockPlatformVersion';
 import '../../styles/upgradeReminder.css';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 const DEMO_LEVELS: UpgradeLevel[] = ['major', 'minor', 'patch'];
 
@@ -95,7 +96,7 @@ export function UpgradeReminder() {
     <Modal
       open
       centered
-      width={520}
+      width={MODAL_WIDTH.confirm}
       // 大版本不留关闭入口；普通版本保留右上角关闭
       closable={!isMajor}
       // antd v6：maskClosable 已废弃，改用 mask.closable

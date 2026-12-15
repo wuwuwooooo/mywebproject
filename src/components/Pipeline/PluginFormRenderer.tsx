@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Input, Radio, Select, Switch } from 'antd';
+import { Alert, Input, Radio, Select, Switch } from 'antd';
 import type {
   PluginFormComponent,
   PluginFormKeyValueEntry,
@@ -13,7 +13,16 @@ import {
   type OptionConfig,
 } from '../../data/optionConfig';
 import { getRuntimeParamValue } from '../../data/mockPluginRuntimeParams';
+import {
+  formatRancherClusterLabel,
+  RANCHER_CLUSTER_STATE_LABELS,
+  type RancherCluster,
+} from '../../data/rancherDeploy';
+import type { PipelineGlobalVariable } from '../../data/mockPipelineGlobalVariables';
+import { credentialExists } from '../../data/mockCredentials';
+import { inspectCredentialInput } from '../../utils/pipelineGlobalVariableUtils';
 import { KeyValueEditor, type KeyValueRowIssue } from './KeyValueEditor';
+import { CredentialVariableSelect } from './CredentialVariableSelect';
 
 export type { KeyValueRowIssue };
 
@@ -40,6 +49,23 @@ interface PluginFormRendererProps {
   onChange: (name: string, value: PluginFormValue) => void;
   /** 只读（如 YAML 方式下查看任务） */
   readOnly?: boolean;
+  /**
+   * 当前编排人的可部署集群候选。
+   *
+   * 由页面按登录身份拉取后传进来 —— 渲染器不自己去取，避免同一个页面
+   * 渲染多个任务时各取一份、候选还互相不一致。
+   */
+  rancherClusters?: RancherCluster[];
+  /** 集群候选为空（该编排人一个集群都没有）时的额外说明 */
+  rancherEmptyText?: string;
+  /**
+   * 当前流水线的全局参数。
+   *
+   * 凭证组件要用它两件事：一是把「凭证类型参数」作为可引用项列进下拉，
+   * 二是判断用户写进来的参数引用是不是凭证类型 —— 引用了文本参数要当场说明。
+   * 不传时凭证组件退化为「只能选凭证」，不会误把任意字符串当成参数。
+   */
+  globalVariables?: PipelineGlobalVariable[];
 }
 
 /** 表单里不出现的组件类型（结果展示 / 布局占位） */
@@ -174,12 +200,55 @@ function renderControl(
   values: PluginFormValues,
   onChange: PluginFormRendererProps['onChange'],
   readOnly?: boolean,
+  rancherClusters?: RancherCluster[],
+  globalVariables?: PipelineGlobalVariable[],
 ) {
   const value = values[component.name];
   const options = resolveOptions(component.optionConfig);
   const disabled = readOnly || component.type === 'qualityGate';
 
   switch (component.type) {
+    /**
+     * Rancher 集群选择器：候选由平台按当前编排人权限拉取。
+     * 候选为空时不出空下拉，而是给一条明确说明 —— 空下拉没法让人判断
+     * 是「没有集群」还是「接口没返回」。
+     */
+    case 'rancherCluster': {
+      const clusters = rancherClusters ?? [];
+      if (clusters.length === 0) {
+        return (
+          <Alert
+            type="warning"
+            showIcon
+            className="plugin-form__rancher-alert"
+            message="当前账号在 Rancher 上没有可部署的集群"
+            description="集群候选按你的 Rancher 权限拉取。请联系 Rancher 管理员为你的账号授予集群访问权限后再配置本任务。"
+          />
+        );
+      }
+      return (
+        <Select
+          value={typeof value === 'string' ? value || undefined : undefined}
+          placeholder="请选择集群"
+          disabled={disabled}
+          showSearch
+          optionFilterProp="label"
+          options={clusters.map((cluster) => ({
+            value: cluster.rancherId,
+            label:
+              cluster.state === 'active'
+                ? formatRancherClusterLabel(cluster)
+                : `${formatRancherClusterLabel(cluster)} · ${RANCHER_CLUSTER_STATE_LABELS[cluster.state]}`,
+            /* 不可用集群仍可选中：编排时要能表达「就部到这个集群」，
+               真正拦住的是运行期，编排期只做提示 */
+            disabled: cluster.state === 'unavailable',
+          }))}
+          onChange={(next) => onChange(component.name, next)}
+          notFoundContent="无匹配集群"
+        />
+      );
+    }
+
     case 'textarea':
     case 'commandEditor':
       return (
@@ -274,13 +343,24 @@ function renderControl(
     }
 
     case 'credential': {
-      // 凭证只引用名称，不在这里填明文；真实值由平台在运行时注入
+      /**
+       * 凭证字段：只引用标识或参数，永远不在这里填明文，真实内容由平台在运行时注入。
+       *
+       * 同一个输入框两用 —— 选一条凭证落成「固定凭证」（运行不可换），
+       * 写 ${{参数名}} 落成「引用凭证类型参数」（运行可换成本人个人凭证）。
+       * 候选给空间 / 企业再加本人个人凭证：别人的个人凭证不进下拉
+       * （按需求口径，手写他人的个人凭证标识不拦截，真正拦在运行期）。
+       */
       return (
-        <Input
+        <CredentialVariableSelect
           value={typeof value === 'string' ? value : ''}
-          placeholder={component.placeholder ?? '请选择凭证'}
           disabled={disabled}
-          onChange={(e) => onChange(component.name, e.target.value)}
+          placeholder={component.placeholder}
+          scene="authoring"
+          credentialVariables={(globalVariables ?? []).filter(
+            (item) => item.type === 'credential' && item.name.trim(),
+          )}
+          onChange={(next) => onChange(component.name, next)}
         />
       );
     }
@@ -303,6 +383,9 @@ export function PluginFormRenderer({
   values,
   onChange,
   readOnly,
+  rancherClusters,
+  rancherEmptyText,
+  globalVariables,
 }: PluginFormRendererProps) {
   const visibleComponents = useMemo(
     () =>
@@ -328,7 +411,12 @@ export function PluginFormRenderer({
             {component.label}
             {component.required && <span className="plugin-form__required">*</span>}
           </label>
-          {renderControl(component, values, onChange, readOnly)}
+          {renderControl(component, values, onChange, readOnly, rancherClusters, globalVariables)}
+          {component.type === 'rancherCluster' && (rancherClusters?.length ?? 0) > 0 && (
+            <p className="plugin-form__desc">
+              {rancherEmptyText ?? '集群候选按你的 Rancher 权限拉取，只列出你有权访问的集群。'}
+            </p>
+          )}
           {component.description && (
             <p className="plugin-form__desc">{component.description}</p>
           )}
@@ -370,6 +458,7 @@ export function buildInitialFormValues(components: PluginFormComponent[]): Plugi
 export function findMissingRequired(
   components: PluginFormComponent[],
   values: PluginFormValues,
+  globalVariables?: PipelineGlobalVariable[],
 ): string[] {
   return components
     .filter((c) => !NON_EDITABLE_TYPES.has(c.type) && c.required && isVisible(c, values))
@@ -390,7 +479,22 @@ export function findMissingRequired(
       }
       if (Array.isArray(value)) return value.length === 0;
       if (typeof value === 'boolean') return false;
-      return !String(value ?? '').trim();
+      const text = String(value ?? '').trim();
+      if (!text) return true;
+      /**
+       * 凭证字段：写了内容但写法不成立（引用了不存在的参数、引用了非凭证参数、
+       * 标识在凭证管理里查不到）也算没填好。这类问题等到运行时才暴露，
+       * 代价是一次白跑的流水线，配置期就该点出来。
+       *
+       * 没有参数清单时不做这条判断：无从知道那串是不是参数名，
+       * 按「参数不存在」报出来只会误伤（run 弹窗等只读场景不传这个参数）。
+       */
+      if (c.type === 'credential' && globalVariables) {
+        return (
+          inspectCredentialInput(text, globalVariables, credentialExists).error !== undefined
+        );
+      }
+      return false;
     })
     .map((c) => c.label);
 }

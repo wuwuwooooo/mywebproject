@@ -13,6 +13,14 @@ export type PluginComponentType =
   | 'autoList'
   | 'keyValue'
   | 'credential'
+  /**
+   * Rancher 集群选择器。
+   *
+   * 候选项不是插件开发者配的，也不是使用者手动录入的，而是平台按**当前编排人**
+   * 在 Rancher 上的权限实时拉回来的集群列表。插件开发者只能声明「这是一个集群选择器」
+   * 以及它是否必填，改不了候选来源 —— 这一点与普通选择器（选项来源可选）根本不同。
+   */
+  | 'rancherCluster'
   | 'artifactUpload'
   | 'privateRepo'
   | 'repoUrl'
@@ -66,6 +74,11 @@ export const PLUGIN_COMPONENT_TYPES: PluginComponentTypeItem[] = [
    */
   { type: 'keyValue', label: '参数键值对', category: 'basic', pages: ['config'] },
   { type: 'credential', label: '选择凭证', category: 'business', pages: ['config'] },
+  /**
+   * Rancher 集群选择器：候选项由平台按编排人权限实时拉取，
+   * 开发者不用、也不能配置选项来源。
+   */
+  { type: 'rancherCluster', label: 'Rancher 集群选择器', category: 'business', pages: ['config'] },
   { type: 'artifactUpload', label: '产物上传', category: 'business', pages: ['config'] },
   { type: 'approval', label: '人工审批', category: 'business', pages: ['config'] },
   { type: 'fileUpload', label: '文件上传', category: 'business', pages: ['config'] },
@@ -112,6 +125,7 @@ export const APPROVAL_FIELD_TYPE_LIST: PluginComponentType[] = [
 export const APPROVAL_EXCLUDED_TYPE_LIST: PluginComponentType[] = [
   'commandEditor',
   'credential',
+  'rancherCluster',
   'artifactUpload',
   'privateRepo',
   'repoUrl',

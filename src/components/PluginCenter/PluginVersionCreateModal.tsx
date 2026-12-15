@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Form, Input, Modal } from 'antd';
 import { validatePluginVersion, validateVersionDescription } from '../../utils/pluginUtils';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 export interface PluginVersionFormValues {
   version: string;
@@ -64,15 +65,15 @@ export function PluginVersionCreateModal({
   };
 
   return (
-    <Modal
+    <Modal centered
       title={title}
       open={open}
       onCancel={onCancel}
       onOk={handleOk}
       okText={okText}
       cancelText="取消"
-      destroyOnClose
-      width={480}
+      destroyOnHidden
+      width={MODAL_WIDTH.form}
     >
       <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
         <Form.Item

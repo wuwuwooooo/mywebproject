@@ -29,7 +29,7 @@ import {
   type SourceFilter,
   type StatusFilter,
 } from './PipelineKnowledgeFilterBar';
-import { PipelineKnowledgeDetailModal } from './PipelineKnowledgeDetailModal';
+import { PipelineKnowledgeDetailDrawer } from './PipelineKnowledgeDetailDrawer';
 import { PipelineKnowledgeFormModal } from './PipelineKnowledgeFormModal';
 import { PipelineKnowledgeReviewModal } from './PipelineKnowledgeReviewModal';
 import { KnowledgePipelineList } from './KnowledgePipelineList';
@@ -500,7 +500,7 @@ export function AiKnowledgeAuditPage() {
         />
       </div>
 
-      <PipelineKnowledgeDetailModal
+      <PipelineKnowledgeDetailDrawer
         item={detailItem}
         processingId={processingId}
         onClose={() => setDetailItem(null)}

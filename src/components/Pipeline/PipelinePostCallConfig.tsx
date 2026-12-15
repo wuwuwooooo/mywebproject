@@ -1,4 +1,4 @@
-import { Button, Checkbox, Drawer, Input, Select, Switch, Tooltip } from 'antd';
+import { Button, Checkbox, Input, Select, Switch, Tooltip } from 'antd';
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -15,6 +15,7 @@ import type {
   PostCallMethod,
 } from '../../data/mockPipelines';
 import { KeyValueEditor } from './KeyValueEditor';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 /**
  * 后置调用（流水的「出口」）。
@@ -249,12 +250,13 @@ export function PipelinePostCallDrawer({
   };
 
   return (
-    <Drawer
+    <PipeDrawer
       open={open}
       onClose={onClose}
       title="后置调用"
-      placement="right"
-      width={480}
+      tier="config"
+      /* 录入类：不响应蒙层点击关闭，防丢已填内容 */
+      form
       destroyOnHidden
     >
       <p className="pipeline-post-call__intro">
@@ -286,6 +288,6 @@ export function PipelinePostCallDrawer({
       >
         添加后置调用
       </Button>
-    </Drawer>
+    </PipeDrawer>
   );
 }

@@ -2,7 +2,7 @@ import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { Tooltip } from 'antd';
 import type { PluginItem } from '../../data/mockPlugins';
 import {
-  PLUGIN_CATEGORY_LABELS,
+  getPluginCategoryLabel,
   PLUGIN_PERMISSION_LABELS,
   PLUGIN_STATUS_LABELS,
 } from '../../data/mockPlugins';
@@ -62,7 +62,7 @@ export function PluginCard({ plugin, onOpen, manageable = true }: PluginCardProp
       </div>
 
       <div className="plugin-center__card-body">
-        <CardField label="插件分类">{PLUGIN_CATEGORY_LABELS[plugin.category]}</CardField>
+        <CardField label="插件分类">{getPluginCategoryLabel(plugin.category)}</CardField>
         <CardField label="插件权限">
           <span
             className={`plugin-center__permission-tag${
@@ -87,7 +87,7 @@ export function PluginCard({ plugin, onOpen, manageable = true }: PluginCardProp
 
   if (!manageable) {
     return (
-      <Tooltip title="您没有该插件的管理权限，无法进入详情页">
+      <Tooltip title="没有该插件的管理权限，无法进入详情页">
         {card}
       </Tooltip>
     );

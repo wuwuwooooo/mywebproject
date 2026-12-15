@@ -44,12 +44,12 @@ export function RepoPipelineModeSwitchVariants() {
       <h1 className="repo-variants__title">仓库级流水线 · 内容切换器候选</h1>
       <p className="repo-variants__desc">
         三者表达同一件事，差别在「一眼能不能看出这是可切换的、当前在哪一项」。
-        当前原型用的是最轻的 A（淡紫胶囊），反馈是「不明显」，下面给出另外两种更显眼的候选。
+        当前原型用的是最轻的 A（淡蓝胶囊），反馈是「不明显」，下面给出另外两种更显眼的候选。
       </p>
 
       {row(
-        'A · 淡紫胶囊（当前原型）',
-        'view-toggle：无轨道、无描边，选中项只有淡紫底 + 紫字，最轻但存在感最弱。',
+        'A · 淡蓝胶囊（当前原型）',
+        'view-toggle：无轨道、无描边，选中项只有淡蓝底 + 蓝字，最轻但存在感最弱。',
         <div className="view-toggle repo-pipeline__mode">
           {MODES.map((m) => (
             <button
@@ -72,7 +72,7 @@ export function RepoPipelineModeSwitchVariants() {
 
       {row(
         'C · Radio 实心按钮组',
-        '选中项整块实心紫底白字，存在感最强；代价是三个按钮连成一条，视觉重量比前两者都大。',
+        '选中项整块实心主色底白字，存在感最强；代价是三个按钮连成一条，视觉重量比前两者都大。',
         <Radio.Group
           optionType="button"
           buttonStyle="solid"

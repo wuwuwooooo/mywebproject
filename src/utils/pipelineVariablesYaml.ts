@@ -28,14 +28,14 @@ export const PARAMETERS_META_KEY = 'x-pipe-parameters';
 export const SECRET_REF_PATTERN = /^\$\(secret:([A-Za-z0-9_]+)\)$/;
 
 /**
- * 凭证参数在 YAML 中的引用写法：`$(credential:标识)`。
+ * 凭证在 YAML 中的引用写法：`${标识}` 单花括号。
  *
- * 为什么不直接写凭证标识字符串：那样脚本里拿到的就是一个裸标识，
- * 既不像引用也没法在执行时展开成鉴权信息；也不可能写凭证内容本身——
- * 那是必须留在凭证中心的东西。用与 secret 同一套 `$(...)` 语法，
- * 让「这一格不是普通字符串」在 YAML 里就能看出来。
+ * 与参数引用分两套括号：凭证 `${标识}`、参数 `${{参数名}}`。
+ * 为什么凭证不写成裸标识：同一条流水线里两种写法并存时，
+ * 裸写的那一处既没法被扫描出影响面，也没法在执行时展开成鉴权信息。
+ * 写 `$(credential:标识)` 那种形态是 CREDEN_ 前缀时代的旧口径，已取消。
  */
-export const CREDENTIAL_REF_PATTERN = /^\$\(credential:([A-Za-z0-9_]+)\)$/;
+export const CREDENTIAL_REF_PATTERN = /^\$\{([^{}]+)\}$/;
 
 /**
  * YAML 里「直接把标识写上去」的裸值。两种都认：
@@ -50,7 +50,7 @@ export function buildSecretRef(name: string): string {
 }
 
 export function buildCredentialRef(credentialKey: string): string {
-  return `$(credential:${credentialKey})`;
+  return `\${${credentialKey}}`;
 }
 
 /** YAML 中一条无法在图形化表单中表达的配置 */
@@ -123,7 +123,7 @@ function readParametersMeta(yamlText: string): PipelineGlobalVariable[] {
  * 生成写入 YAML 的 variables 段。
  * 加密参数只写 `$(secret:NAME)` 引用，绝不写明文——
  * 即使表单里那一格是掩码或用户刚输入的原文，也一律替换成引用。
- * 凭证参数同理，写 `$(credential:xxx)`，让 YAML 里能看出这是引用而非普通字符串。
+ * 凭证参数同理，写 `${标识}`（单花括号），与参数引用 `${{参数名}}` 区分开。
  */
 function buildVariablesDoc(variables: PipelineGlobalVariable[]): Record<string, string> {
   const doc: Record<string, string> = {};
@@ -132,7 +132,7 @@ function buildVariablesDoc(variables: PipelineGlobalVariable[]): Record<string, 
     if (!name) continue;
     if (variable.type === 'credential') {
       const credentialKey = variable.defaultValue.trim();
-      /* 未配置凭证时留空，不写一个空的 $(credential:)——那会让执行期解析报错 */
+      /* 未配置凭证时留空，不写一个空的 ${}——那会让执行期解析报错 */
       doc[name] = credentialKey ? buildCredentialRef(credentialKey) : '';
       continue;
     }
@@ -223,7 +223,7 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
     const rawValue = varsDoc?.[name];
     const textValue = rawValue === undefined || rawValue === null ? '' : String(rawValue);
     const isSecretRef = SECRET_REF_PATTERN.test(textValue);
-    /* 凭证参数的值是 $(credential:xxx)，要把标识还原进表单 */
+    /* 凭证参数的值是 ${标识}，要把标识还原进表单 */
     const credentialMatch = textValue.match(CREDENTIAL_REF_PATTERN);
 
     if (meta) {
@@ -279,7 +279,7 @@ export function readVariablesFromYaml(yamlText: string): PipelineGlobalVariable[
  *
  * 只报这两类真问题：
  * - 加密参数写成了明文（明文不可信，回填时会丢）；
- * - 凭证参数写的既不是 `$(credential:...)` 引用也不是裸标识（说明写成了别的东西）。
+ * - 凭证参数写的既不是 `${标识}` 引用也不是裸标识（说明写成了别的东西）。
  * 裸标识刻意不报：用户手写 YAML 时很可能就直接写标识，这是合理写法，按已配置处理。
  */
 export function detectParameterIssues(

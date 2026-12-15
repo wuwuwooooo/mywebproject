@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Empty } from 'antd';
+import { CredentialManagement } from '../CredentialManagement/CredentialManagement';
 import { ParamManagementPanel } from '../Shared/ParamManagementPanel';
 import { ParamPriorityChain } from '../Shared/ParamPriorityChain';
 import {
   DEFAULT_SPACE_SETTINGS_MENU,
   SPACE_SETTINGS_MENU_LABELS,
+  SPACE_SETTINGS_SPACE_KEY,
   type SpaceSettingsMenuKey,
 } from '../../data/spaceSettingsNav';
 import { SpaceSettingsSidebar } from './SpaceSettingsSidebar';
@@ -55,6 +57,14 @@ export function SpaceSettingsLayout() {
               }
             />
           </div>
+        ) : activeKey === 'credential' ? (
+          /*
+           * 空间侧凭证管理：只列「本空间的空间凭证 + 可在本空间用的企业凭证」。
+           * 个人凭证一条都不出现——个人凭证归创建人本人，只在产品设置里维护。
+           * spaceKey 传进去是为了让新建的空间凭证固定归属当前空间，
+           * 表单里那一步「所属空间」不可选。
+           */
+          <CredentialManagement pageScope="space" spaceKey={SPACE_SETTINGS_SPACE_KEY} />
         ) : (
           <div className="product-config__placeholder">
             <Empty description={`${SPACE_SETTINGS_MENU_LABELS[activeKey]}功能开发中`} />

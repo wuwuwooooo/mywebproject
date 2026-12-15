@@ -1,8 +1,17 @@
 import type { PipelineItem, PipelineRunStatus, StageRunStatus } from './mockPipelines';
 import { getTriggerEventLabelByValue, getTriggerValue } from './mockPipelineSources';
 import { triggerSourceLabel } from './mockPipelineGlobalVariables';
+import { buildRancherDeployLog, RANCHER_DEPLOY_TARGETS } from './rancherDeploy';
 
-export type JobRunStatus = 'success' | 'failed' | 'running' | 'pending' | 'skipped' | 'cancelled';
+export type JobRunStatus =
+  | 'success'
+  | 'failed'
+  | 'running'
+  | 'pending'
+  | 'skipped'
+  | 'cancelled'
+  /** iPipe-16744：该任务正卡在人工卡位等待审批（运行级状态为 waiting_approval） */
+  | 'waiting_approval';
 
 export interface PipelineJobRun {
   id: string;
@@ -15,6 +24,8 @@ export interface PipelineJobRun {
   status: JobRunStatus;
   duration?: string;
   logContent: string;
+  /** iPipe-16744：该任务所用插件含「人工审批」组件（＝人工卡位任务） */
+  hasManualGate?: boolean;
 }
 
 /** 0904迭代：单次执行尝试（首次执行 / 重试） */
@@ -178,6 +189,12 @@ function successLog(jobName: string): string {
 
 function resolveJobMeta(jobName: string): { pluginId: string; agentId?: string; duration: string } {
   const name = jobName.toLowerCase();
+  if (/helm/.test(name)) {
+    return { pluginId: 'RANCHER_HELM_DEPLOY@v1.0.0', duration: '42s' };
+  }
+  if (/k8s|工作负载/.test(name)) {
+    return { pluginId: 'RANCHER_K8S_DEPLOY@v1.0.0', duration: '1m 6s' };
+  }
   if (/shell|脚本/.test(name)) {
     return { pluginId: 'HOST_SCRIPT@v1.0.0', agentId: 'ag-8f2a1c3b', duration: '8s' };
   }
@@ -190,15 +207,28 @@ function resolveJobMeta(jobName: string): { pluginId: string; agentId?: string; 
   return { pluginId: 'JAVA_MAVEN_BUILD@v1.0.0', duration: '6s' };
 }
 
-function resolveJobLog(jobName: string, status: JobRunStatus): string {
-  if (status !== 'failed') return successLog(jobName);
-  const name = jobName.toLowerCase();
+function resolveJobLog(job: { id: string; name: string }, status: JobRunStatus): string {
+  if (status === 'waiting_approval') {
+    return `[INFO] Task "${job.name}" started
+[INFO] 已生成审批单，等待审批人处理
+[INFO] 审批通过后继续执行后续任务；任一审批人驳回则本次运行结束`;
+  }
+  /*
+   * Rancher 部署任务的日志单独一份：它要写清以谁的身份部署、部署到哪、卡在哪一步，
+   * 不是一句「Task completed」能回答的。成功与失败两版都由数据层给，
+   * 免得运行时按「失败」再去拼一段临时文案、和 Pod 详情里的状态对不上。
+   */
+  if (RANCHER_DEPLOY_TARGETS[job.id]) {
+    return buildRancherDeployLog(job.id, status === 'failed' ? 'failed' : 'success');
+  }
+  if (status !== 'failed') return successLog(job.name);
+  const name = job.name.toLowerCase();
   if (/maven|编译|构建|build|compile|打包/.test(name)) {
     return /json|参数|config/i.test(name) ? JSON_FAIL_LOG : MAVEN_FAIL_LOG;
   }
   if (/shell|脚本|主机|agent|子流水线|trigger/.test(name)) return AGENT_OFFLINE_LOG;
   if (/sonar|扫描|质量|漏洞/.test(name)) return SONAR_FAIL_LOG;
-  return `[ERROR] Task "${jobName}" failed with exit code 1
+  return `[ERROR] Task "${job.name}" failed with exit code 1
 [ERROR] See full log for details`;
 }
 
@@ -341,7 +371,7 @@ export function resolveRunTrigger(pipeline: PipelineItem): PipelineRunTrigger {
     const patchSet = (runNumber % 4) + 1;
     return {
       mode: 'source',
-      event: getTriggerValue('patchsetUpload'),
+      event: getTriggerValue('patchsetCreated'),
       kind: 'gerrit',
       sourceName: 'Gerrit 代码评审',
       sourceRef: pipeline.sourceRepo,
@@ -402,7 +432,8 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
         agentId: meta.agentId,
         status,
         duration: status === 'pending' ? undefined : status === 'failed' ? meta.duration : meta.duration,
-        logContent: resolveJobLog(job.name, status),
+        logContent: resolveJobLog(job, status),
+        hasManualGate: job.hasManualGate,
       });
     });
   });
@@ -427,10 +458,23 @@ export function buildPipelineRunDetail(pipeline: PipelineItem): PipelineRunDetai
 
   // 原型演示：失败详情页补充一个「运行中」与一个「已取消」任务，
   // 以覆盖底部操作按钮组的全部状态（运行中=取消/跳过，已取消=重试/日志）。
+  // Rancher 部署任务跳过：它们的 Pod 详情要求任务状态与 Pod 实际状态一致，
+  // 硬改成「运行中」会让「部署已结束但 Pod 还在自动刷新」显得自相矛盾。
   if (failedJobId) {
-    const successJobs = jobs.filter((job) => job.status === 'success');
+    const successJobs = jobs.filter(
+      (job) => job.status === 'success' && !RANCHER_DEPLOY_TARGETS[job.id],
+    );
     if (successJobs[0]) successJobs[0].status = 'running';
     if (successJobs[1]) successJobs[1].status = 'cancelled';
+  }
+
+  // iPipe-16744：运行卡在人工卡位时，把卡位任务本身也标成「等待审批」。
+  // 运行级状态回答「这条流水线在不在等人」，任务级状态回答「等在哪一步」。
+  // 判定依据是「该任务所用插件的组件配置里有没有『人工审批』组件」，不是任务名，
+  // 也不是「是不是人工审批插件」——含该组件的业务插件（镜像发布审批、制品晋级等）同样算。
+  if (pipeline.lastRunStatus === 'waiting_approval') {
+    const gate = jobs.find((job) => job.hasManualGate);
+    if (gate) gate.status = 'waiting_approval';
   }
 
   return {

@@ -26,13 +26,13 @@ function PageLoading() {
         style={{
           width: 36,
           height: 36,
-          border: '3px solid #e9eaec',
-          borderTopColor: '#6049e7',
+          border: '3px solid #DADDE3',
+          borderTopColor: '#0C62FF',
           borderRadius: '50%',
           animation: 'spin .8s linear infinite',
         }}
       />
-      <span style={{ color: '#848c9f', fontSize: 13 }}>加载中...</span>
+      <span style={{ color: 'rgba(9,25,64,.5)', fontSize: 12 }}>加载中...</span>
     </div>
   );
 }
@@ -87,6 +87,11 @@ const PipeProductAiAssistantPage = lazy(() =>
 const ProductConfigLayout = lazy(() =>
   import('./components/ProductConfig/ProductConfigLayout').then((m) => ({
     default: m.ProductConfigLayout,
+  })),
+);
+const ApprovalTodoPage = lazy(() =>
+  import('./components/Approval/ApprovalTodoPage').then((m) => ({
+    default: m.ApprovalTodoPage,
   })),
 );
 const SpaceSettingsLayout = lazy(() =>
@@ -183,7 +188,7 @@ function PlaceholderRoute({ title, desc }: { title: string; desc: string }) {
     >
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={<span style={{ color: '#848c9f' }}>{title}模块建设中</span>}
+        description={<span style={{ color: 'rgba(9,25,64,.5)' }}>{title}模块建设中</span>}
         style={{ marginTop: 80 }}
       />
     </PageContainer>
@@ -208,10 +213,9 @@ export const router = createHashRouter([
       {
         path: 'approval',
         element: (
-          <PlaceholderRoute
-            title="审批待办"
-            desc="集中查看待你处理的流水线审批单，支持批量通过与驳回。"
-          />
+          <Lazy>
+            <ApprovalTodoPage />
+          </Lazy>
         ),
       },
       {

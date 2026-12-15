@@ -502,6 +502,8 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
       headers: [
         { key: 'Authorization', value: 'Bearer ${DEPLOY_TOKEN}' },
         { key: 'X-Api-Version', value: 'v1' },
+        /* 渠道接口按调用人返回可见范围：引用操作人参数，发请求时解析为配置人本人 */
+        { key: 'X-User', value: '${OPERATOR_USERNAME}' },
       ],
       labelPath: '$.data.list[*].label',
       valuePath: '$.data.list[*].value',
@@ -518,14 +520,18 @@ export const DEFAULT_PIPELINE_GLOBAL_VARIABLES: PipelineGlobalVariable[] = [
      * 示例凭证参数：默认值存的是凭证标识，不是凭证内容。
      * 之所以给一条现成的，是因为「凭证」这个类型第一次出现时，
      * 用户不知道默认值该填什么（手填内容？填名称？），给个真实可用的例子最快。
+     *
+     * 默认值取 sitRepo 这条空间级旧格式标识：正好演示「旧标识照旧可用」，
+     * 也演示「默认值是公共凭证、运行时由执行人换成自己的个人凭证」。
      */
     id: 'var-5',
     name: 'DEPLOY_KEY',
     type: 'credential',
     required: true,
+    /* 凭证参数恒为可覆盖，这个标记只是与其他类型保持同一形状 */
     runtimeParam: true,
     defaultValue: 'sitRepo',
-    description: '部署用密钥，取自凭证中心',
+    description: '部署用密钥，取自凭证中心；运行时可按人换成执行人自己的凭证',
   },
 ];
 

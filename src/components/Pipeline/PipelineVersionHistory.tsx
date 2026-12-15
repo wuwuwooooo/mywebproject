@@ -28,8 +28,14 @@ import {
 import {
   buildVersionYamlSnapshots,
   type PipelineVersionConfig,
+  type PipelineVersionVariable,
   type VersionNotifyRule,
 } from '../../utils/pipelineVersionYaml';
+import { PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS } from '../../data/mockPipelineGlobalVariables';
+import {
+  groupVersionStageChains,
+  shouldFrameVersionChain,
+} from '../../utils/pipelineVersionChains';
 import { computeYamlFullDiff, type YamlFullDiffKind } from '../../utils/pipelineYamlDiff';
 import { highlightYamlLine } from '../../utils/pipelineYamlHighlight';
 import {
@@ -37,6 +43,11 @@ import {
   PIPELINE_NOTIFY_TARGET_OPTIONS,
   notifyMethodLabels,
 } from '../../data/mockPipelineAdvancedConfig';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
+import {
+  PipelineVersionNodeDrawer,
+  type VersionNodeRef,
+} from './PipelineVersionNodeDrawer';
 
 interface PipelineVersionHistoryProps {
   pipeline: PipelineItem;
@@ -242,6 +253,191 @@ function NotifyCard({ rule }: { rule: VersionNotifyRule }) {
 }
 
 /**
+ * 流程编排区：阶段一行、任务在其下，任务只写名字与插件标识。
+ *
+ * 为什么不在阶段头上标「串行 / 并行」：这个区块回答的问题是「这个版本编排成什么样」，
+ * 阶段内怎么跑已经由任务的分链状态说明了 —— 同一条链里的任务挨着、不同链之间有框，
+ * 再挂一个「并行」标签是同一件事说两遍。阶段的编排方式写进点开后的阶段配置抽屉。
+ */
+function VersionOrchestration({
+  config,
+  onOpenNode,
+}: {
+  config: PipelineVersionConfig;
+  /** 未传时阶段与任务不可点（运行历史的只读抽屉走这个分支） */
+  onOpenNode?: (node: VersionNodeRef) => void;
+}) {
+  /** 不可点时用普通容器渲染，避免出现点了没反应的按钮 */
+  const interactive = Boolean(onOpenNode);
+
+  return (
+    <div className="pipeline-ov__stage-list">
+      {config.stages.map((stage) => {
+        const chains = groupVersionStageChains(stage);
+        /** 阶段内是否真的分出了多条并行线；为 true 时才谈「哪几个任务是一条线」 */
+        const hasMultipleChains = chains.length > 1;
+
+        const stageHeadInner = (
+          <>
+            <span className="pipeline-ov__stage-no" aria-hidden />
+            <span className="pipeline-ov__stage-name">{stage.name}</span>
+            {/* 任务数弱化跟在名字后，替代原来的「串行 / 并行」标签 */}
+            <span className="pipeline-ov__stage-count" title={`${stage.jobs.length} 个任务`}>
+              {stage.jobs.length}
+            </span>
+            {/*
+             * 可点态常驻一个弱化箭头：只有 hover 才给提示的话，
+             * 静止看画面时根本不知道这行能点。
+             */}
+            {interactive && <RightOutlined className="pipeline-ov__stage-arrow" aria-hidden />}
+          </>
+        );
+
+        const jobChildren = (job: PipelineVersionConfig['stages'][number]['jobs'][number]) => (
+          <>
+            <span className="pipeline-ov__job-icon" aria-hidden>
+              <CodeOutlined />
+            </span>
+            <span className="pipeline-ov__job-name">{job.name}</span>
+            {job.plugin && <span className="pipeline-ov__job-plugin">{job.plugin}</span>}
+            {interactive && <RightOutlined className="pipeline-ov__job-arrow" aria-hidden />}
+          </>
+        );
+
+        return (
+          <div key={stage.id} className="pipeline-ov__stage">
+            {interactive ? (
+              <button
+                type="button"
+                className="pipeline-ov__stage-head pipeline-ov__stage-head--action"
+                onClick={() => onOpenNode?.({ kind: 'stage', stageId: stage.id })}
+                title={`查看阶段「${stage.name}」当时的配置`}
+              >
+                {stageHeadInner}
+              </button>
+            ) : (
+              <div className="pipeline-ov__stage-head">{stageHeadInner}</div>
+            )}
+
+            {stage.jobs.length === 0 ? (
+              <p className="pipeline-ov__section-empty pipeline-ov__section-empty--inset">
+                该阶段没有任务
+              </p>
+            ) : (
+              <div
+                className={`pipeline-ov__job-list${
+                  hasMultipleChains ? ' pipeline-ov__job-list--chained' : ''
+                }`}
+              >
+                {chains.map((chain, chainIndex) => {
+                  /*
+                   * 逐条链判断要不要框：
+                   * 并行阶段里 1-2-3 这组串起来的要框，单独一个任务的 x 不框 ——
+                   * 单任务没有「组内先后」，框它只是给一行字加块底色。
+                   */
+                  const framed = shouldFrameVersionChain(chain, chains.length);
+                  return (
+                    <div
+                      key={chain.key}
+                      className={
+                        framed
+                          ? `pipeline-ov__chain pipeline-ov__chain--tone${
+                              (chainIndex % 4) + 1
+                            }`
+                          : 'pipeline-ov__chain pipeline-ov__chain--plain'
+                      }
+                    >
+                      {chain.jobs.map((job) =>
+                        interactive ? (
+                          <button
+                            key={job.id}
+                            type="button"
+                            className="pipeline-ov__job pipeline-ov__job--action"
+                            onClick={() =>
+                              onOpenNode?.({ kind: 'job', stageId: stage.id, jobId: job.id })
+                            }
+                            title={`查看任务「${job.name}」当时的配置`}
+                          >
+                            {jobChildren(job)}
+                          </button>
+                        ) : (
+                          <div key={job.id} className="pipeline-ov__job">
+                            {jobChildren(job)}
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * 一个参数：名称 + 取值 + 类型 / 必填 / 运行参数标签。
+ *
+ * 为什么把元信息做成标签而不是「标签—取值」两行：
+ * 参数是成组出现的，一个参数铺三行会让整块变成一面文字墙，
+ * 反而看不出「有几个参数、哪几个能在运行时改」。标签跟在名称后，
+ * 一眼扫下去就能分辨类型分布。
+ *
+ * 参数名不用主色：版本页整体是只读视图，蓝色在这套界面里是「可点击 / 可操作」的信号，
+ * 参数名点了没反应，给蓝色会让人以为能跳转。
+ */
+function VersionVariableCard({ variable }: { variable: PipelineVersionVariable }) {
+  const typeLabel = PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS[variable.type] ?? variable.type;
+  /** 单选 / 多选才有选项来源，其余类型不占标签位 */
+  const showOptionSource =
+    variable.type === 'select' || variable.type === 'multiSelect';
+
+  return (
+    <div className="pipeline-ov__param-card">
+      <div className="pipeline-ov__param-line">
+        <span className="pipeline-ov__param-name">{variable.name}</span>
+        <span className="pipeline-ov__param-value" title={variable.value || undefined}>
+          {variable.value || '空'}
+        </span>
+      </div>
+      <div className="pipeline-ov__param-tags">
+        <span className="pipeline-ov__param-tag">{typeLabel}</span>
+        {variable.required && (
+          <span className="pipeline-ov__param-tag pipeline-ov__param-tag--required">必填</span>
+        )}
+        <span
+          className={`pipeline-ov__param-tag${
+            variable.runtimeParam ? ' pipeline-ov__param-tag--runtime' : ''
+          }`}
+          title={
+            variable.runtimeParam
+              ? '执行时可在运行弹窗里覆盖该参数的值'
+              : '只能用这里的默认值，执行时不可修改'
+          }
+        >
+          {variable.runtimeParam ? '运行参数' : '非运行参数'}
+        </span>
+        {variable.encrypted && (
+          <span className="pipeline-ov__param-tag pipeline-ov__param-tag--encrypted">已加密</span>
+        )}
+        {showOptionSource && (
+          <span className="pipeline-ov__param-tag">
+            {variable.optionSource === 'api' ? '选项来自接口' : '选项手动录入'}
+            {variable.optionCount ? ` · ${variable.optionCount} 项` : ''}
+          </span>
+        )}
+      </div>
+      {variable.description && (
+        <p className="pipeline-ov__param-desc">{variable.description}</p>
+      )}
+    </div>
+  );
+}
+
+/**
  * 一个版本的配置详情（基础信息 / 参数设计 / 流程编排 / 触发与运行 / 通知及高级配置）。
  *
  * 除了版本记录页右侧的「配置详情」，运行历史的「配置信息」抽屉也用它 ——
@@ -250,9 +446,16 @@ function NotifyCard({ rule }: { rule: VersionNotifyRule }) {
 export function VersionConfigView({
   config,
   isCurrent,
+  onOpenNode,
 }: {
   config: PipelineVersionConfig;
   isCurrent: boolean;
+  /**
+   * 点阶段 / 任务时打开只读抽屉。
+   * 运行历史的「配置信息」抽屉本身也是只读视图，那里不传这个回调 ——
+   * 抽屉套抽屉会失去层级感，且两者回答的是同一类问题，没必要再钻一层。
+   */
+  onOpenNode?: (node: VersionNodeRef) => void;
 }) {
   const jobCount = config.stages.reduce((sum, stage) => sum + stage.jobs.length, 0);
 
@@ -280,10 +483,7 @@ export function VersionConfigView({
         ) : (
           <div className="pipeline-ov__param-list">
             {config.variables.map((item) => (
-              <div key={item.name} className="pipeline-ov__param">
-                <code className="pipeline-ov__param-name">{item.name}</code>
-                <span className="pipeline-ov__param-value">{item.value || '空'}</span>
-              </div>
+              <VersionVariableCard key={item.name} variable={item} />
             ))}
           </div>
         )}
@@ -298,40 +498,7 @@ export function VersionConfigView({
         {config.stages.length === 0 ? (
           <p className="pipeline-ov__section-empty">该版本没有阶段</p>
         ) : (
-          <div className="pipeline-ov__stage-list">
-            {config.stages.map((stage) => (
-              <div key={stage.id} className="pipeline-ov__stage">
-                <div className="pipeline-ov__stage-head">
-                  <span className="pipeline-ov__stage-no" aria-hidden />
-                  <span className="pipeline-ov__stage-name">{stage.name}</span>
-                  <span className="pipeline-ov__stage-mode">
-                    {stage.executionMode === 'parallel' ? '并行' : '串行'}
-                  </span>
-                </div>
-                <div className="pipeline-ov__job-list">
-                  {stage.jobs.length === 0 && (
-                    <span className="pipeline-ov__section-empty">该阶段没有任务</span>
-                  )}
-                  {stage.jobs.map((job) => (
-                    <div key={job.id} className="pipeline-ov__job">
-                      <span className="pipeline-ov__job-icon" aria-hidden>
-                        <CodeOutlined />
-                      </span>
-                      <span className="pipeline-ov__job-name">{job.name}</span>
-                      <span className="pipeline-ov__job-meta">
-                        {job.plugin && <span>{job.plugin}</span>}
-                        {job.image && <span>镜像 {job.image}</span>}
-                        {job.timeout !== undefined && <span>超时 {job.timeout} 分钟</span>}
-                        {job.retries !== undefined && (
-                          <span>{job.retries > 0 ? `重试 ${job.retries} 次` : '不重试'}</span>
-                        )}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          <VersionOrchestration config={config} onOpenNode={onOpenNode} />
         )}
       </Section>
 
@@ -413,6 +580,12 @@ export function PipelineVersionHistory({
   /** 回滚确认弹窗 + 完成后的落地提示 */
   const [rollbackTarget, setRollbackTarget] = useState<PipelineVersionItem | null>(null);
   const [rolledBackTo, setRolledBackTo] = useState<string | null>(null);
+  /**
+   * 点开的阶段 / 任务。
+   * 只存「哪个对象」，不存它的配置 —— 配置随 selected 版本变化，
+   * 换个版本再点同一个阶段，抽屉里必须是那一版的配置。
+   */
+  const [nodeRef, setNodeRef] = useState<VersionNodeRef | null>(null);
 
   const selected = versions.find((v) => v.id === selectedId) ?? versions[0];
 
@@ -420,6 +593,8 @@ export function PipelineVersionHistory({
     setSelectedId(version.id);
     setRolledBackTo(null);
     setTab('config');
+    // 切版本时收起抽屉：上一个版本的阶段 / 任务不一定在这一版里还存在
+    setNodeRef(null);
   };
 
   /** 勾选 / 取消勾选；超过 2 个时挤掉最早勾的那个，避免出现「勾了 3 个」的无效态 */
@@ -694,7 +869,11 @@ export function PipelineVersionHistory({
                 targetYaml={yamlSnapshots.get(pair.newer.id)?.stagesYaml ?? ''}
               />
             ) : snapshot ? (
-              <VersionConfigView config={snapshot.config} isCurrent={!!selected.current} />
+              <VersionConfigView
+                config={snapshot.config}
+                isCurrent={!!selected.current}
+                onOpenNode={setNodeRef}
+              />
             ) : (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该版本没有配置快照" />
             )}
@@ -702,7 +881,21 @@ export function PipelineVersionHistory({
         </div>
       </div>
 
-      <Modal
+      {/*
+       * 阶段 / 任务的当时配置：只读，点外侧即关，不打断当前的版本浏览。
+       * 没有快照时整块不挂载 —— 抽屉里只会是空内容，开了也没意义。
+       */}
+      {snapshot && (
+        <PipelineVersionNodeDrawer
+          open={nodeRef !== null}
+          onClose={() => setNodeRef(null)}
+          versionLabel={selected.version}
+          config={snapshot.config}
+          node={nodeRef}
+        />
+      )}
+
+      <Modal centered width={MODAL_WIDTH.confirm}
         open={!!rollbackTarget}
         title={`回滚到 ${rollbackTarget?.version}`}
         okText="确认回滚"

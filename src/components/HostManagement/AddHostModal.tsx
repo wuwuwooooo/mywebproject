@@ -1,9 +1,10 @@
 import { Form, Input, InputNumber, Modal, Radio, Select } from 'antd';
 import {
   HOST_ENVIRONMENT_OPTIONS,
-  HOST_GROUPS,
+  UNASSIGNED_GROUP_ID,
   type HostEnvironment,
 } from '../../data/mockHosts';
+import { listEnabledDictionary } from '../../data/mockTaxonomies';
 import '../../styles/hostManagement.css';
 
 export interface AddHostFormValues {
@@ -36,13 +37,17 @@ export function AddHostModal({ open, onCancel, onSubmit }: AddHostModalProps) {
   const [form] = Form.useForm<AddHostFormValues>();
   const authMethod = Form.useWatch('authMethod', form);
 
-  const groupOptions = HOST_GROUPS.map((group) => ({
-    label: group.name,
-    value: group.id,
-  }));
+  /* 分组选项取自主机分类字典：分类页新建 / 停用即时反映，且停用项不再可选 */
+  const groupOptions = [
+    { label: '未分配主机组', value: UNASSIGNED_GROUP_ID },
+    ...listEnabledDictionary('hostCategory').map((item) => ({
+      label: item.name,
+      value: item.id,
+    })),
+  ];
 
   return (
-    <Modal
+    <Modal centered
       open={open}
       title="添加主机"
       width={600}

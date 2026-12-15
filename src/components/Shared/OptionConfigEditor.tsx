@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Empty, Form, Input, Radio, Select, Tabs, Tooltip, message } from 'antd';
 import { DeleteOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import {
+  OPERATOR_PARAM_DOCS,
   DEFAULT_OPTION_TIMEOUT,
   OPTION_PREVIEW_LIMIT,
   OPTION_REQUEST_METHOD_OPTIONS,
@@ -233,18 +234,36 @@ export function OptionConfigEditor({
               <div className="option-config__field-head">
                 <span className="option-config__field-label">
                   请求头
-                  <Tooltip title="可配置鉴权头等自定义请求头，支持通过 ${} 方式引用凭证与参数">
+                  <Tooltip
+                    styles={{ root: { maxWidth: 460 } }}
+                    title={
+                      <div className="option-config__operator-tip">
+                        <p>可配置鉴权头等自定义请求头，支持通过 {'${}'} 方式引用凭证与参数。</p>
+                        <p>
+                          需要把「当前配置该任务的人」传给目标系统时，直接在值里引用参数即可，
+                          请求发出前会自动解析为配置人本人：
+                        </p>
+                        {OPERATOR_PARAM_DOCS.map((doc) => (
+                          <p key={doc.param}>
+                            <code>{doc.ref}</code>（{doc.label}）— {doc.hint}
+                          </p>
+                        ))}
+                      </div>
+                    }
+                  >
                     <QuestionCircleOutlined className="option-config__help" />
                   </Tooltip>
                 </span>
-                <Button
-                  type="link"
-                  size="small"
-                  className="option-config__field-add"
-                  onClick={addHeader}
-                >
-                  <PlusOutlined /> 添加
-                </Button>
+                <div className="option-config__field-actions">
+                  <Button
+                    type="link"
+                    size="small"
+                    className="option-config__field-add"
+                    onClick={addHeader}
+                  >
+                    <PlusOutlined /> 添加
+                  </Button>
+                </div>
               </div>
               <div className="option-config__kv">
                 {remote.headers.map((header, index) => (

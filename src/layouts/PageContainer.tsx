@@ -57,21 +57,21 @@ export function PageContainer({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderRadius: 8,
+                borderRadius: 4,
                 border: 'none',
                 background: 'transparent',
                 cursor: 'pointer',
-                color: '#646464',
+                color: 'rgba(9,25,64,.7)',
                 padding: 0,
                 transition: 'background .2s, color .2s',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(0,0,0,.06)';
-                e.currentTarget.style.color = '#202020';
+                e.currentTarget.style.background = '#0919400F';
+                e.currentTarget.style.color = 'rgba(9,25,64,.9)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.background = 'transparent';
-                e.currentTarget.style.color = '#646464';
+                e.currentTarget.style.color = 'rgba(9,25,64,.7)';
               }}
             >
               {/* 折叠态不换图标，同一图标 scaleX(-1) 翻转 */}
@@ -86,7 +86,7 @@ export function PageContainer({
             </button>
           </Tooltip>
         )}
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1e2a3d', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 16, fontWeight: 600, color: 'rgba(9,25,64,.9)', whiteSpace: 'nowrap' }}>
           {title}
         </span>
         {helpContent && (
@@ -96,7 +96,7 @@ export function PageContainer({
               style={{
                 fontSize: 14,
                 cursor: 'pointer',
-                color: helpOpen ? '#6049e7' : '#b0b0b5',
+                color: helpOpen ? '#0C62FF' : 'rgba(9,25,64,.3)',
                 transition: 'color .2s',
               }}
             />
@@ -115,11 +115,11 @@ export function PageContainer({
             setHelpOpen(false);
             if (helpStorageKey) localStorage.setItem(helpStorageKey, 'false');
           }}
-          icon={<InfoCircleFilled style={{ color: '#6049e7' }} />}
+          icon={<InfoCircleFilled style={{ color: '#0C62FF' }} />}
           /* antd v6：Alert 内容属性用 title=（message 已弃用、7.0 移除；antd 6.6.4 实测两者均可渲染，取官方推荐写法） */
-          title={<span style={{ fontWeight: 600, color: '#1e2a3d' }}>使用帮助</span>}
-          style={{ background: '#f9fafd', border: '1px solid #ecedf0', borderRadius: 8, marginBottom: 16 }}
-          description={<div style={{ fontSize: 13, color: '#4d545e', lineHeight: 1.8 }}>{helpContent}</div>}
+          title={<span style={{ fontSize: 14, fontWeight: 600, color: 'rgba(9,25,64,.9)' }}>使用帮助</span>}
+          style={{ background: '#E6F3FF', border: '1px solid #B0D6FF', borderRadius: 6, marginBottom: 16 }}
+          description={<div style={{ fontSize: 12, color: 'rgba(9,25,64,.7)', lineHeight: 1.8 }}>{helpContent}</div>}
         />
       )}
 
@@ -127,7 +127,7 @@ export function PageContainer({
         <div
           style={{
             height: 1,
-            background: '#ecedf0',
+            background: '#F1F2F4',
             marginBottom: 16,
             // 负外边距让分割线抵住白卡边缘（Content padding 是 24）
             marginLeft: -24,

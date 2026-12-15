@@ -12,6 +12,8 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import {
+  DELIVERY_REF_OPTIONS,
+  DELIVERY_SOURCE_KIND_LABEL,
   GERRIT_ACCOUNT_OPTIONS,
   GERRIT_ENDPOINT_OPTIONS,
   GERRIT_LABEL_OPTIONS,
@@ -28,6 +30,7 @@ import {
   isGerritKind,
   isNativeKind,
   isValidWorkspaceId,
+  type DeliverySourceKind,
   type GerritVoteConfig,
   type PipelineSource,
   type PipelineSourceKind,
@@ -43,6 +46,14 @@ const PRIMARY_KINDS: PipelineSourceKind[] = ['code', 'gitlab', 'gerrit', 'svn'];
 const EXTRA_KINDS = (Object.keys(PIPELINE_SOURCE_KIND_META) as PipelineSourceKind[]).filter(
   (k) => !PRIMARY_KINDS.includes(k),
 );
+
+/** 具体对象的候选：交付源按产品 / 服务分开取，其它源沿用类型清单 */
+function refOptionsOf(source: PipelineSource): string[] {
+  if (source.kind === 'delivery') {
+    return DELIVERY_REF_OPTIONS[source.deliveryKind ?? 'product'];
+  }
+  return SOURCE_REF_OPTIONS[source.kind];
+}
 
 /** 字段标签 + 可选的必填星号 / 说明 */
 function FieldLabel({
@@ -203,6 +214,8 @@ export function PipelineSourcePanel({
   const codeKind = isCodeKind(selected.kind);
   const nativeKind = isNativeKind(selected.kind);
   const gerritKind = isGerritKind(selected.kind);
+  /** 交付源才需要区分产品 / 服务，其它源没有这一层 */
+  const deliveryKind = selected.kind === 'delivery' ? selected.deliveryKind ?? 'product' : undefined;
   const events = getTriggerEvents(selected.kind);
   const vote: GerritVoteConfig = selected.vote ?? createDefaultVoteConfig(false);
   /** 「跟随代码库权限触发」只在代码库源且自动触发开启时才有意义 */
@@ -227,7 +240,15 @@ export function PipelineSourcePanel({
       workspaceDir: isCodeKind(kind) ? './' : undefined,
       vote: isGerritKind(kind) ? createDefaultVoteConfig(false) : undefined,
       gerritEndpoint: undefined,
+      /* 交付源先落一个默认种类，否则「产品 / 服务」这一层永远是空的 */
+      deliveryKind: kind === 'delivery' ? 'product' : undefined,
     });
+  };
+
+  /** 交付源切换产品 / 服务：对象清单跟着换，原来选的那个属于另一侧，必须清掉 */
+  const changeDeliveryKind = (deliveryKind: DeliverySourceKind) => {
+    if (deliveryKind === selected.deliveryKind) return;
+    updateSelected({ deliveryKind, refKey: '', displayName: '', workspaceId: '' });
   };
 
   const changeRefKey = (refKey: string) => {
@@ -465,13 +486,33 @@ export function PipelineSourcePanel({
                     </div>
                   )}
 
+                  {/* 交付源先分「产品 / 服务」：这两类对象的版本不能互换，选错就是发错东西 */}
+                  {deliveryKind && (
+                    <div className="pipeline-source-edit__field">
+                      <FieldLabel
+                        text="交付对象"
+                        required
+                        tip="产品源只能选产品版本，服务源只能选服务版本，两者不可互换"
+                      />
+                      <Select
+                        value={selected.deliveryKind ?? 'product'}
+                        placeholder="请选择交付对象"
+                        options={(Object.keys(DELIVERY_SOURCE_KIND_LABEL) as DeliverySourceKind[]).map(
+                          (kind) => ({ value: kind, label: DELIVERY_SOURCE_KIND_LABEL[kind] }),
+                        )}
+                        onChange={(v) => changeDeliveryKind(v as DeliverySourceKind)}
+                        className="pipeline-source-edit__control"
+                      />
+                    </div>
+                  )}
+
                   <div className="pipeline-source-edit__field">
                     <FieldLabel text={meta.refLabel} required />
                     <Select
                       value={selected.refKey || undefined}
                       placeholder={`请选择${meta.refLabel}`}
                       showSearch
-                      options={SOURCE_REF_OPTIONS[selected.kind].map((v) => ({ value: v, label: v }))}
+                      options={refOptionsOf(selected).map((v) => ({ value: v, label: v }))}
                       onChange={(v) => changeRefKey(v)}
                       className="pipeline-source-edit__control"
                     />

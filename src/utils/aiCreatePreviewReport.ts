@@ -1,7 +1,7 @@
 import type { AiPluginBlueprint } from './aiPluginGenerator';
 import type { AiModifyDiffReport, DiffAction } from './aiModifyDiffReport';
 import { getRuntimeLabel } from './aiModifyDiffReport';
-import { PLUGIN_CATEGORY_LABELS } from '../data/mockPlugins';
+import { getPluginCategoryLabel } from '../data/mockPlugins';
 import { PLUGIN_COMPONENT_TYPE_LABELS } from '../data/pluginComponentLibrary';
 import { PLUGIN_RUNTIME_CARDS, PLUGIN_STEP_TYPE_LABELS } from '../data/mockPluginDevConfig';
 
@@ -40,7 +40,7 @@ export function buildAiCreatePreviewMarkdown(
     '| 项目 | 内容 |',
     '| --- | --- |',
     `| 插件标识 | \`${blueprint.identifier}\` |`,
-    `| 分类 | ${PLUGIN_CATEGORY_LABELS[blueprint.category]} |`,
+    `| 分类 | ${getPluginCategoryLabel(blueprint.category)} |`,
     `| 运行环境 | ${runtimeLabel} |`,
     `| 版本说明 | ${blueprint.versionDescription} |`,
     `| 描述 | ${blueprint.description} |`,
@@ -156,7 +156,7 @@ export function buildAiModifyPreviewMarkdown(
     '| 项目 | 内容 |',
     '| --- | --- |',
     `| 插件标识 | \`${blueprint.identifier}\` |`,
-    `| 分类 | ${PLUGIN_CATEGORY_LABELS[blueprint.category]} |`,
+    `| 分类 | ${getPluginCategoryLabel(blueprint.category)} |`,
     `| 运行环境 | ${runtimeCell} |`,
     `| 版本说明 | ${blueprint.versionDescription} |`,
     `| 描述 | ${blueprint.description} |`,

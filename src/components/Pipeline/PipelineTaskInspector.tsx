@@ -32,6 +32,8 @@ import {
 } from '../../data/mockPipelineAdvancedConfig';
 import type { GroupRobotKind, NotifyMethod } from '../../data/mockPipelines';
 import type { PluginFormComponent } from '../../data/mockPluginDevConfig';
+import type { PipelineGlobalVariable } from '../../data/mockPipelineGlobalVariables';
+import type { RancherCluster } from '../../data/rancherDeploy';
 
 interface PipelineTaskInspectorProps {
   task: OrchestrationTask;
@@ -44,6 +46,13 @@ interface PipelineTaskInspectorProps {
   /** 切换插件版本（会重建表单默认值） */
   onChangePluginVersion?: (versionId: string) => void;
   onChange: (patch: Partial<OrchestrationTask>) => void;
+  /** 当前编排人在 Rancher 上可选的集群（部署类插件的集群选择器用它） */
+  rancherClusters?: RancherCluster[];
+  /**
+   * 当前流水线的全局参数。
+   * 凭证组件据它列出可引用的凭证类型参数，并识别写进来的引用是否成立。
+   */
+  globalVariables?: PipelineGlobalVariable[];
 }
 
 /**
@@ -72,6 +81,8 @@ export function PipelineTaskInspector({
   pluginVersions,
   onChangePluginVersion,
   onChange,
+  rancherClusters,
+  globalVariables,
 }: PipelineTaskInspectorProps) {
   const [section, setSection] = useState<InspectorSection>('general');
 
@@ -82,8 +93,8 @@ export function PipelineTaskInspector({
   }, [task.pluginFormValues, pluginComponents]);
 
   const missingRequired = useMemo(
-    () => findMissingRequired(pluginComponents, formValues),
-    [pluginComponents, formValues],
+    () => findMissingRequired(pluginComponents, formValues, globalVariables),
+    [pluginComponents, formValues, globalVariables],
   );
 
   const handleFormChange = (name: string, value: PluginFormValue) => {
@@ -211,6 +222,8 @@ export function PipelineTaskInspector({
                 components={pluginComponents}
                 values={formValues}
                 onChange={handleFormChange}
+                rancherClusters={rancherClusters}
+                globalVariables={globalVariables}
               />
             </>
           ) : (
@@ -656,7 +669,7 @@ export function PipelineTaskInspector({
           <>
             <ExclamationCircleFilled className="pipeline-task-inspector__check-icon pipeline-task-inspector__check-icon--warn" />
             <span>
-              还有 {missingRequired.length} 项必填未配置：{missingRequired.join('、')}
+              还有 {missingRequired.length} 项必填未配置或取值不成立：{missingRequired.join('、')}
             </span>
           </>
         ) : (

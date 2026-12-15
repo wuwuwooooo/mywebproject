@@ -1,27 +1,33 @@
-import { Modal } from 'antd';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 import type { KnowledgeVersion } from '../../data/pipelineKnowledgeStore';
 
-interface KnowledgeVersionSnapshotModalProps {
+interface KnowledgeVersionSnapshotDrawerProps {
   version: KnowledgeVersion | null;
   onClose: () => void;
 }
 
-/** 0904迭代：知识版本快照弹窗（只读） */
-export function KnowledgeVersionSnapshotModal({
+/**
+ * 知识版本快照抽屉（宽 680，详情档位）—— 只读。
+ *
+ * 承载力口径变更（2026-12-10）：原来用弹窗（640）承载"看某一版当时的内容"。
+ * 按判定树，这是「查看某个历史版本当时的内容（只读）」→ 详情档抽屉，
+ * 与「运行使用的配置版本」同一形态（PipelineRunHistoryTable 的配置抽屉），
+ * 全站"看版本内容"只有一种承载。
+ */
+export function KnowledgeVersionSnapshotDrawer({
   version,
   onClose,
-}: KnowledgeVersionSnapshotModalProps) {
+}: KnowledgeVersionSnapshotDrawerProps) {
   if (!version) return null;
 
   const { snapshot } = version;
 
   return (
-    <Modal
-      title={`v${version.versionNumber} 知识快照`}
+    <PipeDrawer
       open={Boolean(version)}
-      onCancel={onClose}
-      footer={null}
-      width={640}
+      onClose={onClose}
+      title={`v${version.versionNumber} 知识快照`}
+      tier="detail"
     >
       <div className="kn-version-meta">
         <span>修改人：{version.modifiedBy}</span>
@@ -57,6 +63,6 @@ export function KnowledgeVersionSnapshotModal({
           <div className="kn-version-block__content">{snapshot.fixGuide}</div>
         </div>
       </div>
-    </Modal>
+    </PipeDrawer>
   );
 }

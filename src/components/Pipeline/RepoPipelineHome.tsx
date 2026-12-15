@@ -39,6 +39,10 @@ import { PipelineConfigPage } from './PipelineConfigPage';
 import { PipelineVisualRunPage } from './PipelineVisualRunPage';
 import { PipelineRunModal } from './PipelineRunModal';
 import type { RunConfirmPayload } from './PipelineRunModal';
+import {
+  describeSelection,
+  getPipelineRunSources,
+} from '../../data/mockPipelineRunSources';
 import { buildPipelineTagSelectGroups } from '../../data/mockPipelineTags';
 import '../../styles/pipeline.css';
 
@@ -305,16 +309,33 @@ export function RepoPipelineHome() {
 
   const handleRunClick = (pipeline: PipelineItem) => setRunTarget(pipeline);
 
-  const handleRunConfirm = ({ overrides }: RunConfirmPayload) => {
+  const handleRunConfirm = ({ sources, overrides }: RunConfirmPayload) => {
     const target = runTarget;
     setRunTarget(null);
     if (!target) return;
     const overriddenCount = Object.keys(overrides).length;
-    message.success(
-      overriddenCount > 0
-        ? `已按运行参数发起执行「${target.name}」（覆盖 ${overriddenCount} 项）`
-        : `已发起执行「${target.name}」`,
-    );
+    const runSources = getPipelineRunSources(target);
+    const integrated = sources.filter((s) => s.integrated);
+    const skipped = sources.length - integrated.length;
+
+    /*
+     * 仓库级流水线的源固定为当前代码库，物料只有一层，因此始终列全：
+     * 提示要说清「跑的是哪个分支 / 提交」（或制品、镜像 tag），而不只是「已发起执行」。
+     */
+    const materialText = integrated
+      .map((selection) => {
+        const source = runSources.find((item) => item.id === selection.sourceId);
+        return source ? `${source.name}（${describeSelection(source, selection)}）` : undefined;
+      })
+      .filter((text): text is string => Boolean(text))
+      .join('、');
+
+    const parts: string[] = [];
+    if (materialText) parts.push(materialText);
+    else if (sources.length > 0) parts.push(`${integrated.length} 个源`);
+    if (skipped > 0) parts.push(`${skipped} 个源不集成`);
+    if (overriddenCount > 0) parts.push(`覆盖 ${overriddenCount} 项参数`);
+    message.success(`已发起执行「${target.name}」（${parts.join(' · ')}）`);
     if (target.configMode === 'visual' && target.lastRunStatus !== 'idle') {
       setView({ type: 'run', pipelineId: target.id });
     }
@@ -548,7 +569,6 @@ export function RepoPipelineHome() {
                 setCurrentPage(1);
               }}
               onReset={handleResetFilters}
-              total={filteredPipelines.length}
             />
           </div>
 

@@ -1,0 +1,246 @@
+/* ==========================================================================
+   调度集群（产品配置 → 资源管理 → 调度集群）
+   单集群只读概览页：白底整页 + 状态摘要条 + 接入信息 + 修改弹窗，不做卡片容器
+   ========================================================================== */
+
+.scheduling-cluster {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scheduling-cluster__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  background: #fff;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ------------------------------- 头部 ------------------------------- */
+
+.scheduling-cluster__header {
+  margin-bottom: 16px;
+}
+
+.scheduling-cluster__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.scheduling-cluster__title-tip {
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+/* ------------------------- 状态摘要条 ------------------------- */
+
+/* 摘要条与下方接入信息块同宽：两者是同一块内容的「状态」与「明细」，
+   宽度不一致会让右侧留出一截空白 */
+.scheduling-cluster__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 760px;
+  margin-bottom: 20px;
+  padding: 10px 12px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-blue-1);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+
+.scheduling-cluster__summary-icon {
+  font-size: 12px;
+  color: var(--pipe-primary);
+}
+
+.scheduling-cluster__summary-name {
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+/* 状态胶囊贴着集群名，解释文字跟在后面；时间与负载靠右，属补充信息 */
+.scheduling-cluster__summary-tip {
+  color: var(--pipe-text-tertiary);
+}
+
+.scheduling-cluster__summary-meta {
+  margin-left: auto;
+  color: var(--pipe-text-quaternary);
+  white-space: nowrap;
+}
+
+/* --------------------------- 接入信息块 --------------------------- */
+
+/* 只读概览独占整宽：字段只有五行，与表单并排会让两侧都显得空
+   限宽 760 与通用配置等页对齐，长地址也不会拉成一行到底 */
+.scheduling-cluster__overview {
+  max-width: 760px;
+}
+
+/* 段标题与「修改接入信息」同一行：动作紧跟它作用的那块信息，不在页头漂着 */
+.scheduling-cluster__overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.scheduling-cluster__section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.scheduling-cluster__section-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
+.scheduling-cluster__facts {
+  margin: 0;
+}
+
+.scheduling-cluster__fact {
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+}
+
+.scheduling-cluster__fact dt {
+  flex: none;
+  width: 104px;
+  color: var(--pipe-text-quaternary);
+}
+
+.scheduling-cluster__fact dd {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--pipe-text-secondary);
+  word-break: break-all;
+}
+
+/* 地址与命名空间是标识符，等宽字体才好逐字核对 */
+.scheduling-cluster__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-primary);
+}
+
+.scheduling-cluster__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+/* 「凭证已配置 / 未配置」：状态标记不是业务标签，用小胶囊表达，不引 Tag 组件 */
+.scheduling-cluster__secret-tag {
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.scheduling-cluster__secret-tag--empty {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+
+.scheduling-cluster__overview-actions {
+  margin-top: 8px;
+}
+
+.scheduling-cluster__overview-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+.scheduling-cluster__overview-hint-icon {
+  margin-top: 3px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* --------------------------- 接入弹窗表单 --------------------------- */
+
+.scheduling-cluster-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.scheduling-cluster-form__extra {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.scheduling-cluster-form__result {
+  margin-top: 12px;
+  border-radius: var(--pipe-radius-sm);
+}
+
+/* 测试连接不是提交动作，跟在表单末尾；底栏留给弹窗自带的「取消 / 保存」 */
+.scheduling-cluster-form__test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scheduling-cluster-form__test-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* --------------------------- 连通状态胶囊 --------------------------- */
+
+.scheduling-cluster__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: var(--pipe-radius-tag);
+}
+
+.scheduling-cluster__status--connected {
+  color: var(--pipe-success-text);
+  background: var(--pipe-success-bg);
+}
+
+.scheduling-cluster__status--unchecked {
+  color: var(--pipe-text-tertiary);
+  background: var(--pipe-gray-4);
+}
+
+.scheduling-cluster__status--error {
+  color: var(--pipe-danger-text);
+  background: var(--pipe-danger-bg);
+}

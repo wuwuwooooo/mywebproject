@@ -17,7 +17,7 @@
   font-size: 18px;
 }
 .ai-troubleshoot__head-title {
-  font-size: 15px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
@@ -33,7 +33,7 @@
   align-items: center;
   padding: 2px 8px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-primary);
   background: var(--pipe-bg-active);
   border-radius: 2px;
@@ -55,7 +55,7 @@
 }
 .ai-troubleshoot__intro {
   margin: 0 0 16px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 1.6;
   color: var(--pipe-text-secondary);
 }
@@ -64,14 +64,14 @@
 }
 .ai-troubleshoot__section-title {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .ai-troubleshoot__quote {
   margin: 0;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 1.6;
   color: var(--pipe-text-primary);
   background: #fff;
@@ -83,13 +83,13 @@
   color: var(--pipe-text-secondary);
 }
 .ai-troubleshoot__markdown {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 1.6;
 }
 .ai-troubleshoot__markdown .plugin-ai-md__h2,
 .ai-troubleshoot__markdown .plugin-ai-md__h3 {
   margin: 12px 0 8px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
 }
 .ai-troubleshoot__markdown .plugin-ai-md__p,
 .ai-troubleshoot__markdown .plugin-ai-md__ul {
@@ -162,11 +162,11 @@
 }
 .ai-troubleshoot__table th {
   background: #fafafa;
-  font-weight: 500;
+  font-weight: 600;
 }
 .ai-troubleshoot__table code {
   padding: 1px 4px;
-  font-size: 11px;
+  font-size: 12px;
   background: #f5f5f5;
   border-radius: 2px;
 }
@@ -200,14 +200,14 @@
 .ai-troubleshoot-feedback__form-title {
   width: 100%;
   margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
 }
 .ai-troubleshoot-feedback__form-label {
   width: 100%;
   margin-top: 4px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .ai-troubleshoot-feedback__form-actions {
@@ -236,13 +236,13 @@
 }
 .ai-knowledge-audit__title {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .ai-knowledge-audit__desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 1.6;
   color: var(--pipe-text-secondary);
 }
@@ -254,10 +254,6 @@
 .ai-knowledge-audit__filter-spacer {
   flex: 1;
   min-width: 8px;
-}
-.ai-knowledge-audit__table .ant-table-thead > tr > th {
-  background: #fafafa;
-  font-weight: 500;
 }
 .ai-knowledge-audit__detail-cell {
   min-width: 0;
@@ -272,7 +268,7 @@
   cursor: pointer;
   text-align: left;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -332,6 +328,14 @@
   overflow-y: auto;
   padding-right: 4px;
 }
+
+/* 知识明细已由弹窗迁到抽屉承载（2026-12-10）：滚动统一交给抽屉 body，
+   否则会出现「抽屉滚一层 + 内容再滚一层」的双滚动条（家族观感：同一屏只允许一个滚动容器） */
+.pipe-drawer .ai-knowledge-audit__detail-cards {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
 .ai-knowledge-audit__detail-card {
   padding: 16px;
   border: 1px solid var(--pipe-border);
@@ -346,7 +350,7 @@
 }
 .ai-knowledge-audit__detail-card p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 1.7;
   color: var(--pipe-text-primary);
   white-space: pre-wrap;
@@ -380,12 +384,12 @@
   border-radius: 2px;
 }
 .ai-knowledge-audit__batch-count {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-primary);
   flex-shrink: 0;
 }
 .ai-knowledge-audit__person-cell {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 1.4;
   color: var(--pipe-text-primary);
 }
@@ -432,7 +436,7 @@
   cursor: default;
 }
 .ai-knowledge-audit__pipeline-item {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 1.5;
   color: var(--pipe-text-primary);
 }
@@ -472,7 +476,7 @@
 }
 /* ===== 0904迭代：知识版本管理 ===== */
 .kn-version-meta {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: #595959;
   margin-bottom: 16px;
   padding-bottom: 12px;
@@ -494,7 +498,7 @@
   margin-bottom: 4px;
 }
 .kn-version-block__content {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: #262626;
   white-space: pre-wrap;
   line-height: 1.6;

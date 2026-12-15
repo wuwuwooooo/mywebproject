@@ -12,7 +12,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 18px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
   line-height: 28px;
@@ -23,7 +23,7 @@
 }
 .ai-model-config__intro {
   margin: 0 0 20px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 1.7;
   color: var(--pipe-text-secondary);
 }
@@ -40,7 +40,7 @@
   box-shadow: none;
 }
 .ai-model-config__form .ant-form-item-label > label {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
 }
 .ai-model-config__form-actions {
   display: flex;
@@ -60,7 +60,7 @@
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: #389e0d;
   background: #f6ffed;
   border: 1px solid #b7eb8f;

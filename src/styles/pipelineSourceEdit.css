@@ -24,7 +24,7 @@
   border-bottom: 1px solid var(--pipe-border-secondary);
 }
 .pipeline-source-edit__title {
-  font-size: 15px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   line-height: 22px;
   color: var(--pipe-text-primary);
@@ -90,7 +90,7 @@
   border-radius: var(--pipe-radius-sm) var(--pipe-radius-sm) 0 0;
   background: none;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-tertiary);
   cursor: pointer;
   transition: color 0.15s, background 0.15s;
@@ -101,7 +101,7 @@
 }
 .pipeline-source-edit__tab.is-active {
   color: var(--pipe-primary);
-  font-weight: 500;
+  font-weight: 600;
   background: var(--pipe-blue-1);
 }
 .pipeline-source-edit__tab-icon {
@@ -159,7 +159,7 @@
   align-items: center;
   gap: 4px;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-secondary);
 }
@@ -198,7 +198,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-/* 类型 chip：与输入框同高（32），选中态用品牌紫描边 + 淡紫底 */
+/* 类型 chip：与输入框同高（32），选中态用主色描边 + 淡蓝底 */
 .pipeline-source-edit__kind-chip {
   display: inline-flex;
   align-items: center;
@@ -209,7 +209,7 @@
   border-radius: var(--pipe-radius);
   background: #fff;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-secondary);
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
@@ -222,7 +222,7 @@
   border-color: var(--pipe-primary);
   background: var(--pipe-blue-1);
   color: var(--pipe-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 .pipeline-source-edit__kind-icon {
   display: inline-flex;
@@ -247,7 +247,7 @@
 .pipeline-source-edit__switch-row .pipeline-source-edit__label {
   margin-bottom: 0;
 }
-/* 提示条：观感类底色一律走令牌衍生（品牌紫 alpha / 警告 alpha），不在组件里写死淡紫 */
+/* 提示条：观感类底色一律走令牌衍生（主色 alpha / 警告 alpha），不在组件里写死淡蓝 */
 .pipeline-source-edit__notice {
   display: flex;
   align-items: flex-start;
@@ -255,8 +255,8 @@
   margin: 0 20px 16px;
   padding: 10px 12px;
   border-radius: var(--pipe-radius);
-  background: rgba(96, 73, 231, 0.06);
-  font-size: 13px;
+  background: rgba(12, 98, 255, 0.06);
+  font-size: var(--pipe-fs-secondary);
   line-height: 1.7;
   color: var(--pipe-text-secondary);
 }
@@ -266,7 +266,7 @@
 .pipeline-source-edit__notice-icon {
   flex: none;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
 }
 .pipeline-source-edit__notice-icon.is-warning {
   color: var(--pipe-warning);
@@ -277,7 +277,7 @@
 .pipeline-source-edit__notice-link {
   display: inline-block;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-link);
   text-decoration: none;
   transition: color 0.15s;
@@ -324,7 +324,7 @@
   border-top: none;
 }
 .pipeline-source-edit__event .ant-checkbox-wrapper {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-primary);
 }
 .pipeline-source-edit__event-label {
@@ -372,7 +372,7 @@
 .pipeline-source-edit__rule-add.ant-btn {
   height: auto;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 1;
 }
 .pipeline-source-edit__rule-add.ant-btn .anticon {
@@ -439,7 +439,7 @@
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-bg-active);
   color: var(--pipe-primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 18px;
 }

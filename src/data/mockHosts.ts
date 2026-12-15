@@ -43,6 +43,18 @@ export interface HostGroup {
   name: string;
   /** 分组描述：只在分组编辑抽屉里维护；列表行 hover 时作为补充说明 */
   description?: string;
+  /**
+   * 上级分组 id；缺省 = 顶层分组。
+   * 层级**不限深度**：「新建子分组」在任意分组上都可再建下一层，
+   * 移动分组时要拦住「移到自己的子孙下」这种会把子树连成环的目标。
+   */
+  parentId?: string;
+  /**
+   * 本组可使用的**流水线分组**（存 PIPELINE_GROUP_TREE 的分组 id）。
+   * 空数组 = 不限，全部流水线分组都可用。
+   * 子分组新建时**默认复制父组的这份配置**，之后各自独立维护（不是继承，父组改了不回溯子组）。
+   */
+  pipelineGroupIds?: string[];
 }
 
 /**
@@ -51,20 +63,103 @@ export interface HostGroup {
  */
 export const UNASSIGNED_GROUP_ID = 'unassigned';
 
+/**
+ * 主机运行状态 —— 单一 boolean 不够用（2026-12-15 换轨）。
+ *
+ * 原先只有 `online: boolean`，但它回答不了「为什么离线」：
+ *   · `offline`  = 心跳断了（agent 挂了 / 网络断了 / 机器意外重启）→ 用户要做的是**重连**
+ *   · `stopped`  = 平台下发的关机已执行（主机断电）→ **平台唤不醒**，只能人工或带外管理开机
+ * 这两种在列表里都显示「离线」的话，用户对着已关机的机器点重连，注定失败还不知道为什么。
+ *
+ * 中间态（`reconnecting` / `restarting` / `shutting_down`）表达「指令已下发、结果未回」：
+ * 界面上必须把所有管理动作禁掉，否则用户会连点，下发多条互斥指令。
+ *
+ * 不变量：`state === 'online'` 等价于「心跳在跳」。中间态一律视为不接任务。
+ */
+export type HostRuntimeState =
+  | 'online'
+  | 'offline'
+  | 'reconnecting'
+  | 'restarting'
+  | 'shutting_down'
+  | 'stopped';
+
+export const HOST_RUNTIME_LABEL: Record<HostRuntimeState, string> = {
+  online: '在线',
+  offline: '离线',
+  reconnecting: '连接中',
+  restarting: '重启中',
+  shutting_down: '关机中',
+  stopped: '已关机',
+};
+
+/**
+ * 状态色调：只留三档。
+ *   ok   = 正常在池（绿）
+ *   busy = 指令执行中（主色 + 呼吸），是**进行中**不是故障，不该用红色
+ *   idle = 不可用（灰）；掉线与已关机都归这里 —— 靠文案区分成因，不靠再补两种颜色，
+ *          否则列表里几台离线机就会开出半屏色块
+ */
+export type HostRuntimeTone = 'ok' | 'busy' | 'idle';
+
+export const HOST_RUNTIME_TONE: Record<HostRuntimeState, HostRuntimeTone> = {
+  online: 'ok',
+  reconnecting: 'busy',
+  restarting: 'busy',
+  shutting_down: 'busy',
+  offline: 'idle',
+  stopped: 'idle',
+};
+
+/** 心跳在跳 = 真正可用；中间态与离线、已关机一律不算 */
+export function isHostOnline(host: Host): boolean {
+  return host.state === 'online';
+}
+
+/** 指令执行中：此时任何管理动作都要禁掉，避免下发互斥指令 */
+export function isHostBusy(host: Host): boolean {
+  return (
+    host.state === 'reconnecting' || host.state === 'restarting' || host.state === 'shutting_down'
+  );
+}
+
+/** 平台下发的管理动作类型；终端会话也记一条，因为它是「进到机器里去了」的高危入口 */
+export type HostOperationType = 'reconnect' | 'restart' | 'shutdown' | 'terminal';
+
+/** 一条管理操作留痕（危险动作必须可追溯：谁在什么时候重启了生产主机） */
+export interface HostOperationRecord {
+  type: HostOperationType;
+  /** 下发时间 */
+  at: string;
+  /** 操作人（原型取当前登录用户） */
+  operator: string;
+}
+
 export interface Host {
   id: string;
+  /** 平台侧展示名，可在「编辑主机」里改；agent 上报的原始 HostName 在详情里另有一项 */
   name: string;
-  online: boolean;
+  /** 运行状态：为什么离线要分得清，见 HostRuntimeState */
+  state: HostRuntimeState;
   groupId: string;
   groupName: string;
   environment: HostEnvironment;
   /** agent 上报的操作系统；纳管完成前为空串 */
   os: string;
+  /** 备注：说明这台机器专属用途，列表 hover 与详情里都读它；可空 */
+  description?: string;
   poolIds: string[];
   runningTasks: number;
+  /** 单机并发上限：可在「编辑主机」里改；运行负载条的分母就是它 */
   maxConcurrency: number;
   /** 最近一次心跳 / 状态更新时间 */
   updatedAt: string;
+  /**
+   * 最近一次管理动作（重连 / 重启 / 关机 / 终端）。
+   * 危险动作要能追到人：生产主机被谁在什么时候重启过，是排障时第一个要问的问题。
+   * 只留最近一条 —— 原型不做审计流水页，多留几条反而让详情抽屉变成日志墙。
+   */
+  lastOperation?: HostOperationRecord;
 }
 
 export const SCHEDULE_STRATEGY_LABEL: Record<ScheduleStrategy, string> = {
@@ -133,6 +228,12 @@ export const HOST_RESOURCE_POOLS: HostResourcePool[] = [
 /** @deprecated use HOST_RESOURCE_POOLS */
 export const HOST_TAGS = HOST_RESOURCE_POOLS;
 
+/**
+ * 主机分组树（无限层级）。
+ *
+ * 系统兜底分组「未分配主机组」恒为顶层且不给任何操作入口（不可编辑 / 移动 / 删除）。
+ * 其余分组可任意嵌套：父组行的计数是**子树汇总**，与流水线左栏同口径。
+ */
 export const HOST_GROUPS: HostGroup[] = [
   {
     id: UNASSIGNED_GROUP_ID,
@@ -153,11 +254,34 @@ export const HOST_GROUPS: HostGroup[] = [
     id: 'proxima',
     name: 'proxima',
     description: 'proxima 项目的构建与测试节点，测试 / 准生产环境共用。',
+    pipelineGroupIds: ['grp-pipe', 'grp-yaml'],
+  },
+  {
+    id: 'proxima-build',
+    name: 'proxima-构建',
+    parentId: 'proxima',
+    description: '只承接编译类任务，避免部署任务抢占构建节点。',
+    pipelineGroupIds: ['grp-pipe', 'grp-yaml'],
+  },
+  {
+    id: 'proxima-gpu',
+    name: 'proxima-GPU',
+    parentId: 'proxima',
+    description: 'GPU 节点，仅 GPU 构建与推理类流水线可用。',
+    pipelineGroupIds: ['grp-pipe'],
   },
   {
     id: 'repo',
     name: 'Gitee-Repo',
     description: 'Gitee-Repo 生产与准生产部署节点，承载正式发布任务。',
+    pipelineGroupIds: ['grp-prod-release', 'grp-ops'],
+  },
+  {
+    id: 'repo-prod',
+    name: 'Gitee-Repo-生产',
+    parentId: 'repo',
+    description: '生产环境专属节点，仅放行生产发布流水线。',
+    pipelineGroupIds: ['grp-prod-release'],
   },
 ];
 
@@ -165,9 +289,10 @@ export const HOSTS: Host[] = [
   {
     id: 'b2b3c4d5-e6f7-4890-a123-456789abcdef',
     name: 'repo-48.65',
-    online: true,
-    groupId: 'repo',
-    groupName: 'Gitee-Repo',
+    description: '生产发布主力节点，只接生产部署任务',
+    state: 'online',
+    groupId: 'repo-prod',
+    groupName: 'Gitee-Repo-生产',
     environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-prod', 'pool-deploy'],
@@ -178,7 +303,8 @@ export const HOSTS: Host[] = [
   {
     id: 'c3d4e5f6-a7b8-4901-b234-567890bcdef0',
     name: '192.168.48.49',
-    online: true,
+    description: 'Repo 环境通用节点，构建与部署共用',
+    state: 'online',
     groupId: 'repo',
     groupName: 'Gitee-Repo',
     environment: 'production',
@@ -191,7 +317,8 @@ export const HOSTS: Host[] = [
   {
     id: 'd4e5f6a7-b8c9-4012-c345-678901cdef01',
     name: 'proxima-node-01',
-    online: true,
+    description: 'proxima 测试主节点，承载冒烟与集成测试',
+    state: 'online',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'test',
@@ -204,7 +331,7 @@ export const HOSTS: Host[] = [
   {
     id: 'e5f6a7b8-c9d0-4123-d456-789012def012',
     name: 'proxima-node-02',
-    online: false,
+    state: 'offline',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'test',
@@ -217,7 +344,8 @@ export const HOSTS: Host[] = [
   {
     id: 'f6a7b8c9-d0e1-4234-e567-890123ef0123',
     name: 'scan-host-01',
-    online: true,
+    description: '海关环境扫描专用，CPU 密集任务集中在此',
+    state: 'online',
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
     environment: 'test',
@@ -230,7 +358,7 @@ export const HOSTS: Host[] = [
   {
     id: 'a7b8c9d0-e1f2-4345-f678-901234f01234',
     name: 'scan-host-02',
-    online: true,
+    state: 'online',
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
     environment: 'test',
@@ -243,7 +371,7 @@ export const HOSTS: Host[] = [
   {
     id: 'b8c9d0e1-f2a3-4456-a789-012345012345',
     name: 'proxima-node-03',
-    online: true,
+    state: 'online',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'staging',
@@ -256,7 +384,7 @@ export const HOSTS: Host[] = [
   {
     id: 'c9d0e1f2-a3b4-4567-b890-123456123456',
     name: 'proxima-node-04',
-    online: true,
+    state: 'online',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'staging',
@@ -269,7 +397,7 @@ export const HOSTS: Host[] = [
   {
     id: 'd0e1f2a3-b4c5-4678-c901-234567234567',
     name: 'repo-48.66',
-    online: false,
+    state: 'offline',
     groupId: 'repo',
     groupName: 'Gitee-Repo',
     environment: 'production',
@@ -282,7 +410,7 @@ export const HOSTS: Host[] = [
   {
     id: 'e1f2a3b4-c5d6-4789-d012-345678345678',
     name: 'repo-48.67',
-    online: true,
+    state: 'online',
     groupId: 'repo',
     groupName: 'Gitee-Repo',
     environment: 'production',
@@ -295,9 +423,10 @@ export const HOSTS: Host[] = [
   {
     id: 'f2a3b4c5-d6e7-4890-e123-456789456789',
     name: 'build-agent-01',
-    online: true,
-    groupId: 'proxima',
-    groupName: 'proxima',
+    description: '编译专用节点，避免部署任务抢占',
+    state: 'online',
+    groupId: 'proxima-build',
+    groupName: 'proxima-构建',
     environment: 'test',
     os: 'Ubuntu 20.04.6 LTS',
     poolIds: ['pool-ci', 'pool-scan'],
@@ -308,7 +437,7 @@ export const HOSTS: Host[] = [
   {
     id: 'a3b4c5d6-e7f8-4901-f234-567890567890',
     name: 'build-agent-02',
-    online: true,
+    state: 'online',
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
     environment: 'test',
@@ -321,9 +450,10 @@ export const HOSTS: Host[] = [
   {
     id: 'b4c5d6e7-f8a9-4012-a345-678901678901',
     name: 'deploy-node-01',
-    online: true,
-    groupId: 'repo',
-    groupName: 'Gitee-Repo',
+    description: '生产发布备用节点，与 repo-48.65 互备',
+    state: 'online',
+    groupId: 'repo-prod',
+    groupName: 'Gitee-Repo-生产',
     environment: 'production',
     os: 'CentOS Linux release 7.9.2009 (Core)',
     poolIds: ['pool-prod', 'pool-deploy', 'pool-ci'],
@@ -334,7 +464,7 @@ export const HOSTS: Host[] = [
   {
     id: 'c5d6e7f8-a9b0-4123-b456-789012789012',
     name: 'deploy-node-02',
-    online: false,
+    state: 'offline',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'test',
@@ -347,9 +477,10 @@ export const HOSTS: Host[] = [
   {
     id: 'd6e7f8a9-b0c1-4234-c567-890123890123',
     name: 'gpu-worker-01',
-    online: true,
-    groupId: 'proxima',
-    groupName: 'proxima',
+    description: 'GPU 构建节点，仅 GPU 推理与加速任务可用',
+    state: 'online',
+    groupId: 'proxima-gpu',
+    groupName: 'proxima-GPU',
     environment: 'staging',
     os: 'Ubuntu 22.04.3 LTS',
     poolIds: ['pool-gpu', 'pool-test'],
@@ -360,7 +491,7 @@ export const HOSTS: Host[] = [
   {
     id: 'e7f8a9b0-c1d2-4345-d678-901234901234',
     name: 'gpu-worker-02',
-    online: true,
+    state: 'online',
     groupId: 'scan',
     groupName: 'Scan海关环境主机组',
     environment: 'test',
@@ -373,7 +504,7 @@ export const HOSTS: Host[] = [
   {
     id: 'f8a9b0c1-d2e3-4456-e789-012345012346',
     name: 'staging-node-01',
-    online: true,
+    state: 'online',
     groupId: 'repo',
     groupName: 'Gitee-Repo',
     environment: 'staging',
@@ -407,4 +538,99 @@ export const getTagById = getPoolById;
 
 export function getPoolHostCount(poolId: string): number {
   return HOSTS.filter((h) => h.poolIds.includes(poolId)).length;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            分组树的读写辅助                                  */
+/* -------------------------------------------------------------------------- */
+
+/** 直属子分组（按分组清单顺序，不排序） */
+export function childGroupsOf(groups: HostGroup[], groupId: string): HostGroup[] {
+  return groups.filter((group) => group.parentId === groupId);
+}
+
+/** 顶层分组（「未分配主机组」由调用方决定是否排除，这里不替它做主） */
+export function rootGroupsOf(groups: HostGroup[]): HostGroup[] {
+  return groups.filter((group) => !group.parentId);
+}
+
+/**
+ * 子树汇总的主机数：分组行上的计数是「自己 + 全部子孙」的和，与流水线左栏同口径。
+ * 父组点进去能看到的行数必须等于这个数，否则徽章与列表张口就对不上。
+ */
+export function aggregateHostCounts(
+  groups: HostGroup[],
+  hosts: Host[],
+): Record<string, number> {
+  const direct = countHostsByGroup(hosts);
+  const childMap = new Map<string, string[]>();
+  for (const group of groups) {
+    if (!group.parentId) continue;
+    const list = childMap.get(group.parentId) ?? [];
+    list.push(group.id);
+    childMap.set(group.parentId, list);
+  }
+  const sumOf = (id: string): number => {
+    const self = direct[id] ?? 0;
+    const kids = childMap.get(id) ?? [];
+    return self + kids.reduce((acc, kid) => acc + sumOf(kid), 0);
+  };
+  const result: Record<string, number> = {};
+  for (const group of groups) result[group.id] = sumOf(group.id);
+  return result;
+}
+
+/** 某个分组自身 + 全部子孙的 id（用于「按分组筛主机」：父组要能列出子组的主机） */
+export function groupSubtreeIds(groups: HostGroup[], groupId: string): string[] {
+  const childMap = new Map<string, string[]>();
+  for (const group of groups) {
+    if (!group.parentId) continue;
+    const list = childMap.get(group.parentId) ?? [];
+    list.push(group.id);
+    childMap.set(group.parentId, list);
+  }
+  const ids: string[] = [];
+  const walk = (id: string) => {
+    ids.push(id);
+    for (const kid of childMap.get(id) ?? []) walk(kid);
+  };
+  walk(groupId);
+  return ids;
+}
+
+/**
+ * 能否把 `sourceId` 移到 `targetParentId` 下。
+ * 拦住三种情况：① 移到自己身上 ② 移到自己的子孙下（会把子树连成环）③ 系统兜底组不参与移动。
+ * 返回 `null` = 允许，返回字符串 = 拒绝原因（直接作为界面提示）。
+ */
+export function getMoveGroupBlockReason(
+  groups: HostGroup[],
+  sourceId: string,
+  targetParentId: string | null,
+): string | null {
+  if (sourceId === UNASSIGNED_GROUP_ID) return '「未分配主机组」是系统分组，不能移动';
+  if (targetParentId === UNASSIGNED_GROUP_ID) {
+    return '「未分配主机组」是系统兜底分组，不能作为上级';
+  }
+  if (targetParentId === sourceId) return '不能把分组移动到它自己下面';
+  if (targetParentId && groupSubtreeIds(groups, sourceId).includes(targetParentId)) {
+    return '不能移动到自己的子分组下';
+  }
+  return null;
+}
+
+/** 分组的完整路径（面包屑用，如「proxima / proxima-构建」） */
+export function groupPathLabel(groups: HostGroup[], groupId: string): string {
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const names: string[] = [];
+  const guard = new Set<string>();
+  let cursor: string | undefined = groupId;
+  while (cursor && !guard.has(cursor)) {
+    guard.add(cursor);
+    const node = byId.get(cursor);
+    if (!node) break;
+    names.unshift(node.name);
+    cursor = node.parentId;
+  }
+  return names.join(' / ');
 }

@@ -6,7 +6,7 @@
    ========================================================================== */
 
 .upgrade-reminder-root .ant-modal-container {
-  border-radius: 12px;
+  border-radius: var(--pipe-radius-lg);
   padding: 20px 24px 16px;
 }
 
@@ -33,17 +33,17 @@
   background: var(--pipe-blue-1);
   color: var(--pipe-primary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* --- 正文 --- */
 .upgrade-reminder__body {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
 }
 
 .upgrade-reminder__lead {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-gray-9);
 }
@@ -64,7 +64,7 @@
 
 .upgrade-reminder__section-title {
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-gray-10);
 }
@@ -72,7 +72,7 @@
 .upgrade-reminder__list {
   margin: 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 20px;
   color: var(--pipe-gray-9);
 }

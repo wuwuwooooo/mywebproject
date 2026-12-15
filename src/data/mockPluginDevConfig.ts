@@ -184,7 +184,10 @@ export interface PluginResourceSpec {
 }
 
 export interface PluginK8sRuntimeConfig {
-  cluster: string;
+  /*
+   * 这里刻意没有 cluster 字段：一个企业只接一个调度集群，插件版本不存集群名快照。
+   * 插件开发环境页只读展示当前集群，换集群在「资源管理 → 调度集群」改。
+   */
   baseImage: string;
   architectures: ('amd64' | 'arm64')[];
   workDir: string;
@@ -250,7 +253,6 @@ export const DEFAULT_CANCEL_CALLBACK_CONFIG: PluginCancelCallbackConfig = {
 };
 
 const DEFAULT_K8S: PluginK8sRuntimeConfig = {
-  cluster: '默认集群',
   baseImage: 'docker-hub.gitee.work/gitee-prod/ubuntu:plugin-20',
   architectures: ['amd64', 'arm64'],
   workDir: '/root/workspace',
@@ -371,7 +373,9 @@ function remoteSelectOptionConfig(): OptionConfig {
       url: 'https://pipe-api.example.com/api/v1/build/nodes?space=osc',
       headers: [
         { key: 'Content-Type', value: 'application/json' },
-        { key: 'Authorization', value: 'Bearer ${credential:cred_build}' },
+        { key: 'Authorization', value: 'Bearer ${osc_giteeCodeToken}' },
+        /* 目标系统要求请求头带操作人身份：直接引用操作人参数，平台在发请求时解析 */
+        { key: 'X-User', value: '${OPERATOR_USERNAME}' },
       ],
       body: '{ "spaceKey": "${spaceKey}", "arch": "amd64" }',
       labelPath: '$.data.list[*].label',
@@ -802,7 +806,6 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
       },
     ],
     k8sConfig: {
-      cluster: '默认集群',
       baseImage: 'docker-hub.gitee.work/gitee-prod/ubuntu:plugin-20',
       architectures: ['amd64', 'arm64'],
       workDir: '/root/workspace',
@@ -854,7 +857,6 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
       },
     ],
     k8sConfig: {
-      cluster: '默认集群',
       baseImage: 'maven:3.9-eclipse-temurin-17',
       architectures: ['amd64', 'arm64'],
       workDir: '/root/workspace',
@@ -872,7 +874,7 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
       url: 'https://test-platform.example.com/api/v1/tasks/${externalTaskId}/abort',
       headers: [
         { key: 'Content-Type', value: 'application/json' },
-        { key: 'Authorization', value: 'Bearer ${credential:cred_test_platform}' },
+        { key: 'Authorization', value: 'Bearer ${walkthrough_sonarToken}' },
       ],
       body: '{\n  "reason": "pipeline_canceled",\n  "operator": "${operator}"\n}',
       timeout: 15,
@@ -1041,6 +1043,240 @@ const DEV_CONFIG_STORE: Record<string, PluginDevConfig> = {
     ],
     resultTabs: [...DEFAULT_RESULT_TABS],
     steps: [],
+    k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: false,
+    callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  },
+  /**
+   * Rancher 对接：osc helm 部署。
+   *
+   * 表单四块，都是「部署到哪 + 部署什么」：
+   * 集群（候选取自当前编排人在 Rancher 上的权限）/ 命名空间（手填）/ Chart 路径（代码源目录）/
+   * Release 名。Chart 仓储地址不在这里填 —— 它由流水线已选定的代码源决定。
+   */
+  'v19-1': {
+    versionId: 'v19-1',
+    version: '1.0.0',
+    description: '把代码源目录里的 Helm Chart 部署到所选 Rancher 集群，按所选凭证托管的身份执行',
+    runtime: 'k8s',
+    configComponents: [
+      {
+        id: 'cmp_helm_cluster',
+        label: '集群',
+        name: 'cluster',
+        type: 'rancherCluster',
+        required: true,
+        description: '只列出你在 Rancher 上有权访问的集群',
+      },
+      {
+        /**
+         * 凭证字段的演示位：直选一条凭证就是「固定凭证」，写 ${{参数名}} 就是
+         * 「引用凭证类型参数」。两者共用同一个输入框，差别只在运行时能不能换。
+         * 这里的默认值是引用参数 DEPLOY_KEY —— 演示「换账号改一处参数」那条路。
+         */
+        id: 'cmp_helm_credential',
+        label: 'Rancher 凭证',
+        name: 'rancherCredential',
+        type: 'credential',
+        required: true,
+        placeholder: '选一条凭证，或写参数引用',
+        defaultValue: '${{DEPLOY_KEY}}',
+        description:
+          '凭证内容由「凭证管理」托管，这里只引用标识。写 ${{参数名}} 引用凭证类型参数即可运行时更换；也可直接选一条凭证固定使用',
+      },
+      {
+        id: 'cmp_helm_namespace',
+        label: '命名空间',
+        name: 'namespace',
+        type: 'input',
+        required: true,
+        placeholder: '如 order-service',
+        description: '部署目标命名空间；须已存在于所选集群中，平台不自动创建',
+      },
+      {
+        id: 'cmp_helm_chart_path',
+        label: 'Chart 路径',
+        name: 'chartPath',
+        type: 'input',
+        required: true,
+        placeholder: '如 deploy/charts/order-service',
+        description: '相对本流水线代码源根目录的 Chart 目录；Chart 仓储地址由流水线代码源决定',
+      },
+      {
+        id: 'cmp_helm_release',
+        label: 'Release 名',
+        name: 'releaseName',
+        type: 'input',
+        required: true,
+        placeholder: '如 order-service',
+        description: 'Helm release 名，同一集群同一命名空间内唯一；与已有 release 同名时按升级处理',
+      },
+      {
+        id: 'cmp_helm_values',
+        label: 'values 文件',
+        name: 'valuesFiles',
+        type: 'input',
+        required: false,
+        placeholder: '如 deploy/charts/order-service/values-prod.yaml',
+        description:
+          '多个文件用英文逗号分隔，按顺序覆盖 Chart 自带 values；留空表示只用 Chart 默认值',
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_helm_result_title', label: '部署结果', name: 'result_title', type: 'title', required: false },
+      {
+        id: 'cmp_helm_result_html',
+        label: '部署结论',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [
+      {
+        id: 'step_helm_deploy',
+        type: 'custom',
+        name: '在 Rancher 上执行 helm 升级',
+        description: '按凭证托管身份登录 Rancher，对所选集群执行 helm upgrade --install',
+        language: 'shell',
+        command:
+          '# 平台按所选凭证托管身份登录 Rancher；脚本里不出现任何凭证\nhelm upgrade --install ${releaseName} ${chartPath} \\\n  --namespace ${namespace} --create-namespace=false \\\n  -f ${valuesFiles} --wait --timeout 10m',
+      },
+    ],
+    k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
+    hostConfig: { ...DEFAULT_HOST },
+    callbackEnabled: false,
+    callbackScript: '',
+    cancelCallbackEnabled: false,
+    cancelCallbackConfig: { ...DEFAULT_CANCEL_CALLBACK_CONFIG },
+  },
+  /**
+   * Rancher 对接：osc k8s 部署。
+   *
+   * 形态是「新建或更新工作负载」：选集群、填命名空间与工作负载名，
+   * 再给镜像、副本数与容器端口。已有同名工作负载时按更新处理（滚动更新），
+   * 不存在时创建。刻意不做 YAML 清单粘贴 —— 那等于把 kubectl 塞进表单。
+   */
+  'v20-1': {
+    versionId: 'v20-1',
+    version: '1.0.0',
+    description: '新建或更新所选 Rancher 集群里的工作负载，按所选凭证托管的身份执行',
+    runtime: 'k8s',
+    configComponents: [
+      {
+        id: 'cmp_k8s_cluster',
+        label: '集群',
+        name: 'cluster',
+        type: 'rancherCluster',
+        required: true,
+        description: '只列出你在 Rancher 上有权访问的集群',
+      },
+      {
+        /**
+         * 与 helm 部署同样的凭证位，默认值改成直选一条固定凭证 ——
+         * 两个部署插件一个演示「引用参数」、一个演示「固定凭证」，
+         * 两条路径的差别在界面上能直接对着看。
+         */
+        id: 'cmp_k8s_credential',
+        label: 'Rancher 凭证',
+        name: 'rancherCredential',
+        type: 'credential',
+        required: true,
+        placeholder: '选一条凭证，或写参数引用',
+        defaultValue: 'osc_prodDeployKey',
+        description:
+          '凭证内容由「凭证管理」托管，这里只引用标识。固定使用这一条凭证、运行时不可更换；要按人换账号请改成写 ${{参数名}} 引用凭证类型参数',
+      },
+      {
+        id: 'cmp_k8s_namespace',
+        label: '命名空间',
+        name: 'namespace',
+        type: 'input',
+        required: true,
+        placeholder: '如 payment-service',
+        description: '工作负载所在命名空间；须已存在于所选集群中，平台不自动创建',
+      },
+      {
+        id: 'cmp_k8s_workload_kind',
+        label: '工作负载类型',
+        name: 'workloadKind',
+        type: 'radio',
+        required: true,
+        defaultValue: 'Deployment',
+        optionConfig: createDefaultOptionConfig({
+          options: [
+            { label: 'Deployment', value: 'Deployment' },
+            { label: 'StatefulSet', value: 'StatefulSet' },
+          ],
+        }),
+        description: '本期只支持无状态与有状态两类；DaemonSet 按节点铺开，不按副本数滚动，不在本期范围',
+      },
+      {
+        id: 'cmp_k8s_workload_name',
+        label: '工作负载名',
+        name: 'workloadName',
+        type: 'input',
+        required: true,
+        placeholder: '如 payment-api',
+        description: '已存在则更新镜像与副本数并触发滚动更新；不存在则按这些参数新建',
+      },
+      {
+        id: 'cmp_k8s_image',
+        label: '镜像',
+        name: 'image',
+        type: 'input',
+        required: true,
+        placeholder: '如 registry.osc.internal/payment-api:3.4.0',
+        description: '完整镜像地址含 tag；用 latest 时平台不拦，但日志会提示无法定位版本',
+      },
+      {
+        id: 'cmp_k8s_replicas',
+        label: '副本数',
+        name: 'replicas',
+        type: 'input',
+        required: true,
+        defaultValue: '2',
+        placeholder: '如 2',
+        description: '更新已有工作负载时以这里填的值为准，不会增量叠加',
+      },
+      {
+        id: 'cmp_k8s_port',
+        label: '容器端口',
+        name: 'containerPort',
+        type: 'input',
+        required: false,
+        placeholder: '如 8080',
+        description: '仅新建工作负载时使用；更新已有工作负载时忽略，沿用集群里的现有配置',
+      },
+    ],
+    resultComponents: [
+      { id: 'cmp_k8s_result_title', label: '部署结果', name: 'result_title', type: 'title', required: false },
+      {
+        id: 'cmp_k8s_result_html',
+        label: '部署结论',
+        name: 'value',
+        type: 'customHtml',
+        required: false,
+        defaultValue: '${value}',
+      },
+    ],
+    resultTabs: [...DEFAULT_RESULT_TABS],
+    steps: [
+      {
+        id: 'step_k8s_apply',
+        type: 'custom',
+        name: '在 Rancher 上应用工作负载',
+        description: '按凭证托管身份登录 Rancher，创建或更新工作负载并等待副本就绪',
+        language: 'shell',
+        command:
+          '# 平台按所选凭证托管身份登录 Rancher；脚本里不出现任何凭证\nrancher kubectl -n ${namespace} set image ${workloadKind}/${workloadName} \\\n  ${workloadName}=${image}\nrancher kubectl -n ${namespace} scale ${workloadKind}/${workloadName} --replicas=${replicas}',
+      },
+    ],
     k8sConfig: { ...DEFAULT_K8S, resourceSpecs: [...DEFAULT_K8S.resourceSpecs] },
     hostConfig: { ...DEFAULT_HOST },
     callbackEnabled: false,

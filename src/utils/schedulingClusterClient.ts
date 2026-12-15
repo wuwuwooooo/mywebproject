@@ -15,7 +15,7 @@ export class SchedulingClusterError extends Error {
 export interface SchedulingClusterTestResult {
   /** 成功摘要，如「连接成功，集群版本 v1.29.3，可调度节点 12 个」 */
   message: string;
-  /** 探测到的可调度节点数，写回列表负载展示 */
+  /** 探测到的可调度节点数，随测试结论一并提示 */
   nodes: number;
   load: number;
 }

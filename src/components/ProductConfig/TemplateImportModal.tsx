@@ -103,7 +103,7 @@ export function TemplateImportModal({
   );
 
   return (
-    <Modal
+    <Modal centered
       open={open}
       onCancel={() => {
         if (importing) return;

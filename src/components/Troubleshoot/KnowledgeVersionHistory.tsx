@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { PipelineKnowledgeRecord, KnowledgeVersion } from '../../data/pipelineKnowledgeStore';
 import { getKnowledgeVersions } from '../../data/pipelineKnowledgeStore';
-import { KnowledgeVersionSnapshotModal } from './KnowledgeVersionSnapshotModal';
+import { KnowledgeVersionSnapshotDrawer } from './KnowledgeVersionSnapshotDrawer';
 
 interface KnowledgeVersionHistoryProps {
   record: PipelineKnowledgeRecord | null;
@@ -95,7 +95,7 @@ export function KnowledgeVersionHistory({ record, onBack }: KnowledgeVersionHist
         pagination={false}
       />
 
-      <KnowledgeVersionSnapshotModal
+      <KnowledgeVersionSnapshotDrawer
         version={snapshotVersion}
         onClose={() => setSnapshotVersion(null)}
       />

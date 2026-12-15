@@ -1,5 +1,6 @@
-import { Button, Popconfirm } from 'antd';
+import { Button } from 'antd';
 import { DeleteOutlined, MessageOutlined, PlusOutlined } from '@ant-design/icons';
+import { PipeConfirm } from '../Shared/PipeConfirm';
 import { CURRENT_USER } from '../../data/mockCurrentUser';
 import {
   formatConversationTime,
@@ -71,12 +72,11 @@ export function PipeAiSessionSidebar({
                           </span>
                         </span>
                       </button>
-                      <Popconfirm
+                      <PipeConfirm
                         title="删除该会话？"
                         description="删除后不可恢复"
-                        okText="删除"
-                        cancelText="取消"
-                        okButtonProps={{ danger: true }}
+                        okText="删除会话"
+                        danger
                         onConfirm={() => onDelete(item.id)}
                       >
                         <button
@@ -87,7 +87,7 @@ export function PipeAiSessionSidebar({
                         >
                           <DeleteOutlined />
                         </button>
-                      </Popconfirm>
+                      </PipeConfirm>
                     </li>
                   );
                 })}

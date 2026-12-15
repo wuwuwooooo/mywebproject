@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Drawer, Dropdown, Empty, Popover, Segmented, Space, Tabs, Tag, message } from 'antd';
+import { Button, Dropdown, Empty, Popover, Segmented, Space, Tabs, Tag, message } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -38,7 +38,9 @@ import { PipelineRunGraphView } from './PipelineRunGraphView';
 import { PipelineRunDevtoolPanel } from './PipelineRunDevtoolPanel';
 import { PipelineRunHistoryTable } from './PipelineRunHistoryTable';
 import { getPipelineVersions } from '../../data/mockPipelineVersions';
+import { PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS } from '../../data/mockPipelineGlobalVariables';
 import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 interface PipelineVisualRunPageProps {
   pipeline: PipelineItem;
@@ -451,7 +453,7 @@ export function PipelineVisualRunPage({
         ]}
       />
 
-      <Drawer open={statsDrawer !== null} onClose={() => setStatsDrawer(null)} width={640} title={drawerTitle}>
+      <PipeDrawer open={statsDrawer !== null} onClose={() => setStatsDrawer(null)} tier="detail" title={drawerTitle}>
         {statsDrawer === 'params' &&
           (paramCount === 0 ? (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该流水线未配置全局参数" />
@@ -462,7 +464,7 @@ export function PipelineVisualRunPage({
                   <div className="pipeline-visual-run__param-head">
                     <span className="pipeline-visual-run__param-name">{v.name}</span>
                     <Tag className="pipeline-visual-run__param-tag">
-                      {v.type === 'multiSelect' ? '多选' : v.type === 'select' ? '单选' : v.type === 'textarea' ? '多行文本' : '文本'}
+                      {PIPELINE_GLOBAL_VARIABLE_TYPE_LABELS[v.type]}
                     </Tag>
                     {v.required && <Tag className="pipeline-visual-run__param-tag">必填</Tag>}
                     {v.encrypted && <Tag className="pipeline-visual-run__param-tag">加密存储</Tag>}
@@ -498,7 +500,7 @@ export function PipelineVisualRunPage({
             ))}
           </div>
         )}
-      </Drawer>
+      </PipeDrawer>
 
       {activeSubTab === 'latest' && (
         <>

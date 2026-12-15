@@ -25,6 +25,8 @@ import type {
 } from '../../data/mockPluginDevConfig';
 import { PLUGIN_RUNTIME_CARDS } from '../../data/mockPluginDevConfig';
 import type { PluginRuntime } from '../../data/mockPlugins';
+import { SCHEDULING_CLUSTER_STATUS_LABELS } from '../../data/pipelineSchedulingClusters';
+import { useSchedulingCluster } from '../../utils/schedulingClusterStore';
 
 const ARCH_OPTIONS: { value: 'amd64' | 'arm64'; label: string }[] = [
   { value: 'amd64', label: 'amd64（默认调度架构）' },
@@ -78,6 +80,14 @@ export function PluginDevEnvironmentConfig({
   readonly,
 }: PluginDevEnvironmentConfigProps) {
   const archSelection = config.k8sConfig.architectures;
+
+  /**
+   * 集群来自「资源管理 → 调度集群」。
+   * 一个企业只接一个调度集群，所以这里只**只读展示**那个集群名，不给下拉——
+   * 只有一个选项的下拉，看着能选其实没得选，还会让人以为插件可以指定别的集群。
+   * 插件不存集群名：集群改名或更换后，展示自然跟着 store 走，不会留下过期快照。
+   */
+  const cluster = useSchedulingCluster();
 
   const updateK8s = (patch: Partial<PluginK8sRuntimeConfig>) => {
     if (readonly) return;
@@ -170,12 +180,23 @@ export function PluginDevEnvironmentConfig({
         <Form layout="vertical" className="plugin-dev-env__form" disabled={readonly}>
           {config.runtime === 'k8s' && (
             <>
-              <Form.Item label={<RequiredLabel>调度集群</RequiredLabel>} required>
-                <Select
-                  value={config.k8sConfig.cluster}
-                  options={[{ value: '默认集群', label: '默认集群' }]}
-                  onChange={(v) => updateK8s({ cluster: v })}
-                />
+              {/* 只读展示，不写进 config：集群是平台级配置，插件版本不存集群名快照 */}
+              <Form.Item
+                label={
+                  <LabelWithTip
+                    label="调度集群"
+                    tip="一个企业只接一个调度集群，执行该插件的任务都在这里显示的集群上运行；要换集群请到「资源管理 → 调度集群」修改，插件侧不单独指定"
+                  />
+                }
+              >
+                <div className="plugin-dev-env__readonly-value">
+                  <span className="plugin-dev-env__readonly-name">{cluster.name}</span>
+                  <span
+                    className={`plugin-dev-env__readonly-status plugin-dev-env__readonly-status--${cluster.status}`}
+                  >
+                    {SCHEDULING_CLUSTER_STATUS_LABELS[cluster.status]}
+                  </span>
+                </div>
               </Form.Item>
               <Form.Item
                 label={

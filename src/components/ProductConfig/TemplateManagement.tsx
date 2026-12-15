@@ -14,9 +14,8 @@ import {
 } from 'antd';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { DeleteConfirmModal } from '../Shared/DeleteConfirmModal';
 import {
-  ExclamationCircleFilled,
-  ExportOutlined,
   ImportOutlined,
   InfoCircleOutlined,
   MoreOutlined,
@@ -31,6 +30,7 @@ import {
   type PipelineTemplateScope,
 } from '../../data/mockPipelineTemplates';
 import { listTemplatePipelineRefs } from '../../data/mockTemplatePipelineRefs';
+import { getTemplateCategoryName, setTemplateCategory } from '../../data/mockTaxonomies';
 import { createTemplateExportPayload, downloadTextFile } from '../../data/pipelineTemplateTransfer';
 import { TemplateDetailDrawer } from './TemplateDetailDrawer';
 import { TemplateEditModal, type TemplateEditValues } from './TemplateEditModal';
@@ -89,6 +89,8 @@ export function TemplateManagement() {
 
   /* 查看抽屉（点模板名称进入） */
   const [detailTemplate, setDetailTemplate] = useState<PipelineTemplate | null>(null);
+  /** 待删除的模板：删除不可恢复，且引用它的流水线会失去跟随 → 双重保险弹窗 */
+  const [pendingDelete, setPendingDelete] = useState<PipelineTemplate | null>(null);
 
   /* 编辑弹窗 */
   const [editingTemplate, setEditingTemplate] = useState<PipelineTemplate | null>(null);
@@ -172,6 +174,9 @@ export function TemplateManagement() {
       permission: values.permission,
       updatedAt: nowText(),
     });
+    /* 分类归属写回字典：分类页的引用数要跟着变，不能只改本地副本 */
+    setTemplateCategory(editingTemplate.id, values.categoryCode || undefined);
+    setTemplates((prev) => [...prev]);
     setEditingTemplate(null);
     message.success(`已保存模板「${values.name}」`);
   };
@@ -206,30 +211,9 @@ export function TemplateManagement() {
     message.success(`已复制为「${candidate}」`);
   };
 
-  /** 删除：二次确认，讲清对引用方的影响 */
+  /** 删除：双重保险（输入模板名才解锁），后果讲清对引用方的影响 */
   const handleDelete = (record: PipelineTemplate) => {
-    Modal.confirm({
-      title: '确认删除该模板？',
-      icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-danger)' }} />,
-      content: (
-        <div className="template-management__delete-content">
-          <p className="template-management__delete-lead">删除后引用该模板的流水线将不再跟随模板配置。</p>
-          <p className="template-management__delete-name">
-            模板：<b>{record.name}</b>
-          </p>
-        </div>
-      ),
-      okText: '确认删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: () => {
-        setTemplates((prev) => prev.filter((template) => template.id !== record.id));
-        setSelectedRowKeys((prev) => prev.filter((key) => key !== record.id));
-        setDetailTemplate((prev) => (prev && prev.id === record.id ? null : prev));
-        setRefsTemplate((prev) => (prev && prev.id === record.id ? null : prev));
-        message.success(`已删除模板「${record.name}」`);
-      },
-    });
+    setPendingDelete(record);
   };
 
   /** 同步到流水线：确认后更新该模板的最近下发时间 */
@@ -306,6 +290,19 @@ export function TemplateManagement() {
           </span>
         </div>
       ),
+    },
+    {
+      title: '模板分类',
+      key: 'category',
+      width: 120,
+      render: (_, record) => {
+        const name = getTemplateCategoryName(record.id);
+        return name === '未分类' ? (
+          <span className="template-management__muted">{name}</span>
+        ) : (
+          <span className="template-management__category">{name}</span>
+        );
+      },
     },
     {
       title: '模板权限',
@@ -432,17 +429,16 @@ export function TemplateManagement() {
 
         {selectedRowKeys.length > 0 ? (
           <div className="template-management__batch">
+            {/* 文案与流水线批量条同口径：已选 N 项，数字用主色强调 */}
             <span className="template-management__batch-count">
-              已选择 <strong>{selectedRowKeys.length}</strong> 个模板
+              已选 <strong>{selectedRowKeys.length}</strong> 项
             </span>
-            <Button
-              type="primary"
-              icon={<ExportOutlined />}
-              onClick={() => openExport(selectedTemplates)}
-            >
-              导出（{selectedRowKeys.length}）
+            {/* 弹性占位：把「取消选择」推到最右，与流水线批量条一致 */}
+            <span className="template-management__batch-gap" />
+            <Button type="link" size="small" onClick={() => openExport(selectedTemplates)}>
+              批量导出
             </Button>
-            <Button type="link" onClick={() => setSelectedRowKeys([])}>
+            <Button type="text" size="small" onClick={() => setSelectedRowKeys([])}>
               取消选择
             </Button>
           </div>
@@ -511,7 +507,7 @@ export function TemplateManagement() {
       />
 
       {/* 同步到流水线：二次确认（宽 480，轻确认档位），把「覆盖什么、影响几条」写清 */}
-      <Modal
+      <Modal centered
         open={syncTemplate != null}
         title="同步到流水线"
         width={480}
@@ -539,6 +535,27 @@ export function TemplateManagement() {
         onCancel={() => setImportOpen(false)}
         onImported={handleImported}
       />
+
+      <DeleteConfirmModal
+        open={pendingDelete !== null}
+        title="删除模板"
+        targetName={pendingDelete?.name ?? ''}
+        confirmText="删除模板"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          if (!target) return;
+          setTemplates((prev) => prev.filter((template) => template.id !== target.id));
+          setSelectedRowKeys((prev) => prev.filter((key) => key !== target.id));
+          setDetailTemplate((prev) => (prev && prev.id === target.id ? null : prev));
+          setRefsTemplate((prev) => (prev && prev.id === target.id ? null : prev));
+          message.success(`已删除模板「${target.name}」`);
+          setPendingDelete(null);
+        }}
+      >
+        <p>删除后引用该模板的流水线将不再跟随模板配置。</p>
+        <p>已经按模板创建出来的流水线不会被删除，但之后模板的变更不再下发。</p>
+      </DeleteConfirmModal>
     </div>
   );
 }

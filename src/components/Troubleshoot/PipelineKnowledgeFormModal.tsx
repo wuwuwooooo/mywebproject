@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Form, Input, Modal, Select, message } from 'antd';
 import type { CustomKnowledgeInput, PipelineKnowledgeRecord } from '../../data/pipelineKnowledgeStore';
 import { PLUGINS } from '../../data/mockPlugins';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PipelineKnowledgeFormModalProps {
   open: boolean;
@@ -73,15 +74,15 @@ export function PipelineKnowledgeFormModal({
   };
 
   return (
-    <Modal
+    <Modal centered
       title={isEdit ? '编辑知识' : '新增知识'}
       open={open}
       onCancel={onCancel}
       onOk={() => void handleOk()}
       confirmLoading={saving}
       okText={isEdit ? '保存' : '创建'}
-      width={640}
-      destroyOnClose
+      width={MODAL_WIDTH.form}
+      destroyOnHidden
     >
       <Form form={form} layout="vertical" className="ai-knowledge-audit__form">
         <Form.Item

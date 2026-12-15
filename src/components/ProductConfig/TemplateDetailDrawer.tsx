@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, Drawer, Tooltip } from 'antd';
+import { Alert, Button, Tooltip } from 'antd';
 import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import {
   STAGE_EXECUTION_MODE_LABELS,
@@ -17,6 +17,7 @@ import {
   type TemplateGlobalParameter,
 } from '../../data/mockPipelineTemplates';
 import '../../styles/templateManagement.css';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 interface TemplateDetailDrawerProps {
   /** null = 关闭 */
@@ -195,10 +196,10 @@ export function TemplateDetailDrawer({ template, onClose }: TemplateDetailDrawer
   const taskCount = template ? countTemplateTasks(template) : 0;
 
   return (
-    <Drawer
+    <PipeDrawer
       open={template != null}
       onClose={onClose}
-      width={720}
+      tier="detail"
       destroyOnHidden
       className="template-detail-drawer"
       title={
@@ -340,6 +341,6 @@ export function TemplateDetailDrawer({ template, onClose }: TemplateDetailDrawer
           </section>
         </div>
       ) : null}
-    </Drawer>
+    </PipeDrawer>
   );
 }

@@ -44,6 +44,11 @@ import { PipelineConfigPage } from './PipelineConfigPage';
 import { PipelineVisualRunPage } from './PipelineVisualRunPage';
 import { PipelineRunModal } from './PipelineRunModal';
 import type { RunConfirmPayload } from './PipelineRunModal';
+import {
+  describeSelection,
+  getPipelineRunSources,
+  type RunSourceSelection,
+} from '../../data/mockPipelineRunSources';
 import { getPipeAiPipelines, subscribePipeAiAssets } from '../../data/pipeAiAssetRegistry';
 import type { PipeAiPipelineEditRequest, PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 import {
@@ -87,6 +92,17 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   const [permissionConfigs, setPermissionConfigs] = useState<
     Record<string, PipelineGroupPermissionConfig>
   >(MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS);
+
+  /** 流水线级权限配置（「流水线级也能脱离继承」）：键是流水线 id */
+  const [pipelinePermissionConfigs, setPipelinePermissionConfigs] = useState<
+    Record<string, PipelineGroupPermissionConfig>
+  >({});
+  /** 当前打开权限管理的流水线 */
+  const [permissionPipeline, setPermissionPipeline] = useState<{
+    id: string;
+    name: string;
+    groupId?: string;
+  } | null>(null);
   const [permissionGroupId, setPermissionGroupId] = useState<string | null>(null);
   /** 「使用模板创建」弹窗 */
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -395,25 +411,42 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
     setRunTarget(pipeline);
   };
 
-  const handleRunConfirm = ({ overrides, patchset }: RunConfirmPayload) => {
+  const handleRunConfirm = ({ sources, overrides }: RunConfirmPayload) => {
     const target = runTarget;
     setRunTarget(null);
     if (!target) return;
     const overriddenCount = Object.keys(overrides).length;
-    if (patchset) {
-      // 手动指定补丁集：把变更号与补丁集号写进提示，让用户确认跑的是哪一版
-      message.success(
-        `已按补丁集发起执行「${target.name}」（变更 #${patchset.change.number} · 补丁集 ${patchset.patchSet.number}${
-          patchset.writeVote ? ' · 结论将回写' : ' · 不回写评审单'
-        }）`,
-      );
-    } else {
-      message.success(
-        overriddenCount > 0
-          ? `已按运行参数发起执行「${target.name}」（覆盖 ${overriddenCount} 项）`
-          : `已发起执行「${target.name}」`,
-      );
-    }
+    const runSources = getPipelineRunSources(target);
+    const integrated = sources.filter((s) => s.integrated);
+    const skipped = sources.length - integrated.length;
+
+    /*
+     * 提示里要把「跑了哪个版本」写出来：多源流水线只报「已发起执行」等于什么没说。
+     * 单源流水线列全部物料；多源只列前两个再补总数，否则提示会长到盖住页面。
+     */
+    const materialOf = (selection: RunSourceSelection) => {
+      const source = runSources.find((item) => item.id === selection.sourceId);
+      if (!source) return undefined;
+      // 物料候选取不到时 describeSelection 会给空串，别拼成「源名（）」
+      const material = describeSelection(source, selection);
+      return material ? `${source.name}（${material}）` : undefined;
+    };
+    const integratedText = integrated
+      .map((selection) => materialOf(selection))
+      .filter((text): text is string => Boolean(text));
+    const materialText =
+      integratedText.length <= 2
+        ? integratedText.join('、')
+        : `${integratedText.slice(0, 2).join('、')} 等 ${integratedText.length} 个源`;
+
+    const parts: string[] = [];
+    if (materialText) parts.push(materialText);
+    if (skipped > 0) parts.push(`${skipped} 个源不集成`);
+    if (overriddenCount > 0) parts.push(`覆盖 ${overriddenCount} 项参数`);
+
+    message.success(
+      `已发起执行「${target.name}」${parts.length > 0 ? `（${parts.join(' · ')}）` : ''}`,
+    );
     // 有运行记录才跳转到运行详情，否则留在列表（新建流水线尚无记录）
     if (target.configMode === 'visual' && target.lastRunStatus !== 'idle') {
       setView({ type: 'run', pipelineId: target.id });
@@ -505,6 +538,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
         pinnedCount={pinnedCount}
         allCount={allCount}
         onOpenGroupPermission={setPermissionGroupId}
+        permissionConfigs={permissionConfigs}
       />
       <div className="pipeline">
         <div className="pipeline__main">
@@ -553,7 +587,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
           {/*
             层1：视图（保存的查询）。
             切换器用家族定稿组件 .view-toggle（global.css，来自 skill 的 tokens-and-stack）：
-            淡紫胶囊按钮组、无轨道、无分隔线。
+            淡蓝胶囊按钮组、无轨道、无分隔线。
             原先自绘的下划线 tab 条自带一条通栏下边框，在工具条上方多出一条没有语义的横线——
             视图切换只需要「选中在哪一项」，不需要再画一条线把内容区切开。
             计数实时派生、紧跟标签之后，不另起徽标。
@@ -584,7 +618,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
             </div>
           </div>
 
-          {/* 层3：工具条（搜索 + 条件 + 计数 + 清空） */}
+          {/* 层3：工具条（搜索 + 条件 + 清空；条数只由分页器给出） */}
           <div className="pipeline__filter-section">
             <PipelineListFilter
               keyword={keyword}
@@ -600,7 +634,6 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
               onTriggerFilterChange={(v) => { setTriggerFilter(v); setCurrentPage(1); }}
               onSourceRepoFilterChange={(v) => { setSourceRepoFilter(v); setCurrentPage(1); }}
               onReset={handleResetFilters}
-              total={filteredPipelines.length}
             />
           </div>
 
@@ -623,6 +656,16 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
              * 配置历史和运行历史是两件事——刚改坏的流水线往往一次都没跑过，
              * 恰恰最需要回滚，所以这个入口不能挂在运行页后面。
              */
+            customPermissionPipelineIds={Object.entries(pipelinePermissionConfigs)
+              .filter(([, config]) => config.mode === 'custom')
+              .map(([id]) => id)}
+            onOpenPermission={(pipeline) =>
+              setPermissionPipeline({
+                id: pipeline.id,
+                name: pipeline.name,
+                groupId: pipeline.groupId,
+              })
+            }
             onOpenVersions={(pipeline) =>
               setView({
                 type: 'config',
@@ -656,10 +699,21 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       <PipelineRunModal
         open={runTarget != null}
         pipeline={runTarget ?? undefined}
-        gerritSource={runTarget?.sourceKind === 'gerrit'}
-        voteEnabled={runTarget?.sourceKind === 'gerrit'}
         onCancel={() => setRunTarget(null)}
         onConfirm={handleRunConfirm}
+      />
+
+      <PipelineGroupPermissionDrawer
+        key={permissionPipeline?.id ?? 'none-pipeline'}
+        groupId={null}
+        pipeline={permissionPipeline}
+        configs={pipelinePermissionConfigs}
+        groupConfigs={permissionConfigs}
+        onClose={() => setPermissionPipeline(null)}
+        onSave={(subjectId, config) => {
+          setPipelinePermissionConfigs((prev) => ({ ...prev, [subjectId]: config }));
+          setPermissionPipeline(null);
+        }}
       />
 
       <PipelineGroupPermissionDrawer

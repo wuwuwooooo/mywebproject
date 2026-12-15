@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Form, Input, Modal, Select } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Form, Input, Modal, Select, Space, message } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import type { PluginCategory, PluginItem } from '../../data/mockPlugins';
+import { addDictionaryItem, listEnabledDictionary } from '../../data/mockTaxonomies';
 import {
   generatePluginIdentifier,
   getPluginIconText,
   getRandomIconColor,
-  PLUGIN_CATEGORY_OPTIONS,
   validatePluginDescription,
   validatePluginIdentifier,
   validatePluginName,
 } from '../../utils/pluginUtils';
 import { createDefaultPermissionConfig } from '../../utils/pluginPermissionUtils';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 export interface PluginCreateFormValues {
   name: string;
@@ -34,6 +36,42 @@ export function PluginCreateModal({
 }: PluginCreateModalProps) {
   const [form] = Form.useForm<PluginCreateFormValues>();
   const [identifierTouched, setIdentifierTouched] = useState(false);
+  /* 就地新建分类的轻量输入：不跳页，建完直接回填到当前表单 */
+  const [newCategoryOpen, setNewCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [categoryVersion, setCategoryVersion] = useState(0);
+
+  const categoryOptions = useMemo(
+    () =>
+      listEnabledDictionary('pluginCategory').map((item) => ({
+        value: item.code,
+        label: item.name,
+      })),
+    // categoryVersion 仅用于新建分类后强制重算选项
+    [categoryVersion],
+  );
+
+  const handleCreateCategory = () => {
+    const name = newCategoryName.trim();
+    if (!name) {
+      message.warning('请输入分类名称');
+      return;
+    }
+    const exists = listEnabledDictionary('pluginCategory').some(
+      (item) => item.name.trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (exists) {
+      message.warning(`分类「${name}」已存在，可直接从下拉里选择`);
+      return;
+    }
+    const code = `ext_${Date.now().toString(36)}`;
+    addDictionaryItem('pluginCategory', { name, code, description: '', sort: 999 });
+    form.setFieldValue('category', code);
+    setNewCategoryName('');
+    setNewCategoryOpen(false);
+    setCategoryVersion((v) => v + 1);
+    message.success(`分类「${name}」已创建并选用，同时已写入分类字典`);
+  };
 
   useEffect(() => {
     if (open) {
@@ -77,15 +115,15 @@ export function PluginCreateModal({
   };
 
   return (
-    <Modal
+    <Modal centered
       title="新增插件"
       open={open}
       onCancel={onCancel}
       onOk={handleSubmit}
       okText="保存并前往配置"
       cancelText="取消"
-      destroyOnClose
-      width={520}
+      destroyOnHidden
+      width={MODAL_WIDTH.form}
     >
       <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
         <Form.Item
@@ -111,13 +149,51 @@ export function PluginCreateModal({
             onChange={() => setIdentifierTouched(true)}
           />
         </Form.Item>
-        <Form.Item
-          label="插件分类"
-          name="category"
-          rules={[{ required: true, message: '请选择插件分类' }]}
-        >
-          <Select placeholder="请选择插件分类" options={PLUGIN_CATEGORY_OPTIONS} />
+        <Form.Item label="插件分类" required>
+          <Space.Compact style={{ width: '100%' }}>
+            <Form.Item
+              name="category"
+              noStyle
+              rules={[{ required: true, message: '请选择插件分类' }]}
+            >
+              <Select
+                style={{ width: '100%' }}
+                placeholder="请选择插件分类"
+                options={categoryOptions}
+              />
+            </Form.Item>
+            <Button
+              icon={<PlusOutlined />}
+              onClick={() => setNewCategoryOpen((v) => !v)}
+              title="新建分类"
+            >
+              新建
+            </Button>
+          </Space.Compact>
+          <div className="plugin-create__category-hint">
+            分类取自「系统设置 → 分类与标签」的插件分类字典，新建项会回写该页。
+          </div>
         </Form.Item>
+
+        {newCategoryOpen ? (
+          <div className="plugin-create__new-category">
+            <Space.Compact style={{ width: '100%' }}>
+              <Input
+                placeholder="新分类名称，如：性能压测"
+                value={newCategoryName}
+                maxLength={16}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                onPressEnter={handleCreateCategory}
+              />
+              <Button type="primary" onClick={handleCreateCategory}>
+                创建并选用
+              </Button>
+            </Space.Compact>
+            <div className="plugin-create__category-hint">
+              编码由系统生成，创建后不可修改；重名会拦截，避免同义分类分裂。
+            </div>
+          </div>
+        ) : null}
         <Form.Item
           label="插件简介"
           name="description"

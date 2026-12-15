@@ -139,7 +139,7 @@ export function PluginAiAssistantPage({
         id: workingId,
         role: 'assistant',
         kind: 'working',
-        content: '正在根据您的描述生成插件配置…',
+        content: '正在根据描述生成插件配置…',
         steps: [],
       });
       setProcessing(true);
@@ -241,7 +241,7 @@ export function PluginAiAssistantPage({
         return;
       }
       if (trimmed.length < 8) {
-        message.warning('请至少用 8 个字描述您想创建的插件');
+        message.warning('请至少用 8 个字描述要创建的插件');
         return;
       }
       const userMsg = { id: createMessageId(), role: 'user' as const, content: trimmed };
@@ -267,7 +267,7 @@ export function PluginAiAssistantPage({
       id: workingId,
       role: 'assistant',
       kind: 'working',
-      content: '正在处理您的修改请求…',
+      content: '正在处理修改请求…',
       steps: [],
     });
 
@@ -546,10 +546,10 @@ export function PluginAiAssistantPage({
               className="plugin-ai-assistant__input"
               placeholder={
                 canStartCreate
-                  ? '描述您想创建的插件，例如 HTTP API 调用、表单字段与执行步骤…'
+                  ? '描述想创建的插件，例如 HTTP API 调用、表单字段与执行步骤…'
                   : awaitingIdentifierConfirm
                     ? '修改插件标识，例如：标识改为 maven_custom_build'
-                    : '描述您希望调整的内容，Enter 发送，Shift+Enter 换行'
+                    : '描述希望调整的内容，Enter 发送，Shift+Enter 换行'
               }
               rows={2}
               value={input}

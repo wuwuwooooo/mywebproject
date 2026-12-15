@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Form, Modal, Radio, Select } from 'antd';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import {
   CREDENTIAL_GROUP_OPTIONS,
   CREDENTIAL_SCOPE_LABEL,
@@ -82,7 +83,8 @@ export function CredentialPermissionModal({
       okText="保存"
       cancelText="取消"
       destroyOnHidden
-      width={520}
+      centered
+      width={MODAL_WIDTH.form}
       className="credential-permission-modal"
     >
       {item ? (

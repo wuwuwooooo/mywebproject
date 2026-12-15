@@ -10,6 +10,7 @@ import {
 } from '../../data/optionConfig';
 import { getRuntimeParamValue } from '../../data/mockPluginRuntimeParams';
 import { fetchRemoteOptions } from '../../utils/optionConfigUtils';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 type ApiState = 'loading' | 'success' | 'error' | 'empty';
 
@@ -244,12 +245,12 @@ export function PluginSelectRuntimePreview({
   };
 
   return (
-    <Modal
+    <Modal centered
       title="使用者填写效果预览"
       open={open}
       onCancel={onClose}
-      width={640}
-      destroyOnClose
+      width={MODAL_WIDTH.form}
+      destroyOnHidden
       footer={
         <div className="plugin-select-preview__footer">
           <Button onClick={onClose}>取消</Button>

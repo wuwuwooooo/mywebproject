@@ -31,6 +31,7 @@ import {
 } from '../../data/mockPipelineTags';
 import { PipelineTagChip } from '../Shared/PipelineTagChip';
 import '../../styles/tagManagement.css';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 type ScopeFilter = 'all' | PipelineTagScope;
 
@@ -47,13 +48,15 @@ interface TagFormValues {
 }
 
 /**
- * 标签管理（产品配置 → 资源管理 → 标签管理）
+ * 标签管理（系统设置 → 分类与标签 → 流水线标签）
  *
  * 定位：标签是流水线的**受控字典**，不在这里维护的标签无法在流水线基础信息里使用。
  * 页面本身只有「企业 / 空间」两个级别切换 + 一张表 + 新增/编辑弹窗，
  * 不做卡片容器、不做二级侧栏 —— 标签是纯属性型资源，没有树形归属。
+ *
+ * embedded：作为「分类与标签」页签内容渲染，省掉自身标题与内边距，避免和外层页签重复。
  */
-export function TagManagement() {
+export function TagManagement({ embedded = false }: { embedded?: boolean }) {
   const [tags, setTags] = useState<PipelineTag[]>(() => listPipelineTags());
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [keyword, setKeyword] = useState('');
@@ -243,25 +246,35 @@ export function TagManagement() {
   ];
 
   return (
-    <div className="tag-management">
+    <div className={`tag-management${embedded ? ' tag-management--embedded' : ''}`}>
       <div className="tag-management__panel">
         <div className="tag-management__header">
           <div className="tag-management__title-row">
-            <h2 className="tag-management__title">
-              标签管理
-              <Tooltip title="这里定义的标签是流水线标签的唯一来源：只有在此维护的标签，才能被流水线基础信息选用，从而保证筛选、统计口径一致。">
-                <InfoCircleOutlined className="tag-management__title-tip" />
-              </Tooltip>
-            </h2>
+            {embedded ? (
+              <p className="tag-management__intro tag-management__intro--embedded">
+                标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
+                <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
+                流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
+              </p>
+            ) : (
+              <h2 className="tag-management__title">
+                标签管理
+                <Tooltip title="这里定义的标签是流水线标签的唯一来源：只有在此维护的标签，才能被流水线基础信息选用，从而保证筛选、统计口径一致。">
+                  <InfoCircleOutlined className="tag-management__title-tip" />
+                </Tooltip>
+              </h2>
+            )}
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新建标签
             </Button>
           </div>
-          <p className="tag-management__intro">
-            标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
-            <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
-            流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
-          </p>
+          {embedded ? null : (
+            <p className="tag-management__intro">
+              标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
+              <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
+              流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
+            </p>
+          )}
         </div>
 
         <div className="tag-management__scope-bar">
@@ -315,9 +328,6 @@ export function TagManagement() {
               </Button>
             ) : null}
           </div>
-          <span className="tag-management__count">
-            共 <strong>{filteredTags.length}</strong> 个标签
-          </span>
         </div>
 
         <Table
@@ -350,10 +360,10 @@ export function TagManagement() {
         />
       </div>
 
-      <Modal
+      <Modal centered
         open={formOpen}
         title={editingTag ? '编辑标签' : '新建标签'}
-        width={560}
+        width={MODAL_WIDTH.form}
         okText={editingTag ? '保存' : '创建'}
         cancelText="取消"
         onCancel={() => {

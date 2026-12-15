@@ -1,4 +1,4 @@
-import { Drawer, Empty, Table, Tooltip } from 'antd';
+import { Empty, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { PipelineTemplate } from '../../data/mockPipelineTemplates';
 import {
@@ -6,6 +6,7 @@ import {
   type TemplatePipelineRef,
 } from '../../data/mockTemplatePipelineRefs';
 import '../../styles/templateManagement.css';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 interface TemplatePipelineRefsDrawerProps {
   /** null = 关闭 */
@@ -75,10 +76,10 @@ export function TemplatePipelineRefsDrawer({
   ];
 
   return (
-    <Drawer
+    <PipeDrawer
       open={template != null}
       onClose={onClose}
-      width={680}
+      tier="detail"
       destroyOnHidden
       className="template-refs-drawer"
       title={template ? `模板「${template.name}」的关联流水线` : '关联流水线'}
@@ -113,6 +114,6 @@ export function TemplatePipelineRefsDrawer({
           </p>
         </div>
       ) : null}
-    </Drawer>
+    </PipeDrawer>
   );
 }

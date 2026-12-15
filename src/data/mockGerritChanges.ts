@@ -15,7 +15,7 @@ export interface GerritPatchSet {
   revision: string;
   /** 补丁集类型：新增内容 / 无损变基 / 无代码变更 */
   kind: 'REWORK' | 'TRIVIAL_REBASE' | 'NO_CODE_CHANGE';
-  /** 上传时间 */
+  /** 上传时间，`YYYY-MM-DD HH:mm:ss`（与全站物料时间的统一格式一致） */
   uploadedAt: string;
   /** 上传人 */
   uploader: string;
@@ -55,28 +55,28 @@ export const DEMO_GERRIT_CHANGES: GerritChange[] = [
         number: 4,
         revision: '9c1d4f2',
         kind: 'REWORK',
-        uploadedAt: '10-28 16:42',
+        uploadedAt: '2026-10-28 16:42:11',
         uploader: 'wangfang',
       },
       {
         number: 3,
         revision: '3b7e905',
         kind: 'TRIVIAL_REBASE',
-        uploadedAt: '10-28 11:20',
+        uploadedAt: '2026-10-28 11:20:36',
         uploader: 'wangfang',
       },
       {
         number: 2,
         revision: 'd05a83c',
         kind: 'NO_CODE_CHANGE',
-        uploadedAt: '10-27 19:05',
+        uploadedAt: '2026-10-27 19:05:48',
         uploader: 'wangfang',
       },
       {
         number: 1,
         revision: '7e2b1a4',
         kind: 'REWORK',
-        uploadedAt: '10-27 14:31',
+        uploadedAt: '2026-10-27 14:31:02',
         uploader: 'wangfang',
       },
     ],
@@ -94,14 +94,14 @@ export const DEMO_GERRIT_CHANGES: GerritChange[] = [
         number: 2,
         revision: 'a44f7d1',
         kind: 'REWORK',
-        uploadedAt: '10-28 09:18',
+        uploadedAt: '2026-10-28 09:18:25',
         uploader: 'liuqiang',
       },
       {
         number: 1,
         revision: '5c9e302',
         kind: 'REWORK',
-        uploadedAt: '10-27 17:55',
+        uploadedAt: '2026-10-27 17:55:40',
         uploader: 'liuqiang',
       },
     ],
@@ -118,7 +118,7 @@ export const DEMO_GERRIT_CHANGES: GerritChange[] = [
         number: 1,
         revision: 'f37a9c5',
         kind: 'REWORK',
-        uploadedAt: '10-25 10:07',
+        uploadedAt: '2026-10-25 10:07:19',
         uploader: 'zhaomin',
       },
     ],

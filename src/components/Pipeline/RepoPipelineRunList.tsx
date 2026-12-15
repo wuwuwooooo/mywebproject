@@ -238,9 +238,6 @@ export function RepoPipelineRunList({ onOpenRun, pipelines }: RepoPipelineRunLis
         </Popover>
 
         <div className="pipeline-filter__right">
-          <span className="pipeline-filter__count">
-            共 <strong>{filtered.length}</strong> 条
-          </span>
           {hasAnyFilter && (
             <Button
               type="text"

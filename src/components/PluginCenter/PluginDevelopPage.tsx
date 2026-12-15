@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, Modal, message } from 'antd';
+import { Alert, Button, message } from 'antd';
 import { ArrowLeftOutlined, RobotOutlined } from '@ant-design/icons';
+import { PipeConfirm } from '../Shared/PipeConfirm';
 import type { PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
 import { PLUGIN_VERSION_STATUS_LABELS } from '../../data/mockPluginVersions';
@@ -207,22 +208,15 @@ export function PluginDevelopPage({
     setSaveModalOpen(false);
   };
 
+  /** 版本下线可逆（可重新发布）→ 确认已下沉到提示条里那个按钮上的 PipeConfirm */
   const handleOfflineVersion = () => {
-    Modal.confirm({
-      title: '确认下线',
-      content: '下线后，编排流水线时不可选择此插件版本，确认下线？',
-      okText: '确认',
-      cancelText: '取消',
-      onOk: () => {
-        onVersionUpdate({
-          ...version,
-          status: 'unpublished',
-          updatedAt: nowStr(),
-          updatedBy: '当前用户',
-        });
-        message.success(`版本 v${version.version} 已下线`);
-      },
+    onVersionUpdate({
+      ...version,
+      status: 'unpublished',
+      updatedAt: nowStr(),
+      updatedBy: '当前用户',
     });
+    message.success(`版本 v${version.version} 已下线`);
   };
 
   const statusClass = useMemo(() => {
@@ -377,9 +371,16 @@ export function PluginDevelopPage({
               message={
                 <span>
                   所有配置已发布，若要修改请先{' '}
-                  <Button type="link" className="plugin-dev__offline-link" onClick={handleOfflineVersion}>
-                    下线
-                  </Button>{' '}
+                  <PipeConfirm
+                    title="下线当前版本？"
+                    description="下线后，编排流水线时不可选择此插件版本。"
+                    okText="下线版本"
+                    onConfirm={handleOfflineVersion}
+                  >
+                    <Button type="link" className="plugin-dev__offline-link">
+                      下线
+                    </Button>
+                  </PipeConfirm>{' '}
                   当前版本，或者保存为新版本
                 </span>
               }

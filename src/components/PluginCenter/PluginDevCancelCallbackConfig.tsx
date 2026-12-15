@@ -100,7 +100,7 @@ ${headerLines}${bodyLines}
               disabled={readonly}
               placeholder="https://test-platform.example.com/api/v1/tasks/${externalTaskId}/abort"
               onChange={(e) => patch({ url: e.target.value })}
-              addonBefore={<span style={{ fontWeight: 500 }}>POST</span>}
+              addonBefore={<span style={{ fontWeight: 600 }}>POST</span>}
             />
           </Form.Item>
 

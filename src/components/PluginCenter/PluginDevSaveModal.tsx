@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Form, Input, Modal, Radio } from 'antd';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import { validatePluginVersion, validateVersionDescription } from '../../utils/pluginUtils';
 
 export type PluginDevSaveMode = 'overwrite' | 'create';
@@ -100,12 +101,13 @@ export function PluginDevSaveModal({
     <Modal
       title={createOnly ? '创建为新版本' : '保存版本'}
       open={open}
+      centered
       onCancel={onCancel}
       onOk={() => void handleOk()}
-      okText="确定"
+      okText={createOnly ? '创建版本' : '保存版本'}
       cancelText="取消"
-      destroyOnClose
-      width={480}
+      destroyOnHidden
+      width={MODAL_WIDTH.confirm}
     >
       <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
         {!createOnly && (

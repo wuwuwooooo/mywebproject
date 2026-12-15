@@ -6,6 +6,7 @@ import {
   countTemplateTasks,
   type PipelineTemplate,
 } from '../../data/mockPipelineTemplates';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PipelineTemplateSelectModalProps {
   open: boolean;
@@ -67,11 +68,11 @@ export function PipelineTemplateSelectModal({
   const selected = filtered.find((tpl) => tpl.id === selectedId);
 
   return (
-    <Modal
+    <Modal centered
       open={open}
       onCancel={onCancel}
       title="使用模板创建流水线"
-      width={760}
+      width={MODAL_WIDTH.complexForm}
       okText={selected ? `用「${selected.name}」创建` : '创建'}
       okButtonProps={{ disabled: !selected }}
       onOk={() => {

@@ -73,7 +73,7 @@ export function TagSelect({ value, onChange, placeholder }: TagSelectProps) {
         );
       }}
       notFoundContent={
-        <span style={{ color: 'var(--pipe-text-quaternary)', fontSize: 13 }}>
+        <span style={{ color: 'var(--pipe-text-quaternary)', fontSize: 12 }}>
           标签库还没有标签，请先到「产品配置 → 标签管理」新建
         </span>
       }

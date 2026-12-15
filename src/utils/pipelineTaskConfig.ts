@@ -159,6 +159,7 @@ export function taskRunStatusText(status: PipelineJobRun['status']): string {
     pending: '未执行',
     skipped: '已跳过',
     cancelled: '已取消',
+    waiting_approval: '等待审批',
   };
   return map[status];
 }

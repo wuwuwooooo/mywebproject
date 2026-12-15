@@ -5,6 +5,7 @@ import {
   CloseOutlined,
   ColumnWidthOutlined,
   DownloadOutlined,
+  FileTextOutlined,
   FullscreenOutlined,
   InfoCircleOutlined,
   ReloadOutlined,
@@ -17,6 +18,9 @@ import type { PipelineJobRun, PipelineRunDetail } from '../../data/mockPipelineR
 import { AiTroubleshootDevtoolPanel } from '../Troubleshoot/AiTroubleshootDevtoolPanel';
 import type { PipeAiPipelineFixRequest } from '../../data/pipeAiNavigation';
 import { buildTaskConfigView, taskRunStatusText, type TaskConfigField } from '../../utils/pipelineTaskConfig';
+import { RANCHER_DEPLOY_TARGETS } from '../../data/rancherDeploy';
+import { RancherPodPanel } from './RancherPodPanel';
+import { isTaskLogExpired, useLogRetentionDays } from '../../utils/logRetentionStore';
 
 interface LogLine {
   text: string;
@@ -98,6 +102,9 @@ export function PipelineRunDevtoolPanel({
     runDetail.attempts ? runDetail.attempts.length - 1 : 0,
   );
 
+  const retentionDays = useLogRetentionDays();
+  const taskLogExpired = isTaskLogExpired(runDetail.triggeredAt, retentionDays);
+
   /** 该任务在本次运行下用到的配置（取自本次运行固化的版本快照） */
   const taskConfig = useMemo(
     () => buildTaskConfigView(pipeline, job, runDetail.jobs),
@@ -124,6 +131,9 @@ export function PipelineRunDevtoolPanel({
 
   const showAi = showAiAnalysis && job.status === 'failed';
 
+  /** 1218迭代：只有对接 Rancher 的部署任务才需要「Pod 详情」Tab */
+  const podTarget = RANCHER_DEPLOY_TARGETS[job.id];
+
   return (
     <div className="pipeline-devtool">
       <div className="pipeline-devtool__shell-header">
@@ -137,6 +147,8 @@ export function PipelineRunDevtoolPanel({
             { key: 'detail', label: '任务详情' },
             { key: 'params', label: '参数' },
             { key: 'logs', label: '日志' },
+            // 1218迭代：对接 Rancher 的部署任务多一个 Pod 详情入口
+            ...(podTarget ? [{ key: 'pod', label: 'Pod 详情' }] : []),
           ]}
         />
         {/*
@@ -229,47 +241,60 @@ export function PipelineRunDevtoolPanel({
                   value={logSearch}
                   onChange={(e) => setLogSearch(e.target.value)}
                   className="pipeline-devtool__log-search"
+                  disabled={taskLogExpired}
                 />
-                <Button size="small" type="text" icon={<ReloadOutlined />} />
-                <Button size="small" type="text" icon={<ColumnWidthOutlined />} />
-                <Button size="small" type="text" icon={<DownloadOutlined />} />
-                <Button size="small" type="text" icon={<FullscreenOutlined />} />
+                <Button size="small" type="text" icon={<ReloadOutlined />} disabled={taskLogExpired} />
+                <Button size="small" type="text" icon={<ColumnWidthOutlined />} disabled={taskLogExpired} />
+                <Button size="small" type="text" icon={<DownloadOutlined />} disabled={taskLogExpired} />
+                <Button size="small" type="text" icon={<FullscreenOutlined />} disabled={taskLogExpired} />
               </div>
 
               <pre className="pipeline-devtool__log-viewer">
-                {filteredLines.map((line, index) => (
-                  <div
-                    key={`${index}-${line.text}`}
-                    className={`pipeline-devtool__log-line${
-                      !line.ai && /\[ERROR\]|error:|FAILED|Agent离线/i.test(line.text)
-                        ? ' pipeline-devtool__log-line--error'
-                        : ''
-                    }${line.ai ? ' pipeline-devtool__log-line--ai' : ''}`}
-                  >
-                    <span className="pipeline-devtool__log-num">{index + 1}</span>
-                    <span className="pipeline-devtool__log-text">{line.text || ' '}</span>
+                {taskLogExpired ? (
+                  <div className="pipeline-devtool__log-expired">
+                    <FileTextOutlined className="pipeline-devtool__log-expired-icon" />
+                    <p className="pipeline-devtool__log-expired-text">日志过期已清理</p>
+                    <p className="pipeline-devtool__log-expired-desc">
+                      本任务日志已超过保存时长（{retentionDays} 天），已按通用配置清理。
+                    </p>
                   </div>
-                ))}
-
-                {job.status === 'failed' && (
-                  <div className="pipeline-devtool__log-line pipeline-devtool__log-line--ai-entry">
-                    <span className="pipeline-devtool__log-num" />
-                    <span className="pipeline-devtool__log-ai-bar" />
-                    <span className="pipeline-devtool__log-text">
-                      <RobotOutlined className="pipeline-devtool__log-ai-entry-icon" />
-                      当前任务执行失败，让 AI 帮你快速定位问题？
-                      <Button
-                        type="default"
-                        size="small"
-                        icon={<RobotOutlined />}
-                        onClick={onToggleAi}
-                        className="pipeline-devtool__log-ai-entry-btn"
-                        style={{ color: '#1677ff', borderColor: '#1677ff', background: 'transparent' }}
+                ) : (
+                  <>
+                    {filteredLines.map((line, index) => (
+                      <div
+                        key={`${index}-${line.text}`}
+                        className={`pipeline-devtool__log-line${
+                          !line.ai && /\[ERROR\]|error:|FAILED|Agent离线/i.test(line.text)
+                            ? ' pipeline-devtool__log-line--error'
+                            : ''
+                        }${line.ai ? ' pipeline-devtool__log-line--ai' : ''}`}
                       >
-                        AI 定位
-                      </Button>
-                    </span>
-                  </div>
+                        <span className="pipeline-devtool__log-num">{index + 1}</span>
+                        <span className="pipeline-devtool__log-text">{line.text || ' '}</span>
+                      </div>
+                    ))}
+
+                    {job.status === 'failed' && (
+                      <div className="pipeline-devtool__log-line pipeline-devtool__log-line--ai-entry">
+                        <span className="pipeline-devtool__log-num" />
+                        <span className="pipeline-devtool__log-ai-bar" />
+                        <span className="pipeline-devtool__log-text">
+                          <RobotOutlined className="pipeline-devtool__log-ai-entry-icon" />
+                          当前任务执行失败，让 AI 帮你快速定位问题？
+                          <Button
+                            type="default"
+                            size="small"
+                            icon={<RobotOutlined />}
+                            onClick={onToggleAi}
+                            className="pipeline-devtool__log-ai-entry-btn"
+                            style={{ color: '#1677ff', borderColor: '#1677ff', background: 'transparent' }}
+                          >
+                            AI 定位
+                          </Button>
+                        </span>
+                      </div>
+                    )}
+                  </>
                 )}
               </pre>
             </>
@@ -340,6 +365,10 @@ export function PipelineRunDevtoolPanel({
               <p>分支：{pipeline.sourceBranch}</p>
               <p>触发方式：{pipeline.triggerInfo}</p>
             </div>
+          )}
+
+          {activeTab === 'pod' && podTarget && (
+            <RancherPodPanel job={job} autoRefresh={job.status === 'running' || job.status === 'pending'} />
           )}
         </div>
 

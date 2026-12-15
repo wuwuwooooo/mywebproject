@@ -34,7 +34,7 @@
   flex-shrink: 0;
   height: 48px;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
   white-space: nowrap;
@@ -47,7 +47,7 @@
 
 .host-management__group-nav-search .ant-input-affix-wrapper {
   border-radius: var(--pipe-radius-sm);
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
 }
 
 .host-management__group-nav-search-icon {
@@ -84,20 +84,22 @@
   background: rgba(200, 200, 200, 0.5);
 }
 
-/* ── 分区行（全部主机）：收展小三角 + 标题 + 计数 + 新建分组 ── */
+/* ── 分区行（全部主机）＝ **纯文字分类段头** ──
+   口径与流水线左栏逐字对齐（2026-12-15 定稿，第 A 案）：**留白 + 字重 + 色阶，不铺底色**。
+   段头一铺色就把左栏切成实心条、视觉重量压过真正的分组行 —— 段头是目录标签，
+   不该长得像按钮或卡片。字号守 14px/600（两侧同为定稿口径），层级不靠缩字号。 */
 .host-management__group-section {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 30px;
   padding: 0 10px;
-  margin: 6px 0 2px;
+  margin: 10px 0 2px;
   border-radius: var(--pipe-radius);
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.3px;
-  color: var(--pipe-text-quaternary);
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
+  color: var(--pipe-text-tertiary);
   transition: background 0.15s, color 0.15s;
   user-select: none;
 }
@@ -107,16 +109,18 @@
   margin-top: 2px;
 }
 
+/* hover：白底 → 极淡叠色（与分组行同一档，不能比条目更重） */
 .host-management__group-section:hover {
-  background: rgba(0, 0, 0, 0.04);
-  color: var(--pipe-text-secondary);
+  background: rgba(9, 25, 64, 0.04);
+  color: var(--pipe-text-primary);
 }
 
+/* 激活态只换底色与文字色：字重基态已是 600，不再重复声明。
+   底色是「当前在看哪一段」的唯一信号，不能去掉。 */
 .host-management__group-section--active,
 .host-management__group-section--active:hover {
   background: var(--pipe-bg-active);
   color: var(--pipe-text-primary);
-  font-weight: 600;
 }
 
 .host-management__group-section-caret {
@@ -142,11 +146,11 @@
   white-space: nowrap;
 }
 
+/* 计数留最小档 12px（名字 14、计数 12），与流水线左栏同口径 */
 .host-management__group-section-count {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: var(--pipe-fs-caption);
   font-weight: 400;
-  letter-spacing: 0;
   color: var(--pipe-text-quaternary);
   font-feature-settings: 'tnum';
 }
@@ -155,6 +159,9 @@
   color: var(--pipe-primary);
 }
 
+/* 行尾「+」新建顶层分组：**只在「全部主机」被选中时出现**（与流水线左栏逐字对齐）。
+   常驻会让段头看着像个工具条，也容易和分组行的操作按钮混成一类。
+   不出现时不留占位 —— 标题是 flex:1，会自动吃掉这段空间，不会出现空洞。 */
 .host-management__group-section-action {
   display: inline-flex;
   align-items: center;
@@ -166,14 +173,14 @@
   border-radius: 6px;
   background: transparent;
   flex-shrink: 0;
-  color: var(--pipe-text-quaternary);
+  color: var(--pipe-text-tertiary);
   font-size: 12px;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 
 .host-management__group-section-action:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(9, 25, 64, 0.08);
   color: var(--pipe-text-primary);
 }
 
@@ -192,16 +199,26 @@
   padding: 0 10px;
   border-radius: var(--pipe-radius);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
   transition: background 0.15s, color 0.15s;
 }
 
-/* 主机组是平的（无子分组）：留一个 12px 占位小三角，标题与分区标题同缩进 */
+/* 主机组是树：有子组时小三角可点，叶子节点留一个 12px 占位保持标题同一竖线 */
 .host-management__group-row-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 12px;
   height: 12px;
   flex-shrink: 0;
+  color: var(--pipe-text-quaternary);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.host-management__group-row-caret:hover {
+  color: var(--pipe-text-primary);
 }
 
 .host-management__group-row:hover {
@@ -209,12 +226,12 @@
   color: var(--pipe-text-primary);
 }
 
-/* 选中 = 淡紫底 + 深色字加粗（不把文字染紫，避免与链接语义混淆） */
+/* 选中 = 淡蓝底 + 深色字加粗（不把文字染主色，避免与链接语义混淆） */
 .host-management__group-row--active,
 .host-management__group-row--active:hover {
   background: var(--pipe-bg-active);
   color: var(--pipe-text-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .host-management__group-row-name {
@@ -311,7 +328,7 @@
   gap: 6px;
   margin: 0;
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
@@ -320,7 +337,7 @@
 
 .host-management__title-tip {
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-quaternary);
   cursor: help;
 }
@@ -365,23 +382,38 @@
 
 /* ---------------------------- 批量操作区 ---------------------------- */
 
-/* 只有勾选了主机才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」 */
+/* 只有勾选了主机才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」
+   形态与流水线列表页的 .pipeline__bulk-bar 一致：无边框、4px 圆角、14px 正文、
+   小号文字按钮、右推「取消选择」 */
 .host-management__batch {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--pipe-blue-2);
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-blue-1);
-  font-size: 13px;
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-bg-active);
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
 }
 
-.host-management__batch-count strong {
+.host-management__batch strong {
   font-weight: 600;
   color: var(--pipe-primary);
+}
+
+.host-management__batch-gap {
+  flex: 1;
+}
+
+.host-management__batch .ant-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.host-management__batch .ant-btn.is-danger {
+  color: var(--pipe-danger-text);
 }
 
 /* ------------------------------- 表格 ------------------------------- */
@@ -397,13 +429,13 @@
 .host-management__name {
   max-width: 100%;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 名称即「看详情」入口：hover 变品牌紫，行内不再单独占一个「查看」按钮 */
+/* 名称即「看详情」入口：hover 变主色，行内不再单独占一个「查看」按钮 */
 .host-management__name:hover {
   color: var(--pipe-primary);
   cursor: pointer;
@@ -451,7 +483,7 @@
   color: var(--pipe-text-quaternary);
 }
 
-/* 环境标签：生产橙（发布要小心）/ 准生产紫 / 测试灰，三档一眼分环境 */
+/* 环境标签：生产橙（发布要小心）/ 准生产蓝 / 测试灰，三档一眼分环境 */
 .host-management__env-tag {
   display: inline-flex;
   align-items: center;
@@ -508,7 +540,7 @@
 
 /* 删除确认：讲清对运行中任务的影响，主机名单独一行供核对 */
 .host-management__delete-content {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 20px;
 }
 
@@ -540,7 +572,7 @@
 
 .host-detail__title-name {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
@@ -585,7 +617,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 20px;
 }
 
@@ -616,7 +648,7 @@
   color: var(--pipe-text-quaternary);
 }
 
-/* 负载条自绘：常规品牌紫，满载转警示色（满载不是错误，是需要注意） */
+/* 负载条自绘：常规主色，满载转警示色（满载不是错误，是需要注意） */
 .host-detail__load {
   display: flex;
   align-items: center;
@@ -646,7 +678,7 @@
 
 .host-detail__load-text {
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-tertiary);
   font-feature-settings: 'tnum';
 }
@@ -714,37 +746,446 @@
 }
 
 /* ==========================================================================
-   主机分组编辑抽屉（与流水线分组编辑同一形态：基本信息小节 + 名称/描述）
+   主机分组编辑弹窗（2026-12-10 由 480 窄抽屉改为 600 弹窗，与「编辑模板」同形；
+   原「基本信息」小节条与自绘 footer 已随弹窗外壳一并去掉 —— 弹窗自带标题与按钮区）
    ========================================================================== */
-
-.host-group-edit__section {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-/* 小节标题前的品牌紫竖条：抽屉里多点结构感，比再加一条分割线轻 */
-.host-group-edit__section-bar {
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--pipe-primary);
-}
-
-.host-group-edit__section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
-}
 
 .host-group-edit__form .ant-form-item:last-child {
   margin-bottom: 0;
 }
 
-.host-group-edit__footer {
+/* ==========================================================================
+   移动分组弹窗
+   ========================================================================== */
+
+/* 当前上级：只读展示，用普通文本而非禁用输入框——它不是可填项，做成框会提示「这里能改」 */
+.host-group-move__current {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  font-size: var(--pipe-fs-body);
+  color: var(--pipe-text-secondary);
+}
+
+/* 描述 + 操作系统两行：描述是主行（用户写的用途），系统版本是补充信息 */
+.host-management__desc-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.host-management__desc {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--pipe-fs-body);
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-management__os-line {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   编辑主机弹窗（名称 / 描述 / 任务并发限制）
+   ========================================================================== */
+
+.host-edit__form .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
+   主机配置抽屉（detail 档 680）—— 三块只读信息 + 顶部管理动作
+   ========================================================================== */
+
+/* 标题右侧的管理动作：与「关闭」不同类，所以不放在底部按钮区。
+   紧凑排一行，危险动作（关机）用 danger 色，靠位置而不是靠大小来区分优先级 */
+.host-detail__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 只读值的补充说明（如「并发限制 3（在『编辑主机』里修改）」）：
+   它解释「为什么这里不能改」，不是值的一部分，所以退一档色阶而不是加括号变灰字 */
+.host-detail__field-note {
+  margin-left: 2px;
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+}
+
+/* 运行负载行：标签 + 条 + 数字，横排一行。放进 Agent 信息块底部，
+   因为「能不能接任务」是由 Agent 状态与并发占用共同决定的 */
+.host-detail__load-label {
+  flex-shrink: 0;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-tertiary);
+}
+
+/* 网卡卡片：每块网卡一个细框，内部再走两列字段。
+   不用表格：网卡最多两三块，表格的列头比内容还重 */
+.host-detail__nics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.host-detail__nic {
+  padding: 10px 12px;
+  border: 1px solid var(--pipe-gray-3, #e5e6eb);
+  border-radius: var(--pipe-radius);
+}
+
+.host-detail__nic-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
+  margin-bottom: 6px;
+}
+
+.host-detail__nic-name {
+  font-size: var(--pipe-fs-body);
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.host-detail__nic-speed {
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+  font-feature-settings: 'tnum';
+}
+
+/* 网卡内字段压紧：外层卡片已有内边距，再按整页间距会松成两半 */
+.host-detail__fields--compact .host-detail__field {
+  padding: 2px 0;
+  border-bottom: none;
+}
+
+/* ==========================================================================
+   Web 终端（独立容器：沉浸式会话，不塞进配置抽屉）
+   ==========================================================================
+   iPad / 窄屏之外都用 860 宽：终端内容按 80 列排，680 会频繁换行。
+   遮罩 + 全屏面板而不是 antd Drawer：终端要贴底、要全高、要能独占焦点，
+   Drawer 的圆角与内边距都会削弱「这是一台机器的控制台」的感觉。 */
+
+.host-terminal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+}
+
+.host-terminal--open {
+  display: block;
+}
+
+.host-terminal__panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1f1f1f;
+  color: #e6e6e6;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+.host-terminal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid #333;
+  background: #252525;
+  flex-shrink: 0;
+}
+
+.host-terminal__head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 连接状态点：绿 = 已连接，灰 = 连接中。终端里不能用主题色，深底上蓝色太弱 */
+.host-terminal__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #52c41a;
+  flex-shrink: 0;
+}
+
+.host-terminal__title {
+  font-size: var(--pipe-fs-body);
+  font-weight: 600;
+  color: #fff;
+}
+
+.host-terminal__sub {
+  font-size: var(--pipe-fs-caption);
+  color: #8c8c8c;
+}
+
+.host-terminal__head-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 深底上的按钮要反色：antd text 按钮的文字色是浅底口径，直接用会看不见 */
+.host-terminal__head-right .ant-btn {
+  color: #d9d9d9;
+}
+
+.host-terminal__head-right .ant-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.host-terminal__identity {
+  width: 92px;
+}
+
+.host-terminal__alert {
+  margin: 12px 14px 0;
+}
+
+.host-terminal__screen {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  cursor: text;
+}
+
+.host-terminal__line--prompt {
+  color: #8cc8ff;
+}
+
+.host-terminal__line--output {
+  color: #e6e6e6;
+}
+
+/* 系统提示（连接成功 / 审计提示）用暗一档的灰，不抢输出内容 */
+.host-terminal__line--system {
+  color: #8c8c8c;
+}
+
+.host-terminal__input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.host-terminal__prompt {
+  color: #52c41a;
+  flex-shrink: 0;
+}
+
+/* 终端输入框：去掉所有浏览器与 antd 的框感，光靠一行光标 */
+.host-terminal__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #e6e6e6;
+  font-family: inherit;
+  font-size: inherit;
+  caret-color: #52c41a;
+}
+
+.host-terminal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid #333;
+  background: #252525;
+  font-family: inherit;
+  font-size: var(--pipe-fs-caption);
+  color: #8c8c8c;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   主机组任务抽屉
+   ========================================================================== */
+
+.host-group-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 分段筛选：一条细底轨，选中项白底浮起 —— 与页内其他分段控件同一观感 */
+.host-group-tasks__tabs {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-gray-4);
+}
+
+.host-group-tasks__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--pipe-radius-sm);
+  background: transparent;
+  font-size: var(--pipe-fs-body);
+  color: var(--pipe-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.host-group-tasks__tab:hover {
+  color: var(--pipe-text-primary);
+}
+
+.host-group-tasks__tab--active {
+  background: #fff;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  box-shadow: 0 1px 2px rgba(9, 25, 64, 0.06);
+}
+
+/* 计数留 12px：它是辅助标识，不跟着标签文字一起放大 */
+.host-group-tasks__tab-count {
+  font-size: var(--pipe-fs-caption);
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+  font-feature-settings: 'tnum';
+}
+
+.host-group-tasks__tab--active .host-group-tasks__tab-count {
+  color: var(--pipe-primary);
+}
+
+/* 流水线名 + 「#运行号 · 阶段 / 任务」两行：与主机列表的名称格同一套主副行口径 */
+.host-group-tasks__name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.host-group-tasks__pipeline {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-group-tasks__task {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-group-tasks__host {
+  color: var(--pipe-text-secondary);
+}
+
+.host-group-tasks__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+/* 排队中 = 警示金（在等但不是错），运行中 = 主色，两者都不能用红 */
+.host-group-tasks__status {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.host-group-tasks__status--queued {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+
+.host-group-tasks__status--running {
+  background: var(--pipe-bg-active);
+  color: var(--pipe-primary);
+}
+
+/* 已完成任务给的是「结果」，不是「状态」——这一格永远读成成功/失败/中止 */
+.host-group-tasks__result {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-tag);
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.host-group-tasks__result::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.host-group-tasks__result--success {
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+}
+
+.host-group-tasks__result--failed {
+  background: var(--pipe-danger-bg);
+  color: var(--pipe-danger-text);
+}
+
+.host-group-tasks__result--cancelled {
+  background: #f2f3f7;
+  color: var(--pipe-text-quaternary);
+}
+
+.host-group-tasks__time {
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+/* 抽屉内的表格不再自带外框：抽屉本身已是容器，双层框会显得套娃 */
+.host-group-tasks__table .ant-table {
+  background: transparent;
 }

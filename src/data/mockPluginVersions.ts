@@ -193,6 +193,36 @@ export const PLUGIN_VERSIONS: Record<string, PluginVersionItem[]> = {
       templateRefCount: 0,
     },
   ],
+  /* Rancher 对接：osc helm 部署。企业内置、已上线，编排侧可直接选用 */
+  p19: [
+    {
+      id: 'v19-1',
+      pluginId: 'p19',
+      version: '1.0.0',
+      description: '把代码源目录里的 Helm Chart 部署到所选 Rancher 集群，按所选凭证托管的身份执行',
+      runtime: 'k8s',
+      status: 'published',
+      updatedAt: '2026-12-01 10:00:00',
+      updatedBy: 'osc-admin',
+      pipelineRefCount: 1,
+      templateRefCount: 0,
+    },
+  ],
+  /* Rancher 对接：osc k8s 部署 */
+  p20: [
+    {
+      id: 'v20-1',
+      pluginId: 'p20',
+      version: '1.0.0',
+      description: '新建或更新所选 Rancher 集群里的工作负载，按所选凭证托管的身份执行',
+      runtime: 'k8s',
+      status: 'published',
+      updatedAt: '2026-12-01 10:00:00',
+      updatedBy: 'osc-admin',
+      pipelineRefCount: 1,
+      templateRefCount: 0,
+    },
+  ],
 };
 
 /** 获取插件版本列表，无 Mock 时返回默认初始版本 */
@@ -216,5 +246,5 @@ export function getPluginVersions(pluginId: string): PluginVersionItem[] {
   ];
 }
 
-/** 是否开启插件审核改由「产品配置 → 通用配置 → 插件审核策略」决定，
+/** 是否开启插件审核改由「产品配置 → 系统设置 → 通用配置 → 插件审核策略」决定，
  *  见 data/pluginAuditPolicy.ts 与 utils/pluginAuditPolicyStore.ts（默认：发布前需要审核）。 */

@@ -703,7 +703,6 @@ export function blueprintToDevConfig(
   blueprint: AiPluginBlueprint,
 ): PluginDevConfig {
   const defaultK8s = {
-    cluster: '默认集群',
     baseImage: 'docker-hub.gitee.work/gitee-prod/ubuntu:plugin-20',
     architectures: ['amd64' as const],
     workDir: '/root/workspace',

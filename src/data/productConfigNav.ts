@@ -3,6 +3,7 @@ import {
   ApiOutlined,
   AuditOutlined,
   BuildOutlined,
+  ClusterOutlined,
   CodeOutlined,
   DesktopOutlined,
   EditOutlined,
@@ -20,7 +21,8 @@ export type ProductConfigMenuKey =
   | 'plugin-platform'
   | 'role'
   | 'host'
-  | 'tag'
+  | 'cluster'
+  | 'dictionary'
   | 'onboard'
   | 'plugin-audit'
   | 'operation-log'
@@ -48,7 +50,8 @@ export const PRODUCT_CONFIG_MENU_GROUPS: ProductConfigMenuGroup[] = [
       { key: 'credential', label: '凭证管理', icon: KeyOutlined },
       { key: 'template', label: '模板管理', icon: BuildOutlined },
       { key: 'host', label: '主机管理', icon: DesktopOutlined },
-      { key: 'tag', label: '标签管理', icon: TagsOutlined },
+      /* 调度集群紧跟主机管理：两者同为「任务去哪儿跑」的资源，放在一起才好对照 */
+      { key: 'cluster', label: '调度集群', icon: ClusterOutlined },
       { key: 'onboard', label: '板载管理', icon: CodeOutlined },
     ],
   },
@@ -73,6 +76,7 @@ export const PRODUCT_CONFIG_MENU_GROUPS: ProductConfigMenuGroup[] = [
     label: '系统设置',
     items: [
       { key: 'system-settings', label: '通用配置', icon: SettingOutlined },
+      { key: 'dictionary', label: '分类与标签', icon: TagsOutlined },
       { key: 'ai-model-config', label: 'AI 模型配置', icon: RobotOutlined },
       { key: 'ai-knowledge-audit', label: 'AI 知识库管理', icon: EditOutlined },
     ],

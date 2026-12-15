@@ -65,7 +65,7 @@
 }
 .product-config__sidebar-search .ant-input-affix-wrapper {
   border-radius: 2px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
 }
 .product-config__sidebar-body {
   flex: 1;
@@ -86,7 +86,7 @@
   background: transparent;
   cursor: pointer;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
   text-align: left;
   transition: color 0.15s;
@@ -99,7 +99,7 @@
   color: var(--pipe-primary);
 }
 .product-config__group-arrow {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--pipe-text-tertiary);
   flex-shrink: 0;
 }
@@ -127,10 +127,10 @@
 .product-config__menu-item--active {
   background: var(--pipe-bg-active);
   color: var(--pipe-primary);
-  font-weight: 500;
+  font-weight: 600;
 }
 .product-config__menu-item-icon {
-  font-size: 15px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
   flex-shrink: 0;
 }

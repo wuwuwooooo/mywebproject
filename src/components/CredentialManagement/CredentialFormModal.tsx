@@ -162,8 +162,20 @@ interface CredentialFormModalProps {
   defaultScope: CredentialScope;
   /** 新增空间级凭证时的默认归属空间（跟随页面的所属空间筛选） */
   defaultSpaceKey: string;
-  /** 当前仅允许维护这些级别（个人凭证不允许管理员代建，由入口控制） */
+  /**
+   * 当前可创建的级别。两种来源：
+   * - 没有「管理所有凭证」权限点时只含 personal（空间 / 企业一级不可建）；
+   * - 有权限点时三级都在，但空间项仍置灰，因为空间凭证只能在目标空间里创建。
+   */
   allowedScopes: CredentialScope[];
+  /**
+   * 页面作用域，决定「空间」这一项的处置：
+   * - `product`  空间项置灰并提示去目标空间创建（空间凭证不在这里建）；
+   * - `space`    空间项可选，且归属空间锁定为当前空间。
+   */
+  pageScope?: 'product' | 'space';
+  /** space 作用域下锁定的归属空间 */
+  lockedSpaceKey?: string;
   saving: boolean;
   onCancel: () => void;
   onSubmit: (input: CredentialInput) => void;
@@ -261,14 +273,26 @@ export function CredentialFormModal({
   defaultScope,
   defaultSpaceKey,
   allowedScopes,
+  pageScope = 'product',
+  lockedSpaceKey,
   saving,
   onCancel,
   onSubmit,
 }: CredentialFormModalProps) {
+  const isSpaceScope = pageScope === 'space';
   const [form] = Form.useForm<FormValues>();
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   /** 自定义形态的键值对，顺序即展示顺序 */
   const [customPairs, setCustomPairs] = useState<CustomSecretPair[]>([]);
+
+  /**
+   * 新增时的默认归属空间。
+   *
+   * 空间设置下必须锁在当前空间：那一页建出来的凭证只能属于本空间，
+   * 归属空间一改就等于在别的空间里凭空建了一条，与本页语义冲突。
+   * 产品设置下则跟随列表的「所属空间」筛选。
+   */
+  const fallbackSpaceKey = lockedSpaceKey ?? defaultSpaceKey;
 
   const isEdit = Boolean(editingItem);
   const scope = Form.useWatch('scope', form) ?? defaultScope;
@@ -277,7 +301,7 @@ export function CredentialFormModal({
   const visibility = Form.useWatch('visibility', form) ?? 'all';
   const keySlug = Form.useWatch('keySlug', form) ?? '';
   /** 空间级凭证的归属空间：命名空间段取它，缺了拼不出标识 */
-  const spaceKey = Form.useWatch('spaceKey', form) ?? defaultSpaceKey;
+  const spaceKey = Form.useWatch('spaceKey', form) ?? fallbackSpaceKey;
 
   /** 命名空间的来源说明：个人=用户名，空间=所属空间的标识，企业=企业标识 */
   const namespaceSource = credentialNamespaceSource(scope, spaceKey);
@@ -308,8 +332,8 @@ export function CredentialFormModal({
       form.setFieldsValue({
         keySlug: '',
         scope: defaultScope,
-        // 新增空间级凭证时默认落在当前筛选的空间上，避免每次都重新选
-        spaceKey: defaultSpaceKey,
+        // 新增空间级凭证时默认落在当前筛选的空间上（空间设置下锁死在本空间），避免每次都重新选
+        spaceKey: fallbackSpaceKey,
         category: 'generic',
         form: 'ssh_key',
         // 默认不维护服务地址：多数凭证会被不同任务指向不同地址，要定死地址的人自然会填
@@ -323,7 +347,7 @@ export function CredentialFormModal({
       editingItem ? Object.fromEntries(editingItem.secretFields.map((name) => [name, ''])) : {},
     );
     setCustomPairs(initialCustomPairs(editingItem));
-  }, [open, editingItem, defaultScope, defaultSpaceKey, form]);
+  }, [open, editingItem, defaultScope, fallbackSpaceKey, form]);
 
   /** 标识合法时给实时引用预览 */
   const refPreview = useMemo(() => {
@@ -394,6 +418,12 @@ export function CredentialFormModal({
   const handleOk = async () => {
     const values = await form.validateFields();
     const resolvedType = composeCredentialType(values.category, values.form);
+
+    /* 兜底：产品设置下级别被 UI 置灰了，但万一有别的路径把 space 提上来，这里再拦一次。
+       空间设置那一侧本来就该建空间凭证，不拦 */
+    if (!isEdit && values.scope === 'space' && !isSpaceScope) {
+      throw new Error('空间凭证需在目标空间内创建：请前往目标空间的空间设置 → 凭证管理新建');
+    }
 
     let submittedSecrets: Record<string, string>;
 
@@ -472,15 +502,26 @@ export function CredentialFormModal({
     });
   };
 
+  /**
+   * 所属级别的选项。
+   *
+   * 两个约束叠在一起：
+   *   ① 没有「管理所有凭证」权限点时只剩个人级（allowedScopes 只含 personal）；
+   *   ② 产品设置这一侧不建空间凭证——空间凭证只能在目标空间里建。
+   * 所以空间项在有权限点时也要列出来但置灰，并写明去哪儿建：直接删掉的话，
+   * 用户会以为产品设置压根不支持空间凭证，反而去别处乱找。
+   * 空间设置那一侧反过来：空间可选且就是默认项，因为那一页本来就是建空间凭证的地方。
+   */
   const scopeOptions = (Object.keys(CREDENTIAL_SCOPE_DESC) as CredentialScope[])
     .filter((key) => allowedScopes.includes(key))
     .map((key) => ({
       value: key,
       label: key === 'personal' ? '个人' : key === 'space' ? '空间' : '企业',
+      // 空间侧不锁空间项；产品设置下空间项置灰（编辑既有空间凭证除外）
+      disabled: key === 'space' && !isEdit && !isSpaceScope,
     }));
-
   return (
-    <Modal
+    <Modal centered
       title={isEdit ? '编辑凭证' : '新建凭证'}
       open={open}
       onCancel={onCancel}
@@ -514,6 +555,11 @@ export function CredentialFormModal({
           tooltip={`${CREDENTIAL_SCOPE_DESC[scope]} 级别决定命名空间：个人取登录用户名、空间取空间标识、企业取企业标识${
             isEdit ? '；标识里已编码级别，创建后不能跨级别迁移' : ''
           }。`}
+          extra={
+            !isEdit && !isSpaceScope && allowedScopes.includes('space')
+              ? '空间凭证需在目标空间内创建：请前往目标空间的空间设置 → 凭证管理新建。'
+              : undefined
+          }
         >
           <Radio.Group
             optionType="button"
@@ -530,18 +576,26 @@ export function CredentialFormModal({
         </Form.Item>
 
         {/* 空间级必须落到具体空间：管理页汇总多个空间的凭证，命名空间段就取所属空间。
-            个人 / 企业级没有这一项 */}
+            个人 / 企业级没有这一项。空间设置那一侧归属空间锁定为当前空间，不可选 */}
         {scope === 'space' ? (
           <Form.Item
             label="所属空间"
             name="spaceKey"
             rules={[{ required: true, message: '请选择所属空间' }]}
-            tooltip="空间级凭证归属到某一个空间：它决定标识的命名空间段，也决定这条凭证在哪个空间里被引用。标识里已编码所属空间，创建后不能跨空间迁移"
+            tooltip={
+              isSpaceScope
+                ? '空间设置下建的凭证固定归属当前空间；它决定标识的命名空间段'
+                : '空间级凭证归属到某一个空间：它决定标识的命名空间段，也决定这条凭证在哪个空间里被引用。标识里已编码所属空间，创建后不能跨空间迁移'
+            }
           >
+            {/*
+              * 空间设置下归属空间锁死在本空间：Select 必须保留（Form.Item 靠它承载 spaceKey 的值，
+              * 换成纯文字展示会让提交时的 spaceKey 变成空值），只是禁用并收窄可选范围到当前空间。
+              */}
             <Select
               placeholder="请选择所属空间"
-              options={CREDENTIAL_SPACE_OPTIONS}
-              disabled={isEdit}
+              options={isSpaceScope ? CREDENTIAL_SPACE_OPTIONS.filter((o) => o.value === fallbackSpaceKey) : CREDENTIAL_SPACE_OPTIONS}
+              disabled={isEdit || isSpaceScope}
               onChange={() => {
                 // 命名空间跟着所属空间变：已填的标识段要在新命名空间里重新查重
                 if (String(form.getFieldValue('keySlug') ?? '').trim()) {

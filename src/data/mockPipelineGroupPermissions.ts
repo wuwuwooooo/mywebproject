@@ -7,8 +7,8 @@ import { PIPELINE_GROUPS, PIPELINE_GROUP_TREE, type PipelineGroupTreeNode } from
 /*  1. 授权对象是「角色」与「成员」两类，二者均由【底座 ONE】提供（外部输入），     */
 /*     Pipe 只消费、不实现其增删改。角色即 ONE 空间模板上的角色，不固定。          */
 /*  2. 授权模式二选一：inherit = 继承上级授权；custom = 自定义授权。              */
-/*  3. 继承链的根是【空间授权】：空间授权 → 空间顶层分组 → 子分组。               */
-/*     顶层分组继承的是空间授权，不是「无父级可继承」。                           */
+/*  3. 继承链的根是【空间成员权限】：空间成员权限 → 空间顶层分组 → 子分组。               */
+/*     顶层分组继承的是空间成员权限，不是「无父级可继承」。                           */
 /*  4. 继承模式下：继承来的项只读（不可改、不可删），只能在本分组「额外补充」授权。*/
 /*  5. 自定义模式 = 切断继承链，本分组权限完全自持，不再跟随父祖变化。            */
 /*  6. 每个分组有且只有一个拥有者，恒为管理员，不参与列表增删、不随模式切换变化。  */
@@ -78,20 +78,24 @@ export const PIPELINE_GROUP_ROLES: PipelineGroupRoleDef[] = [
   },
 ];
 
-/** 界面上的来源标注：角色与成员都来自底座 ONE */
-export const ONE_SOURCE_HINT = '角色与成员来自底座 ONE';
-
 export const PIPELINE_GROUP_ROLE_LABELS: Record<PipelineGroupRoleKey, string> =
   Object.fromEntries(
     PIPELINE_GROUP_ROLES.map((role) => [role.key, role.label]),
   ) as Record<PipelineGroupRoleKey, string>;
 
-export type PipelineGroupPermissionMemberType = 'user' | 'user_group';
+/**
+ * 授权对象类型。三类都来自底座 ONE：
+ * - `role`       = ONE 空间模板上的角色（授权对象本身是角色，命中即授权）
+ * - `user`       = ONE 用户目录里的成员
+ * - `user_group` = ONE 用户目录里的用户组
+ */
+export type PipelineGroupPermissionMemberType = 'role' | 'user' | 'user_group';
 
 export const PIPELINE_GROUP_MEMBER_TYPE_LABELS: Record<
   PipelineGroupPermissionMemberType,
   string
 > = {
+  role: '角色',
   user: '用户',
   user_group: '用户组',
 };
@@ -104,7 +108,13 @@ export interface PipelineGroupPermissionMember {
   name: string;
   nickname?: string;
   type: PipelineGroupPermissionMemberType;
-  role: PipelineGroupRoleKey;
+  /**
+   * 该授权对象的**权限角色**。
+   * - `user` / `user_group`（成员）必填：从 ONE 空间模板里挑一个权限角色。
+   * - `role`（授权对象本身就是 ONE 的角色）**不填** —— 角色自持权限，它就是它本身，
+   *   不再单独指定权限角色，名单里显示为「自持」。
+   */
+  role?: PipelineGroupRoleKey;
   /**
    * 仅自定义模式消费：inherited = 切到自定义时从继承结果落成的项；
    * manual = 本分组手动定义/补充的项。
@@ -136,7 +146,7 @@ export interface PipelineGroupPermissionConfig {
   frozenInheritedMembers?: PipelineGroupPermissionMember[];
 }
 
-/** 授权来源：空间授权（继承链的根）或某个祖先分组的自定义授权 */
+/** 授权来源：空间成员权限（继承链的根）或某个祖先分组的自定义授权 */
 export interface PipelineGroupPermissionSource {
   kind: 'space' | 'group';
   /** 展示名：空间 / 父级分组名 */
@@ -147,8 +157,22 @@ export interface PipelineGroupPermissionSource {
 
 /* ─────────────────────────── 底座 ONE 输入（演示） ─────────────────────────── */
 
-/** 可添加的成员候选（用户 / 用户组）—— 真实取值来自底座 ONE */
-export const MOCK_GROUP_PERMISSION_CANDIDATES: Omit<
+/**
+ * 可作为授权对象的**角色**候选 —— 来自【底座 ONE 的空间模板】。
+ * ⚠️ 不固定：ONE 换了空间模板，这里能选的角色随之变化（对应 0904「兼容One更换权限模板」第 1 条）。
+ * Pipe 不维护角色清单，只把 ONE 的角色读出来供选择。
+ */
+export const MOCK_ONE_SPACE_ROLE_CANDIDATES: Omit<
+  PipelineGroupPermissionMember,
+  'role' | 'origin'
+>[] = [
+  { id: 'r_pipeline_runner', name: '流水线执行角色', type: 'role' },
+  { id: 'r_space_tester', name: '空间测试角色', type: 'role' },
+  { id: 'r_release_owner', name: '发版负责角色', type: 'role' },
+];
+
+/** 可添加的**成员**候选（用户 / 用户组）—— 真实取值来自底座 ONE 的用户目录 */
+export const MOCK_ONE_MEMBER_CANDIDATES: Omit<
   PipelineGroupPermissionMember,
   'role' | 'origin'
 >[] = [
@@ -163,6 +187,12 @@ export const MOCK_GROUP_PERMISSION_CANDIDATES: Omit<
   { id: 'g_frontend', name: '前端组', type: 'user_group' },
 ];
 
+/** 授权对象的全部候选 = ONE 角色 + ONE 成员（真实实现分两次拉取） */
+export const MOCK_GROUP_PERMISSION_CANDIDATES: Omit<
+  PipelineGroupPermissionMember,
+  'role' | 'origin'
+>[] = [...MOCK_ONE_SPACE_ROLE_CANDIDATES, ...MOCK_ONE_MEMBER_CANDIDATES];
+
 /** 拥有者可选项（仅用户）；正式实现里从 ONE 的空间成员中选 */
 export const MOCK_GROUP_OWNER_OPTIONS = MOCK_GROUP_PERMISSION_CANDIDATES.filter(
   (c) => c.type === 'user',
@@ -172,14 +202,16 @@ export const MOCK_GROUP_OWNER_OPTIONS = MOCK_GROUP_PERMISSION_CANDIDATES.filter(
 }));
 
 /**
- * 【空间授权】（底座 ONE 上的空间授权）—— 继承链的根。
- * 空间顶层分组没有「父级分组」，它继承的就是这份空间授权。
+ * 【空间成员权限】（底座 ONE 上的空间成员权限）—— 继承链的根。
+ * 空间顶层分组没有「父级分组」，它继承的就是这份空间成员权限。
  * 对应 V6 文档 0904「兼容One更换权限模板」第 2 条：空间顶层分组上继承的权限需要与空间成员信息保持一致。
  */
 export const MOCK_SPACE_PERMISSION_MEMBERS: PipelineGroupPermissionMember[] = [
   { id: 'u_osc_admin', name: 'osc-admin', nickname: '管理员', type: 'user', role: 'admin' },
   { id: 'g_devops', name: 'DevOps 组', type: 'user_group', role: 'editor' },
   { id: 'u_sunqi', name: 'sunqi', nickname: '孙琦', type: 'user', role: 'runner' },
+  /* ONE 的角色也能作为授权对象：自持权限，不填 role */
+  { id: 'r_pipeline_runner', name: '流水线执行角色', type: 'role' },
 ];
 
 /** 已配置授权的分组（未出现在这里的分组视为未配置：跟随上级继承 + 无额外补充） */
@@ -187,7 +219,7 @@ export const MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS: Record<
   string,
   PipelineGroupPermissionConfig
 > = {
-  'grp-root-walkthrough': {
+  'grp-walkthrough': {
     mode: 'custom',
     ownerId: 'u_osc_admin',
     frozenInheritedMembers: [
@@ -196,6 +228,7 @@ export const MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS: Record<
     manualMembers: [
       { id: 'u_zhangsan', name: 'zhangsan', nickname: '张三', type: 'user', role: 'admin', origin: 'manual' },
       { id: 'u_lisi', name: 'lisi', nickname: '李四', type: 'user', role: 'runner', origin: 'manual' },
+      { id: 'r_space_tester', name: '空间测试角色', type: 'role', origin: 'manual' },
     ],
   },
   'grp-yaml': {
@@ -203,6 +236,7 @@ export const MOCK_PIPELINE_GROUP_PERMISSION_CONFIGS: Record<
     ownerId: 'u_zhangsan',
     manualMembers: [
       { id: 'g_qa', name: '测试组', type: 'user_group', role: 'viewer', origin: 'manual' },
+      { id: 'r_release_owner', name: '发版负责角色', type: 'role', origin: 'manual' },
     ],
   },
 };
@@ -256,7 +290,7 @@ export function resolveInheritedMembers(
   return findInheritSource(groupId, configs).members;
 }
 
-/** 沿父链向上找最近一个「自定义授权」的祖先；找不到就落到【空间授权】 */
+/** 沿父链向上找最近一个「自定义授权」的祖先；找不到就落到【空间成员权限】 */
 export function findInheritSource(
   groupId: string,
   configs: Record<string, PipelineGroupPermissionConfig>,
@@ -277,13 +311,13 @@ export function findInheritSource(
     }
     parentId = parentIdOf(parentId);
   }
-  /* 走到根都没有「自定义」祖先 —— 继承链的根是空间授权 */
+  /* 走到根都没有「自定义」祖先 —— 继承链的根是空间成员权限 */
   return { kind: 'space', label: '空间', members: MOCK_SPACE_PERMISSION_MEMBERS };
 }
 
 /** 继承来源的展示文案 */
 export function formatInheritSourceLabel(source: PipelineGroupPermissionSource): string {
-  return source.kind === 'space' ? '空间授权' : `父级分组「${source.label}」`;
+  return source.kind === 'space' ? '空间成员权限' : `父级分组「${source.label}」`;
 }
 
 /** 分组当前生效的授权模式（未配置时默认继承上级） */
@@ -310,6 +344,52 @@ export function formatGroupMemberLabel(
     return `${member.nickname}（${member.name}）`;
   }
   return member.name;
+}
+
+/** 继承链面包屑的节点：空间成员权限 › 顶层分组 › … › 本分组 */
+export interface PipelineGroupPermissionChainNode {
+  label: string;
+  groupId?: string;
+  /** 是否为当前正在配置的分组 */
+  current?: boolean;
+}
+
+/**
+ * 继承链面包屑。链的根恒为【空间成员权限】——
+ * 顶层分组没有父分组，它继承的就是空间成员权限（不是「无父级可继承」）。
+ * 扁平分组不在分组树上，按「空间成员权限 › 自己」两段处理。
+ */
+export function resolveInheritChain(groupId: string): PipelineGroupPermissionChainNode[] {
+  const lineage: PipelineGroupPermissionChainNode[] = [];
+  const guard = new Set<string>();
+  let cursor: string | undefined = groupId;
+  while (cursor && !guard.has(cursor)) {
+    guard.add(cursor);
+    const node = NODES_BY_ID.get(cursor);
+    if (!node) break;
+    lineage.unshift({ label: node.name, groupId: node.id });
+    cursor = node.parentId;
+  }
+  if (lineage.length === 0) {
+    lineage.push({ label: getGroupNode(groupId)?.name ?? groupId, groupId });
+  }
+  lineage[lineage.length - 1].current = true;
+  return [{ label: '空间成员权限' }, ...lineage];
+}
+
+/**
+ * 流水线的继承链：与分组同一条链，末位换成流水线自己。
+ * 流水线的上级是【它所属分组的生效名单】—— 分组是自定义就用分组自持的那份，
+ * 否则继续往上跟到空间成员权限。没有分组的流水线（如仓库级）只有「空间成员权限 › 流水线」两段。
+ */
+export function resolvePipelineInheritChain(
+  groupId: string | null | undefined,
+  pipelineName: string,
+): PipelineGroupPermissionChainNode[] {
+  const base = groupId
+    ? resolveInheritChain(groupId).map((node) => ({ ...node, current: false }))
+    : [{ label: '空间成员权限' }];
+  return [...base, { label: pipelineName, current: true }];
 }
 
 /** 按 id 找候选成员（用于把拥有者 id 还原成展示对象） */

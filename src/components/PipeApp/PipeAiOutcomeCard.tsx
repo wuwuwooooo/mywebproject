@@ -1,6 +1,6 @@
 import { Button } from 'antd';
 import { ArrowRightOutlined, CheckOutlined } from '@ant-design/icons';
-import { PLUGIN_CATEGORY_LABELS } from '../../data/mockPlugins';
+import { getPluginCategoryLabel } from '../../data/mockPlugins';
 import { PLUGIN_VERSION_RUNTIME_LABELS } from '../../data/mockPluginVersions';
 import type { AiPipelineBlueprint } from '../../utils/aiPipelineGenerator';
 import type { AiPluginBlueprint } from '../../utils/aiPluginGenerator';
@@ -96,7 +96,7 @@ export function buildPipelineOutcomeMeta(input: {
 export function buildPluginOutcomeMeta(blueprint: AiPluginBlueprint): string[] {
   const componentCount = blueprint.configComponents.length + blueprint.resultComponents.length;
   return [
-    PLUGIN_CATEGORY_LABELS[blueprint.category],
+    getPluginCategoryLabel(blueprint.category),
     PLUGIN_VERSION_RUNTIME_LABELS[blueprint.runtime],
     `标识 ${blueprint.identifier}`,
     componentCount > 0 ? `${componentCount} 个表单项` : '',

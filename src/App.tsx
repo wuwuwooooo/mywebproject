@@ -11,61 +11,76 @@ import './styles/global.css';
 dayjs.locale('zh-cn');
 
 /**
- * 家族主题（值取自 SCA/SCM 实测代码，勿随手改）。
+ * 主题 = 私有化全家桶配色（Gitee Design 私有云设计系统）。
+ *
+ * 口径来源：v7.0 统一 UI 设计「二、色彩：pipe 用私有化全家桶配色，go 用公有云红色配色」
+ *   + https://osc.gitee.work/_design-system/?view=tokens 导出的 tokens.json（2026-12-15 取数）。
+ * 值一律照 token 抄，不要在这里自造中间色。key 对照见下方注释。
  *
  * ★ colorLink 必须显式设置：antd 的链接默认是蓝色 #1677ff，**不跟随 colorPrimary**。
- *   只设 colorPrimary 会导致链接与主色割裂——这是家族第一号坑。
+ *   只设 colorPrimary 会导致链接与主色割裂——这是家族第一号坑。私有化口径 link 与 primary 同值。
  */
 export const theme: ThemeConfig = {
   token: {
-    colorPrimary: '#6049e7',
-    colorLink: '#6049e7',
-    colorLinkHover: '#7d68ea',
-    colorLinkActive: '#4a35c4',
-    colorSuccess: '#00875a',
-    colorWarning: '#ffab00',
-    colorError: '#FF5630',
-    colorInfo: '#6049e7',
-    borderRadius: 8,
-    colorBgLayout: '#f9fafd',
-    colorBgContainer: '#ffffff',
-    // 文字四级灰阶：正文 → 次要 → 辅助 → 占位
-    colorText: '#1e2a3d',
-    colorTextSecondary: '#4d545e',
-    colorTextTertiary: '#5a5b70',
-    colorTextQuaternary: '#848c9f',
-    colorBorder: '#e9eaec',
-    colorBorderSecondary: '#ecedf0',
+    // --color-background-blue-default / --color-text-link
+    colorPrimary: '#0C62FF',
+    colorLink: '#0C62FF',
+    colorLinkHover: '#3683FF', // --color-text-link-hover
+    colorLinkActive: '#0045D9', // --color-text-link-pressed
+    // --color-feedback-*-default
+    colorSuccess: '#09B866',
+    colorWarning: '#FFAA0C',
+    colorError: '#FF4D0D',
+    colorInfo: '#0C62FF',
+    // --radius-default 4（表单组件与按钮）；medium 6 留给卡片/弹窗，large 8 常规不用
+    borderRadius: 4,
+    borderRadiusSM: 2, // --radius-small
+    borderRadiusLG: 6, // --radius-medium
+    // 表面平面白；底色用 area-subtle，不用渐变或带色相的灰蓝
+    colorBgLayout: '#FAFBFB', // --color-background-neutral-area-subtle
+    colorBgContainer: '#FFFFFF', // --color-background-white
+    // 文字四阶：全部由基色 #091940 叠透明度得出（#091940E6 / B3 / 80 / 4D）
+    colorText: 'rgba(9, 25, 64, 0.9)', // --color-text-primary
+    colorTextSecondary: 'rgba(9, 25, 64, 0.7)', // --color-text-secondary-bold
+    colorTextTertiary: 'rgba(9, 25, 64, 0.5)', // --color-text-secondary-subtle
+    colorTextQuaternary: 'rgba(9, 25, 64, 0.3)', // --color-text-placeholder
+    // --color-border-default / --color-border-split
+    colorBorder: '#DADDE3',
+    colorBorderSecondary: '#F1F2F4',
+    colorSplit: '#F1F2F4',
     fontFamily:
-      "'PingFang SC', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+      "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    // 字号：正文 14；字重只用 400/600（微软雅黑不提供 500，避免 Mac/Win 显示不一致）
     fontSize: 14,
     controlHeight: 32,
   },
   components: {
-    // 注：实际表头色由 global.css 的 .ant-table-thead 覆写为 #f8f8f8，此处与基准工程保持一致
+    // 表头 #F5F6F8 走 area-bold；实际生效以 global.css 的 .ant-table-thead 为准
     Table: {
-      headerBg: '#eaedf1',
-      headerColor: '#848c9f',
-      headerSplitColor: '#e9eaec',
-      rowHoverBg: '#f5f5f8',
-      borderColor: '#e9eaec',
+      headerBg: '#F5F6F8',
+      headerColor: 'rgba(9, 25, 64, 0.7)',
+      headerSplitColor: '#F1F2F4',
+      rowHoverBg: '#09194005', // --color-background-neutral-hover-table
+      borderColor: '#F1F2F4',
       cellPaddingBlock: 12,
       cellPaddingInline: 8,
     },
     Card: { paddingLG: 16 },
     Menu: {
       itemBg: 'transparent',
-      itemColor: '#646464',
-      itemHoverColor: '#202020',
-      itemHoverBg: 'rgba(0,0,0,0.06)',
-      itemSelectedColor: '#202020',
-      itemSelectedBg: 'rgba(0,0,0,0.06)',
+      itemColor: 'rgba(9, 25, 64, 0.7)',
+      itemHoverColor: 'rgba(9, 25, 64, 0.9)',
+      itemHoverBg: '#0919400F', // --color-background-neutral-hover-navigation
+      // 导航选中 = 蓝字 + 蓝底（--color-text-active / --color-background-blue-active）
+      itemSelectedColor: '#0C62FF',
+      itemSelectedBg: '#E6F3FF',
       iconSize: 16,
     },
-    Button: { borderRadius: 8 },
-    Input: { borderRadius: 8 },
-    Select: { borderRadius: 8 },
-    Modal: { titleFontSize: 16, headerBg: '#ffffff' },
+    Button: { borderRadius: 4 },
+    Input: { borderRadius: 4 },
+    Select: { borderRadius: 4 },
+    // 弹窗/抽屉标题 16px / 600
+    Modal: { titleFontSize: 16, headerBg: '#FFFFFF' },
   },
 };
 

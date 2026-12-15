@@ -17,6 +17,7 @@ import {
   type ManagedParamType,
 } from '../../data/mockManagedParams';
 import '../../styles/paramManagement.css';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 /**
  * 参数管理（空间级 / 仓库级共用 · 2026-11-25）
@@ -90,7 +91,7 @@ function ParamFormModal({
   };
 
   return (
-    <Modal
+    <Modal centered
       title={isEdit ? '编辑参数' : '添加参数'}
       open={open}
       onCancel={onCancel}
@@ -98,8 +99,8 @@ function ParamFormModal({
       confirmLoading={saving}
       okText={isEdit ? '保存' : '添加'}
       cancelText="取消"
-      destroyOnClose
-      width={560}
+      destroyOnHidden
+      width={MODAL_WIDTH.form}
     >
       <Form form={form} layout="vertical" requiredMark="optional" className="param-management__form">
         <Form.Item

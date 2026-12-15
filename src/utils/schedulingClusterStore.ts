@@ -1,67 +1,66 @@
 import { useSyncExternalStore } from 'react';
 import {
-  DEFAULT_SCHEDULING_CLUSTER_ID,
-  SCHEDULING_CLUSTERS,
-  createSchedulingClusterId,
-  resolveSchedulingCluster,
+  DEFAULT_SCHEDULING_NAMESPACE,
+  SCHEDULING_CLUSTER_SEED,
   type SchedulingCluster,
   type SchedulingClusterInput,
 } from '../data/pipelineSchedulingClusters';
 
-const STORAGE_KEY = 'pipe-pipeline-scheduling-clusters';
-
-export interface SchedulingClusterState {
-  clusters: SchedulingCluster[];
-  defaultId: string;
-}
+const STORAGE_KEY = 'pipe-pipeline-scheduling-cluster';
 
 /**
- * 调度集群存储（单企业级配置）
+ * 调度集群存储（企业级单点配置）
  *
- * 真实实现：集群接入信息与默认集群由服务端维护，凭证加密存储；原型用 localStorage
- * 持久化列表与默认集群，并用模块级缓存 + 订阅让「通用配置」的改动即时反映到
- * 流水线运行入口。凭证明文不进 localStorage（与后端加密存储的契约一致）。
+ * 口径：**一个企业只接入一个调度集群**，因此这里存的是「那一份配置」，不是清单。
+ * 不存在默认项、不存在多选、不存在删除——换集群就是改这一份。
+ *
+ * 真实实现：接入信息由服务端维护、凭证加密存储；原型用 localStorage 持久化，
+ * 并用模块级缓存 + 订阅让「资源管理 → 调度集群」的改动即时反映到插件开发等引用点。
+ * 凭证明文不进 localStorage（与后端加密存储的契约一致）。
  */
-const listeners = new Set<() => void>();
-let cached: SchedulingClusterState | null = null;
+type Listener = () => void;
 
-function seedState(): SchedulingClusterState {
-  return {
-    clusters: SCHEDULING_CLUSTERS.map((cluster) => ({ ...cluster })),
-    defaultId: DEFAULT_SCHEDULING_CLUSTER_ID,
-  };
+const listeners = new Set<Listener>();
+let cached: SchedulingCluster | null = null;
+
+function seedFromStorage(): SchedulingCluster {
+  return { ...SCHEDULING_CLUSTER_SEED };
 }
 
-function readStorage(): SchedulingClusterState {
-  const fallback = seedState();
+function readStorage(): SchedulingCluster {
+  const fallback = seedFromStorage();
   if (typeof localStorage === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<SchedulingClusterState>;
-    if (!Array.isArray(parsed.clusters)) return fallback;
-    const clusters = parsed.clusters.filter(
-      (item): item is SchedulingCluster => Boolean(item && item.id && item.name && item.apiServer),
-    );
-    if (clusters.length === 0) return fallback;
-    // 默认集群可能已被删除，读取时回落首个可用集群
-    const defaultId = clusters.some((item) => item.id === parsed.defaultId)
-      ? (parsed.defaultId as string)
-      : clusters[0].id;
-    return { clusters, defaultId };
+    const parsed = JSON.parse(raw) as Partial<SchedulingCluster>;
+    /* 名称与地址是这条配置的骨架：任一缺失就当作没接入过，回落到种子 */
+    if (!parsed || !parsed.name || !parsed.apiServer) return fallback;
+    return {
+      name: String(parsed.name),
+      apiServer: String(parsed.apiServer),
+      namespace: String(parsed.namespace ?? fallback.namespace),
+      authType: parsed.authType === 'kubeconfig' ? 'kubeconfig' : 'token',
+      secretConfigured: Boolean(parsed.secretConfigured),
+      status:
+        parsed.status === 'connected' || parsed.status === 'error' ? parsed.status : 'unchecked',
+      load: typeof parsed.load === 'number' ? parsed.load : undefined,
+      description: parsed.description ? String(parsed.description) : undefined,
+      updatedAt: String(parsed.updatedAt ?? fallback.updatedAt),
+    };
   } catch {
     return fallback;
   }
 }
 
-function getState(): SchedulingClusterState {
+function getState(): SchedulingCluster {
   if (cached === null) {
     cached = readStorage();
   }
   return cached;
 }
 
-function commit(next: SchedulingClusterState): void {
+function commit(next: SchedulingCluster): void {
   cached = next;
   try {
     if (typeof localStorage !== 'undefined') {
@@ -73,141 +72,86 @@ function commit(next: SchedulingClusterState): void {
   listeners.forEach((listener) => listener());
 }
 
-export function subscribeSchedulingClusters(listener: () => void): () => void {
+export function subscribeSchedulingCluster(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
+function nowText(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ');
+}
+
 /* ───────────────────────────── 读取 ───────────────────────────── */
 
-export function getSchedulingClusters(): SchedulingCluster[] {
-  return getState().clusters;
+export function getSchedulingCluster(): SchedulingCluster {
+  return getState();
 }
 
-export function getDefaultSchedulingClusterId(): string {
-  return getState().defaultId;
-}
-
-/** 当前生效的默认调度集群（默认集群被删除时回落首个可用集群） */
-export function getDefaultSchedulingCluster(): SchedulingCluster {
-  const state = getState();
-  return resolveSchedulingCluster(state.clusters, state.defaultId) ?? SCHEDULING_CLUSTERS[0];
-}
-
-export function useSchedulingClusters(): SchedulingCluster[] {
+export function useSchedulingCluster(): SchedulingCluster {
   return useSyncExternalStore(
-    subscribeSchedulingClusters,
-    getSchedulingClusters,
-    () => SCHEDULING_CLUSTERS,
-  );
-}
-
-export function useDefaultSchedulingClusterId(): string {
-  return useSyncExternalStore(
-    subscribeSchedulingClusters,
-    getDefaultSchedulingClusterId,
-    () => DEFAULT_SCHEDULING_CLUSTER_ID,
-  );
-}
-
-export function useDefaultSchedulingCluster(): SchedulingCluster {
-  return useSyncExternalStore(
-    subscribeSchedulingClusters,
-    getDefaultSchedulingCluster,
-    () => SCHEDULING_CLUSTERS[0],
+    subscribeSchedulingCluster,
+    getSchedulingCluster,
+    () => SCHEDULING_CLUSTER_SEED,
   );
 }
 
 /* ───────────────────────────── 写入 ───────────────────────────── */
 
-/** 新增集群：凭证明文仅以「已配置」标记落库，与后端加密存储口径一致 */
-export function addSchedulingCluster(input: SchedulingClusterInput): SchedulingCluster {
-  const state = getState();
-  const cluster: SchedulingCluster = {
-    id: createSchedulingClusterId(),
-    name: input.name.trim(),
-    apiServer: input.apiServer.trim(),
-    namespace: input.namespace.trim() || 'default',
-    authType: input.authType,
-    secretConfigured: Boolean(input.secret.trim()),
-    status: 'unchecked',
-    description: input.description?.trim() || undefined,
-    updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-  };
-  commit({ ...state, clusters: [...state.clusters, cluster] });
-  return cluster;
+export interface SchedulingClusterSaveOptions {
+  /**
+   * 本次保存前测过连接的结果：
+   * - `{ ok: true, load }` → 已连接 + 负载；
+   * - `{ ok: false }` → 连接失败（不能把上一次的旧结论留在页面上）；
+   * - 不传 → 交给本函数自己判（地址 / 认证方式变了就回「未校验」）。
+   */
+  testResult?: { ok: true; load?: number } | { ok: false };
 }
 
-export function updateSchedulingCluster(
-  id: string,
+/**
+ * 保存接入配置（首次接入与后续更换走同一条路径，不存在「新增」与「编辑」的差别）。
+ *
+ * 只提交一次：状态、负载与配置字段一起写。分成「先保存再写状态」两次提交，
+ * 中间会出现一帧「已连接 → 未校验」的闪变，且第二次写入如果失败就会丢掉测通结论。
+ */
+export function saveSchedulingCluster(
   input: SchedulingClusterInput,
-): SchedulingCluster | undefined {
-  const state = getState();
-  const target = state.clusters.find((cluster) => cluster.id === id);
-  if (!target) return undefined;
+  options: SchedulingClusterSaveOptions = {},
+): SchedulingCluster {
+  const previous = getState();
+  const authTypeChanged = input.authType !== previous.authType;
+  const apiServerChanged = input.apiServer.trim() !== previous.apiServer;
+
+  /**
+   * 连通结论的取值顺序：本次测试结论 > 旧的结论（仅当接入信息没变时可用）> 未校验。
+   */
+  const testResult = options.testResult;
+  let status: SchedulingCluster['status'];
+  let load: number | undefined;
+  if (testResult?.ok) {
+    status = 'connected';
+    load = testResult.load ?? (apiServerChanged || authTypeChanged ? undefined : previous.load);
+  } else if (testResult && !testResult.ok) {
+    status = 'error';
+    load = undefined;
+  } else {
+    status = apiServerChanged || authTypeChanged ? 'unchecked' : previous.status;
+    load = apiServerChanged || authTypeChanged ? undefined : previous.load;
+  }
+
   const next: SchedulingCluster = {
-    ...target,
     name: input.name.trim(),
     apiServer: input.apiServer.trim(),
-    namespace: input.namespace.trim() || 'default',
+    namespace: input.namespace.trim() || DEFAULT_SCHEDULING_NAMESPACE,
     authType: input.authType,
-    // 编辑时留空表示沿用已有凭证；认证方式切换则视为需重新配置
-    secretConfigured: input.secret.trim()
-      ? true
-      : input.authType === target.authType && target.secretConfigured,
-    // 地址或认证方式变化后原连通结论失效，需重新测试
-    status:
-      input.apiServer.trim() === target.apiServer && input.authType === target.authType
-        ? target.status
-        : 'unchecked',
+    /* 本次填了凭证 = 已配置；没填则沿用（认证方式切换后不沿用，旧凭证对新方式无效） */
+    secretConfigured: input.secret.trim() ? true : !authTypeChanged && previous.secretConfigured,
+    status,
+    load,
     description: input.description?.trim() || undefined,
-    updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    updatedAt: nowText(),
   };
-  commit({
-    ...state,
-    clusters: state.clusters.map((cluster) => (cluster.id === id ? next : cluster)),
-  });
+  commit(next);
   return next;
-}
-
-/** 记录一次连通性测试结论（由「测试连接」成功后写回） */
-export function markSchedulingClusterChecked(
-  id: string,
-  status: SchedulingCluster['status'],
-  load?: number,
-): void {
-  const state = getState();
-  if (!state.clusters.some((cluster) => cluster.id === id)) return;
-  commit({
-    ...state,
-    clusters: state.clusters.map((cluster) =>
-      cluster.id === id
-        ? {
-            ...cluster,
-            status,
-            load: status === 'connected' ? (load ?? cluster.load) : undefined,
-            updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-          }
-        : cluster,
-    ),
-  });
-}
-
-/** 删除集群；默认集群被删除时自动回落到首个剩余集群。返回新的默认集群 */
-export function removeSchedulingCluster(id: string): SchedulingCluster | undefined {
-  const state = getState();
-  const clusters = state.clusters.filter((cluster) => cluster.id !== id);
-  if (clusters.length === state.clusters.length) return resolveSchedulingCluster(clusters, state.defaultId);
-  const defaultId = state.defaultId === id ? clusters[0]?.id ?? '' : state.defaultId;
-  commit({ clusters, defaultId });
-  return resolveSchedulingCluster(clusters, defaultId);
-}
-
-export function setDefaultSchedulingCluster(id: string): void {
-  const state = getState();
-  if (state.defaultId === id) return;
-  if (!state.clusters.some((cluster) => cluster.id === id)) return;
-  commit({ ...state, defaultId: id });
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, Modal, Space } from 'antd';
 import type { PipelineKnowledgeRecord } from '../../data/pipelineKnowledgeStore';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PipelineKnowledgeReviewModalProps {
   item: PipelineKnowledgeRecord | null;
@@ -26,7 +27,7 @@ export function PipelineKnowledgeReviewModal({
   }, [open, item?.id]);
 
   return (
-    <Modal
+    <Modal centered
       title="知识审核"
       open={open}
       onCancel={onCancel}
@@ -40,8 +41,8 @@ export function PipelineKnowledgeReviewModal({
           </Button>
         </Space>
       }
-      width={520}
-      destroyOnClose
+      width={MODAL_WIDTH.form}
+      destroyOnHidden
       className="ai-knowledge-audit__review-modal"
     >
       <div className="ai-knowledge-audit__review-form">

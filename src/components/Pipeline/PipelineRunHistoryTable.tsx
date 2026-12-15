@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Drawer, Empty, Table, Tooltip } from 'antd';
+import { Empty, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircleFilled,
+  ClockCircleFilled,
   ClockCircleOutlined,
   CloseCircleFilled,
   MinusCircleFilled,
@@ -18,6 +19,7 @@ import { buildVersionYamlSnapshots } from '../../utils/pipelineVersionYaml';
 import type { RunHistoryRow } from '../../data/runHistory';
 import { VersionConfigView } from './PipelineVersionHistory';
 import '../../styles/pipeline.css';
+import { PipeDrawer } from '../Shared/PipeDrawer';
 
 /**
  * 运行历史表（仓库级与流水线级共用同一张表 · 2026-11-25 整合）
@@ -38,6 +40,7 @@ const STATUS_STYLE: Record<
   running: { icon: <SyncOutlined spin />, label: '运行中', color: 'var(--pipe-primary)' },
   cancelled: { icon: <MinusCircleFilled />, label: '已取消', color: 'var(--pipe-text-tertiary)' },
   idle: { icon: <ClockCircleOutlined />, label: '未运行', color: 'var(--pipe-text-quaternary)' },
+  waiting_approval: { icon: <ClockCircleFilled />, label: '等待审批', color: 'var(--pipe-warning)' },
 };
 
 interface PipelineRunHistoryTableProps {
@@ -230,11 +233,11 @@ export function PipelineRunHistoryTable({
         }}
       />
 
-      <Drawer
+      <PipeDrawer
         open={configRow !== null}
         onClose={() => setConfigRow(null)}
         /* antd v6：宽度走 size（width 已废弃） */
-        size={680}
+        tier="detail"
         title={
           configRow ? (
             <span className="run-history__config-drawer-title">
@@ -272,7 +275,7 @@ export function PipelineRunHistoryTable({
             <VersionConfigView config={configSnapshot.config} isCurrent={false} />
           </div>
         )}
-      </Drawer>
+      </PipeDrawer>
     </>
   );
 }

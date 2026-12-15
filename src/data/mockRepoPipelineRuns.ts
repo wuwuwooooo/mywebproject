@@ -46,6 +46,7 @@ export const REPO_RUN_STATUSES: { label: string; value: PipelineRunStatus }[] = 
   { label: '失败', value: 'failed' },
   { label: '运行中', value: 'running' },
   { label: '已取消', value: 'cancelled' },
+  { label: '等待审批', value: 'waiting_approval' },
 ];
 
 export const REPO_PIPELINE_RUNS: RepoPipelineRun[] = [

@@ -1,5 +1,6 @@
 import { Modal } from 'antd';
 import { PipelineGraphPreview } from './PipelineGraphPreview';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 interface PipelineGraphPreviewModalProps {
   open: boolean;
@@ -9,12 +10,12 @@ interface PipelineGraphPreviewModalProps {
 
 export function PipelineGraphPreviewModal({ open, yamlText, onClose }: PipelineGraphPreviewModalProps) {
   return (
-    <Modal
+    <Modal centered
       title="图形化预览"
       open={open}
       onCancel={onClose}
       footer={null}
-      width={800}
+      width={MODAL_WIDTH.complexForm}
       className="pipeline-preview-modal"
     >
       <PipelineGraphPreview yamlText={yamlText} />

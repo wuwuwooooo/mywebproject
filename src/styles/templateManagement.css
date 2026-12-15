@@ -46,7 +46,7 @@
 }
 
 .template-management__title-tip {
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-quaternary);
   cursor: help;
 }
@@ -91,23 +91,34 @@
 
 /* ---------------------------- 批量操作区 ---------------------------- */
 
-/* 只有勾选了模板才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」 */
+/* 只有勾选了模板才出现：没勾选时出现一个空的批量区，等于教用户「这里没东西可点」。
+   对齐流水线列表页的批量条口径：无边框、圆角 4、14px 正文、操作按钮为小号 link 文字 */
 .template-management__batch {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--pipe-blue-2);
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-blue-1);
-  font-size: 13px;
+  border-radius: var(--pipe-radius);
+  background: var(--pipe-bg-active);
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
 }
 
 .template-management__batch-count strong {
   font-weight: 600;
   color: var(--pipe-primary);
+}
+
+/* 弹性占位：把「取消选择」推到批量条最右，操作按钮区整体靠右对齐 */
+.template-management__batch-gap {
+  flex: 1;
+}
+
+.template-management__batch .ant-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 /* ------------------------------- 表格 ------------------------------- */
@@ -123,13 +134,13 @@
 .template-management__name {
   max-width: 100%;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 名称即「查看详情」入口：hover 变品牌紫，行内不再单独占一个按钮 */
+/* 名称即「查看详情」入口：hover 变主色，行内不再单独占一个按钮 */
 .template-management__name:hover {
   color: var(--pipe-primary);
   cursor: pointer;
@@ -174,7 +185,7 @@
 
 /* 删除确认：讲清对引用方的影响，模板名称单独一行供核对 */
 .template-management__delete-content {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 20px;
 }
 
@@ -218,7 +229,7 @@
 
 .template-detail__title-name {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
@@ -287,7 +298,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   line-height: 20px;
 }
 
@@ -314,7 +325,7 @@
 }
 
 .template-detail__permission {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
 }
 
@@ -333,7 +344,7 @@
   margin: 12px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--pipe-border-secondary);
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-tertiary);
 }
@@ -353,7 +364,7 @@
   gap: 8px;
   padding: 8px 12px;
   background: var(--pipe-bg-subtle);
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
 }
 
 .template-detail__stage-index {
@@ -364,13 +375,13 @@
   height: 18px;
   border-radius: 4px;
   background: var(--pipe-blue-1);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--pipe-primary);
   font-feature-settings: 'tnum';
 }
 
 .template-detail__stage-name {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
 }
 
@@ -386,7 +397,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-warning-bg);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-warning-text);
 }
@@ -425,12 +436,12 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   text-align: left;
 }
 
 .template-detail__task-caret {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--pipe-text-quaternary);
   transition: transform 0.15s;
 }
@@ -440,7 +451,7 @@
 }
 
 .template-detail__task-name {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
 }
 
@@ -457,7 +468,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-blue-1);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-primary);
 }
@@ -470,7 +481,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-danger-bg);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-danger);
 }
@@ -523,7 +534,7 @@
 
 .template-detail__common-title {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
@@ -562,7 +573,7 @@
 
 .template-detail__param-name {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
@@ -574,7 +585,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-gray-3);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-text-tertiary);
 }
@@ -586,7 +597,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-danger-bg);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-danger);
 }
@@ -598,7 +609,7 @@
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
   background: var(--pipe-gray-4);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--pipe-text-quaternary);
 }
@@ -653,7 +664,7 @@
 .template-import__label {
   display: block;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-secondary);
 }
 
@@ -674,7 +685,7 @@
 
 .template-import__dragger-title {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
 }
 
@@ -705,7 +716,7 @@
 }
 
 .template-import__radio-title {
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-primary);
 }
 
@@ -733,7 +744,7 @@
 
 .template-refs__summary {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-secondary);
 }
 
@@ -751,7 +762,7 @@
 
 .template-refs__name {
   overflow: hidden;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -761,7 +772,7 @@
   color: var(--pipe-text-tertiary);
 }
 
-/* 跟随 / 不跟随：淡底深字，跟跟随用品牌紫、不跟跟随退成灰，一眼分得出主动同步与手动同步 */
+/* 跟随 / 不跟随：淡底深字，跟跟随用主色、不跟跟随退成灰，一眼分得出主动同步与手动同步 */
 .template-refs__follow {
   display: inline-flex;
   align-items: center;
@@ -808,7 +819,7 @@
 
 .template-sync__lead {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-primary);
 }
@@ -821,7 +832,7 @@
 
 .template-sync__name {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-secondary);
 }
 
@@ -856,8 +867,8 @@
 
 .template-import__result-name {
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
   color: var(--pipe-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -870,7 +881,7 @@
   color: var(--pipe-text-quaternary);
 }
 
-/* 四种状态：淡底深字，语义色与全站口径一致（成功 #00875a / 品牌 #6049e7 / 失败 #FF5630） */
+/* 四种状态：淡底深字，语义色与全站口径一致（成功 var(--pipe-success-text) / 品牌 #0C62FF / 失败 #FF5630） */
 .template-import__status {
   display: inline-flex;
   align-items: center;
@@ -885,12 +896,12 @@
 
 .template-import__status--created {
   background: var(--pipe-success-bg);
-  color: #00875a;
+  color: var(--pipe-success-text);
 }
 
 .template-import__status--updated {
   background: var(--pipe-blue-1);
-  color: #6049e7;
+  color: #0C62FF;
 }
 
 .template-import__status--skipped {
@@ -907,7 +918,7 @@
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--pipe-border-secondary);
-  font-size: 13px;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-secondary);
   font-feature-settings: 'tnum';
 }
@@ -928,5 +939,16 @@
   line-height: 18px;
   color: var(--pipe-text-secondary);
   background: #f2f3f5;
-  border-color: #e9eaec;
+  border-color: var(--pipe-border);
+}
+
+/* 模板分类列：有分类用正文色，未分类走灰字 */
+.template-management__category {
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-secondary);
+}
+
+.template-management__muted {
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-quaternary);
 }

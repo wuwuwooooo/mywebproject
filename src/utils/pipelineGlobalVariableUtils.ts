@@ -177,11 +177,14 @@ export function sanitizeDefaultValueForOptions(
 /* ── 凭证类参数 ── */
 
 /**
- * 凭证参数在任务里的引用写法。
+ * 凭证参数在任务里的引用写法（**需求文档口径**）。
  *
  * 参数里存的是凭证标识（如 sitRepo），任务里仍然写 `${参数名}`——
  * 不直接写凭证标识，是为了让「参数名」这层成为稳定的间接引用：
  * 换凭证只改参数默认值，脚本一行都不用动。
+ *
+ * 注意与 `formatVariableRef` 的区别：那个是原型里演示用的 `${{参数名}}`（重构版本写法），
+ * 这个是给现版本开发依据的 `${参数名}`。原型不改写法的原因是它要拿去演示重构形态。
  */
 export function formatCredentialVariableRef(variableName: string): string {
   return `\${${variableName}}`;
@@ -190,6 +193,160 @@ export function formatCredentialVariableRef(variableName: string): string {
 /** 取凭证参数当前指向的凭证标识（空表示未配置） */
 export function getCredentialRefValue(variable: PipelineGlobalVariable): string {
   return isCredentialVariableType(variable.type) ? variable.defaultValue.trim() : '';
+}
+
+/* ==========================================================================
+   凭证组件输入框的取值解析
+   ==========================================================================
+
+   同一个输入框两用：选一条凭证落成「固定凭证」，写参数引用落成「引用凭证参数」。
+   决定走哪条路的不是某个模式开关，而是输入内容本身的写法 ——
+   编排人写字的时候脑子里想的已经是哪一种，让他再点一次模式纯属多余。
+
+   三种写法各有归属（与需求里的消歧规则一致）：
+     ${{参数名}}  双花括号只解析成参数，查不到就是参数不存在，不再回退去当凭证
+     ${名}        单花括号先查参数，查不到才当凭证标识 —— 兼容存量流水线里
+                  直接引用凭证的写法，也让「拼错参数名」不至于报成「凭证不存在」
+     裸标识       一律当凭证标识
+
+   例外一条：${{pipeline.credential.<标识>}} 虽然也是双花括号，但它是凭证的
+   完整引用写法（凭证管理页「复制引用」给的就是它），按凭证处理 ——
+   否则复制出来贴回任务就被当成「不存在的参数」。
+   ========================================================================== */
+
+/** 双花括号参数引用 */
+const DOUBLE_BRACE_REF = /^\$\{\{([^{}]+)\}\}$/;
+/** 单花括号引用：可能是参数，也可能是凭证 */
+const SINGLE_BRACE_REF = /^\$\{([^{}]+)\}$/;
+/** 凭证完整引用里的固定前缀段（重构写法 ${{pipeline.credential.<标识>}}） */
+const CREDENTIAL_REF_SEGMENT = 'pipeline.credential.';
+
+export type CredentialInputKind = 'empty' | 'credential' | 'paramRef';
+
+export interface CredentialInputInspection {
+  kind: CredentialInputKind;
+  /** 去掉括号后的裸值：凭证标识或参数名 */
+  ref: string;
+  /** 命中的参数（引用且参数存在时） */
+  variable?: PipelineGlobalVariable;
+  /**
+   * 输入有问题时的提示文案；没问题为 undefined。
+   * 分三档用途：参数不存在 / 参数不是凭证类型 / 凭证不存在。
+   */
+  error?: string;
+  /** 输入被当成哪条路：决定提示语与运行时行为 */
+  syntax?: 'double' | 'single' | 'bare';
+}
+
+/**
+ * 解析凭证组件输入框的值。
+ *
+ * 只做「这条输入指向什么、有没有问题」的判断，不判权限 ——
+ * 手写他人的个人凭证标识按需求不拦，真正拦在运行期。
+ *
+ * `variablesKnown=false` 表示调用方手里没有流水线参数清单（如独立演示画布、
+ * 或从 YAML 反推出来的任务）。此时对 `${{...}}` 一律按「引用了一个参数」处理、
+ * 不报「参数不存在」：不知道有哪些参数，就无权断言某一个不存在。
+ * 凭证完整引用（`${{pipeline.credential.<标识>}}`）不受这个开关影响 ——
+ * 它认不认得出是凭证，只取决于凭证中心里有没有这条标识。
+ */
+export function inspectCredentialInput(
+  raw: string,
+  variables: PipelineGlobalVariable[],
+  credentialExists: (key: string) => boolean,
+  variablesKnown = true,
+): CredentialInputInspection {
+  const value = String(raw ?? '').trim();
+  if (!value) return { kind: 'empty', ref: '' };
+
+  const doubleMatch = value.match(DOUBLE_BRACE_REF);
+  const singleMatch = value.match(SINGLE_BRACE_REF);
+  const byName = (name: string) => variables.find((item) => item.name.trim() === name.trim());
+
+  /* 双花括号：先看是不是凭证完整引用，再按参数解析 */
+  if (doubleMatch) {
+    const inner = doubleMatch[1].trim();
+    /* 凭证管理里「复制引用」给出的就是 ${{pipeline.credential.<标识>}}，
+       它是凭证不是参数 —— 双花括号只是重构形态的层级写法 */
+    if (inner.startsWith(CREDENTIAL_REF_SEGMENT)) {
+      const key = inner.slice(CREDENTIAL_REF_SEGMENT.length).trim();
+      if (credentialExists(key)) {
+        return { kind: 'credential', ref: key, syntax: 'double' };
+      }
+      return {
+        kind: 'credential',
+        ref: key,
+        syntax: 'double',
+        error: `凭证管理中没有「${key}」这条凭证，请检查拼写`,
+      };
+    }
+    const name = inner;
+    const variable = byName(name);
+    if (!variable) {
+      return {
+        kind: 'paramRef',
+        ref: name,
+        syntax: 'double',
+        error: variablesKnown
+          ? `当前流水线没有参数「${name}」，请检查参数名或改用凭证标识`
+          : undefined,
+      };
+    }
+    if (!isCredentialVariableType(variable.type)) {
+      return {
+        kind: 'paramRef',
+        ref: name,
+        variable,
+        syntax: 'double',
+        error: `参数「${name}」不是凭证类型，执行到该任务时会被拦截`,
+      };
+    }
+    return { kind: 'paramRef', ref: name, variable, syntax: 'double' };
+  }
+
+  /* 单花括号：先查参数，查不到再当凭证 */
+  if (singleMatch) {
+    const name = singleMatch[1].trim();
+    const variable = byName(name);
+    if (variable) {
+      if (!isCredentialVariableType(variable.type)) {
+        return {
+          kind: 'paramRef',
+          ref: name,
+          variable,
+          syntax: 'single',
+          error: `参数「${name}」不是凭证类型，执行到该任务时会被拦截`,
+        };
+      }
+      return { kind: 'paramRef', ref: name, variable, syntax: 'single' };
+    }
+    if (credentialExists(name)) {
+      return { kind: 'credential', ref: name, syntax: 'single' };
+    }
+    return {
+      kind: 'credential',
+      ref: name,
+      syntax: 'single',
+      error: variablesKnown
+        ? `凭证管理里没有「${name}」，也不是本流水线的参数，请检查拼写`
+        : `凭证管理里没有「${name}」，请检查拼写或先创建`,
+    };
+  }
+
+  if (!credentialExists(value)) {
+    return {
+      kind: 'credential',
+      ref: value,
+      syntax: 'bare',
+      error: `凭证管理中没有这个标识，请检查拼写或先创建`,
+    };
+  }
+  return { kind: 'credential', ref: value, syntax: 'bare' };
+}
+
+/** 参数引用在原型里的写法：${{参数名}} */
+export function formatVariableRef(variableName: string): string {
+  return `\${{${variableName}}}`;
 }
 
 /**

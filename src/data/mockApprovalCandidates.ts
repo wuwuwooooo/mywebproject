@@ -75,11 +75,17 @@ export interface ApprovalOptionItem {
   disabled?: boolean;
 }
 
-/** 自定义拉取（调用接口获取）时的演示候选项：真实场景由插件接口/脚本返回 */
+/**
+ * 自定义拉取（调用接口获取）时的演示候选项：真实场景由插件接口/脚本返回。
+ *
+ * 注意这几个是 **Rancher 上的发布目标集群**（对应 rancherDeploy.ts 的集群），
+ * 不是「资源管理 → 调度集群」里的那个调度集群——后者一个企业只有一个，
+ * 这里是业务侧可选的多个发布去处，两者不要混为一谈。
+ */
 export const MOCK_APPROVAL_REMOTE_OPTIONS: ApprovalOptionItem[] = [
-  { label: 'release-cluster / 生产集群 A', value: 'cluster-prod-a', hint: '由插件接口返回 · 当前负载 62%' },
-  { label: 'release-cluster / 生产集群 B', value: 'cluster-prod-b', hint: '由插件接口返回 · 当前负载 31%' },
-  { label: 'release-cluster / 灰度集群', value: 'cluster-gray', hint: '由插件接口返回 · 当前负载 8%' },
+  { label: 'osc-prod / 生产集群（上海）', value: 'rc-prod-sh', hint: '由插件接口返回 · 当前负载 62%' },
+  { label: 'osc-prod / 预发集群（北京）', value: 'rc-pre-bj', hint: '由插件接口返回 · 当前负载 31%' },
+  { label: 'osc-test / 测试集群（广州）', value: 'rc-test-gz', hint: '由插件接口返回 · 当前负载 8%' },
 ];
 
 /**
