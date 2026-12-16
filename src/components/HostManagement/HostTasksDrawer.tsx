@@ -145,7 +145,7 @@ export function HostTasksDrawer({ host, rows, onClose }: HostTasksDrawerProps) {
           <Alert
             type="info"
             showIcon
-            message="排队中的任务还没有派到具体主机"
+            title="排队中的任务还没有派到具体主机"
             description="它们正在等空闲节点，属于「待调度」；一旦被派到这台机器，就会出现在「运行中」。"
           />
         ) : null}

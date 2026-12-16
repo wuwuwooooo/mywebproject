@@ -111,7 +111,7 @@ function TaskCard({ task }: { task: OrchestrationTask }) {
               type="error"
               showIcon
               className="template-detail__task-alert"
-              message={missingPluginMessage(task.plugin)}
+              title={missingPluginMessage(task.plugin)}
             />
           )}
           <div className="template-detail__task-grid">
@@ -282,7 +282,7 @@ export function TemplateDetailDrawer({ template, onClose }: TemplateDetailDrawer
                 type="warning"
                 showIcon
                 className="template-detail__section-alert"
-                message={`有 ${missingTasks.length} 个任务引用的插件在当前环境不存在，模板仍可保存，但这些任务不能直接运行`}
+                title={`有 ${missingTasks.length} 个任务引用的插件在当前环境不存在，模板仍可保存，但这些任务不能直接运行`}
               />
             ) : null}
 

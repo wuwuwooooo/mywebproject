@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Dropdown,
@@ -15,6 +15,7 @@ import {
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteConfirmModal } from '../Shared/DeleteConfirmModal';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import {
   ImportOutlined,
   InfoCircleOutlined,
@@ -23,7 +24,13 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
-  PIPELINE_TEMPLATES,
+  addPipelineTemplate,
+  createTemplateFromDraft,
+  deletePipelineTemplate,
+  listPipelineTemplates,
+  replacePipelineTemplates,
+  subscribePipelineTemplates,
+  updatePipelineTemplate,
   TEMPLATE_PERMISSION_LABELS,
   type PipelineTemplate,
   type PipelineTemplatePermission,
@@ -34,6 +41,7 @@ import { getTemplateCategoryPath, setTemplateCategory } from '../../data/mockTax
 import { createTemplateExportPayload, downloadTextFile } from '../../data/pipelineTemplateTransfer';
 import { TemplateDetailDrawer } from './TemplateDetailDrawer';
 import { TemplateEditModal, type TemplateEditValues } from './TemplateEditModal';
+import { TemplateCreateModal, type TemplateCreateValues } from './TemplateCreateModal';
 import { listMissingPluginTasks } from '../../data/mockPipelineTemplates';
 import { TemplateImportModal } from './TemplateImportModal';
 import { TemplatePipelineRefsDrawer } from './TemplatePipelineRefsDrawer';
@@ -87,8 +95,12 @@ function nowText(): string {
  */
 export function TemplateManagement({ pageScope = 'product' }: { pageScope?: TemplatePageScope } = {}) {
   const isSpaceScope = pageScope === 'space';
-  /* 模板列表：导入 / 复制 / 删除 / 编辑 / 启停都会改它，因此必须是 state */
-  const [templates, setTemplates] = useState<PipelineTemplate[]>(() => [...PIPELINE_TEMPLATES]);
+  /*
+   * 模板列表：**以 store 为准**，不再在页面里维护一份本地副本。
+   * 新建 / 导入 / 复制 / 删除 / 编辑 / 启停都写回 store，订阅顺带把
+   * 「使用模板创建流水线」弹窗一起刷新 —— 否则新建完在那边看不到，等于没建。
+   */
+  const [templates, setTemplates] = useState<PipelineTemplate[]>(() => listPipelineTemplates());
   const [keyword, setKeyword] = useState('');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -112,6 +124,12 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
   /* 导入弹窗 */
   const [importOpen, setImportOpen] = useState(false);
 
+  /* 新建模板弹窗 */
+  const [createOpen, setCreateOpen] = useState(false);
+
+  /* 订阅模板库：任何写操作（本页或别处）都让列表跟上 */
+  useEffect(() => subscribePipelineTemplates(() => setTemplates(listPipelineTemplates())), []);
+
   const filteredTemplates = useMemo(() => {
     const query = keyword.trim().toLowerCase();
     return templates.filter((template) => {
@@ -132,11 +150,11 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
   );
 
   /**
-   * 改一条模板：列表与已打开的查看抽屉一起更新。
+   * 改一条模板：写回 store（订阅会刷新列表），同时把已打开的抽屉指向新对象。
    * 抽屉持有的是旧对象引用，只改列表会让抽屉停在改之前的状态（编辑保存后最容易被发现）。
    */
   const patchTemplate = (next: PipelineTemplate) => {
-    setTemplates((prev) => prev.map((template) => (template.id === next.id ? next : template)));
+    updatePipelineTemplate(next);
     setDetailTemplate((prev) => (prev && prev.id === next.id ? next : prev));
     setRefsTemplate((prev) => (prev && prev.id === next.id ? next : prev));
   };
@@ -158,7 +176,8 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
   };
 
   const handleImported = (outcome: { templates: PipelineTemplate[] }) => {
-    setTemplates(outcome.templates);
+    /* 导入是一次批量落地，整体替换 store，避免逐条 emit 触发多次刷新 */
+    replacePipelineTemplates(outcome.templates);
     setCurrentPage(1);
     // 导入进来的是新条目，旧勾选已无意义；清掉避免批量操作对着不存在的模板
     setSelectedRowKeys([]);
@@ -194,11 +213,36 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
       permission: values.permission,
       updatedAt: nowText(),
     });
-    /* 分类归属写回字典：分类页的引用数要跟着变，不能只改本地副本 */
+    /* 分类归属写回字典：分类页的引用数要跟着变，不能只改本地副本（字典 emit 会让列表重读） */
     setTemplateCategory(editingTemplate.id, values.categoryCode || undefined);
-    setTemplates((prev) => [...prev]);
     setEditingTemplate(null);
     message.success(`已保存模板「${values.name}」`);
+  };
+
+  /**
+   * 新建模板：内容来源两种 —— 从已有流水线另存 / 页内直接编排。
+   * 两条路径都落到同一个 store，因此新建完在「使用模板创建流水线」里就能选到。
+   */
+  const handleCreateSubmit = (values: TemplateCreateValues) => {
+    const created = createTemplateFromDraft({
+      name: values.name,
+      description: values.description,
+      permission: isSpaceScope ? 'space' : values.permission,
+      orchestration: values.orchestration,
+      globalParameters: values.globalParameters,
+    });
+    addPipelineTemplate(created);
+    /* 分类归属写回字典：新建时选了分类，分类页的引用数要立刻跟上 */
+    setTemplateCategory(created.id, values.categoryCode || undefined);
+    setCreateOpen(false);
+    setCurrentPage(1);
+    /* 新建的模板排在第一页第一条（`addPipelineTemplate` 插库头），回到第一页就能看到。
+       空壳模板要说清「它现在还不能直接用」，否则用户会以为建失败了 */
+    message.success(
+      values.orchestration.length === 0
+        ? `已新建空模板「${created.name}」，需到流水线侧补充编排后才能使用`
+        : `已新建模板「${created.name}」`,
+    );
   };
 
   /**
@@ -223,11 +267,13 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
       releasedAt: timestamp,
       updatedAt: timestamp,
     };
-    setTemplates((prev) => {
-      const index = prev.findIndex((template) => template.id === record.id);
-      if (index < 0) return [...prev, copy];
-      return [...prev.slice(0, index + 1), copy, ...prev.slice(index + 1)];
-    });
+    /* 副本插在源模板后面（挨着原模板，方便对照），而不是像新建那样放库头 */
+    const index = templates.findIndex((template) => template.id === record.id);
+    const next =
+      index < 0
+        ? [copy, ...templates]
+        : [...templates.slice(0, index + 1), copy, ...templates.slice(index + 1)];
+    replacePipelineTemplates(next);
     message.success(`已复制为「${candidate}」`);
   };
 
@@ -468,16 +514,13 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
               导入模板落企业权限，导出/批量导出针对企业自建模板，空间侧都不开放。
             */}
             {isSpaceScope ? (
-              <Button
-                type="primary"
-                onClick={() => message.info('新建模板（仅原型）')}
-              >
+              <Button type="primary" onClick={() => setCreateOpen(true)}>
                 新建模板
               </Button>
             ) : (
               <Dropdown.Button
                 type="primary"
-                onClick={() => message.info('新建模板（仅原型）')}
+                onClick={() => setCreateOpen(true)}
                 menu={{
                   items: [{ key: 'import', label: '导入模板', icon: <ImportOutlined /> }],
                   onClick: ({ key }) => {
@@ -565,16 +608,24 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
         onSubmit={handleEditSubmit}
       />
 
+      <TemplateCreateModal
+        open={createOpen}
+        isSpaceScope={isSpaceScope}
+        existingNames={templates.map((template) => template.name)}
+        onCancel={() => setCreateOpen(false)}
+        onSubmit={handleCreateSubmit}
+      />
+
       <TemplatePipelineRefsDrawer
         template={refsTemplate}
         onClose={() => setRefsTemplate(null)}
       />
 
-      {/* 同步到流水线：二次确认（宽 480，轻确认档位），把「覆盖什么、影响几条」写清 */}
+      {/* 同步到流水线：二次确认（`MODAL_WIDTH.confirm` 轻确认档），把「覆盖什么、影响几条」写清 */}
       <Modal centered
         open={syncTemplate != null}
         title="同步到流水线"
-        width={480}
+        width={MODAL_WIDTH.confirm}
         okText="确认同步"
         cancelText="取消"
         destroyOnHidden
@@ -609,7 +660,7 @@ export function TemplateManagement({ pageScope = 'product' }: { pageScope?: Temp
         onConfirm={() => {
           const target = pendingDelete;
           if (!target) return;
-          setTemplates((prev) => prev.filter((template) => template.id !== target.id));
+          deletePipelineTemplate(target.id);
           setSelectedRowKeys((prev) => prev.filter((key) => key !== target.id));
           setDetailTemplate((prev) => (prev && prev.id === target.id ? null : prev));
           setRefsTemplate((prev) => (prev && prev.id === target.id ? null : prev));

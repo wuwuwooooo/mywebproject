@@ -25,7 +25,7 @@ export function PipelineAiModifyResultView({
           type="warning"
           showIcon
           className="pipeline-ai-preview__alert"
-          message={`存在 ${validationWarnings} 处校验提示，可在编排页继续调整`}
+          title={`存在 ${validationWarnings} 处校验提示，可在编排页继续调整`}
         />
       )}
 

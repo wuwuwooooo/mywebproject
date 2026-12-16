@@ -30,7 +30,7 @@ export function PipelineAiCreatePreviewView({
           type="warning"
           showIcon
           className="pipeline-ai-preview__alert"
-          message="生成结果存在校验提示，可在编排页继续调整"
+          title="生成结果存在校验提示，可在编排页继续调整"
         />
       )}
 

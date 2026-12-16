@@ -14,6 +14,7 @@ import {
   type TemplateImportStatus,
   type TemplateImportStrategy,
 } from '../../data/pipelineTemplateTransfer';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import '../../styles/templateManagement.css';
 
 interface TemplateImportModalProps {
@@ -26,7 +27,7 @@ interface TemplateImportModalProps {
 }
 
 /**
- * 导入模板弹窗（宽 600，标准表单档位）。
+ * 导入模板弹窗（`MODAL_WIDTH.form` 标准表单档）。
  *
  * 三段式：选文件 + 选同名策略 → 导入 → 结果视图。
  * - 校验（大小 / 格式 / 条数）在**写入之前**一次性做全，任一不通过就直接返回，
@@ -111,11 +112,12 @@ export function TemplateImportModal({
         onCancel();
       }}
       title={outcome ? '导入结果' : '导入模板'}
-      width={600}
+      width={MODAL_WIDTH.form}
       destroyOnHidden
       className="template-import-modal"
       closable={!importing}
-      maskClosable={!importing}
+      /* 导入进行中禁止误关：maskClosable 在 antd v6 已废弃，改走 mask.closable */
+      mask={{ closable: !importing }}
       keyboard={!importing}
       footer={
         outcome ? (
@@ -241,7 +243,7 @@ export function TemplateImportModal({
                 type="warning"
                 showIcon
                 className="template-import__alert"
-                message="将覆盖当前环境下同名的企业模板中所有配置内容"
+                title="将覆盖当前环境下同名的企业模板中所有配置内容"
               />
             ) : null}
           </div>

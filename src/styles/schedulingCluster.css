@@ -20,6 +20,8 @@
   margin-bottom: 12px;
 }
 
+/* 标题不带图标：只留 16px/600 文本 + 12px 灰 tooltip。
+   icon 类已删，与 AI 模型配置页保持一致 */
 .scheduling-cluster__title {
   display: flex;
   align-items: center;
@@ -29,11 +31,6 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
   line-height: 28px;
-}
-
-.scheduling-cluster__title-icon {
-  color: var(--pipe-primary);
-  font-size: 18px;
 }
 
 .scheduling-cluster__title-tip {
@@ -75,22 +72,24 @@
   margin-bottom: 8px;
 }
 
-/* 标题前的蓝条：3px 宽 / 13px 高 / 主色 / 2px 圆角。
+/* 标题前的蓝条：3px 宽 / 14px 高 / 主色 / 2px 圆角。
    线型参数与 aiModelConfig.css 的 `__group-title::before` 同一套（hostManagement.css
-   的详情分组也抄这一组），三处保持一致 */
+   的详情分组也抄这一组），三处保持一致。
+   字号取 14px/600（--pipe-fs-label）：分组名属「小模块标题」，
+   不能用 13px/600 —— 设计系统的 600 字重最小只到 12px 表头，13px/600 这一组合不存在 */
 .scheduling-cluster__group-title {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .scheduling-cluster__group-title::before {
   content: '';
   width: 3px;
-  height: 13px;
+  height: 14px;
   background: var(--pipe-primary);
   border-radius: 2px;
 }

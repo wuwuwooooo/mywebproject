@@ -16,6 +16,7 @@
 .ai-model-config__header {
   margin-bottom: 12px;
 }
+/* 标题不带图标：只留 16px/600 文本 + 12px 灰 tooltip */
 .ai-model-config__title {
   display: flex;
   align-items: center;
@@ -25,10 +26,6 @@
   font-weight: 600;
   color: var(--pipe-text-primary);
   line-height: 28px;
-}
-.ai-model-config__title-icon {
-  color: var(--pipe-primary);
-  font-size: 18px;
 }
 .ai-model-config__title-tip {
   font-size: var(--pipe-fs-secondary);
@@ -73,20 +70,22 @@
   margin-bottom: 8px;
 }
 
-/* 标题前的蓝条：三个分组共用同一个视觉锚点，扫一眼就知道下面是一块独立配置 */
+/* 标题前的蓝条：三个分组共用同一个视觉锚点，扫一眼就知道下面是一块独立配置。
+   字号取 14px/600（--pipe-fs-label）：分组名属「小模块标题」，
+   不能用 13px/600 —— 设计系统的 600 字重最小只到 12px 表头，13px/600 这一组合不存在 */
 .ai-model-config__group-title {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--pipe-fs-label);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .ai-model-config__group-title::before {
   content: '';
   width: 3px;
-  height: 13px;
+  height: 14px;
   background: var(--pipe-primary);
   border-radius: 2px;
 }

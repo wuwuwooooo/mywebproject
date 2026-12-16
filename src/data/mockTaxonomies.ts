@@ -13,7 +13,7 @@
 import { HOST_GROUPS, HOSTS } from './mockHosts';
 import { PIPELINE_GROUP_TREE } from './mockPipelineGroups';
 import { PLUGINS } from './mockPlugins';
-import { PIPELINE_TEMPLATES } from './mockPipelineTemplates';
+import { listPipelineTemplates } from './mockPipelineTemplates';
 
 export type DictionaryKind = 'pluginCategory' | 'hostCategory' | 'templateCategory';
 
@@ -520,9 +520,11 @@ export function listDictionaryRefs(kind: DictionaryKind, item: DictionaryItem): 
   /* 模板分类是两级：一级分类不含直属模板，引用必须算上它下面二级的，
      否则「语言模板」永远显示未引用、还能被删掉一整棵子树 */
   const codes = templateSubtreeCodes(item);
-  return PIPELINE_TEMPLATES.filter((template) =>
-    codes.includes(TEMPLATE_CATEGORY_ASSIGN[template.id]),
-  ).map((template) => template.name);
+  /* 读模板库而不是初始常量：新建的模板也要计入引用数，否则新建带分类的模板后
+     分类页显示的引用数不会变 */
+  return listPipelineTemplates()
+    .filter((template) => codes.includes(TEMPLATE_CATEGORY_ASSIGN[template.id] ?? ''))
+    .map((template) => template.name);
 }
 
 /** 某模板分类自身 + 全部子孙分类的编码（模板引用与删除拦截都按这个范围算） */

@@ -23,6 +23,7 @@
  * - 任务引用的插件可能不在目标环境：插件缺失**不阻塞导入**，查看/应用模板、
  *   打开任务时才提示（判定见文件底部 `isTemplatePluginAvailable`）。
  */
+import dayjs from 'dayjs';
 import type { OrchestrationStage } from './mockPipelineOrchestration';
 import { listOrchestrationPlugins } from './mockPipelinePluginCatalog';
 
@@ -886,15 +887,158 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
   },
 ];
 
+/* ────────────────────────── 可变模板库（store） ────────────────────────── */
+
+/*
+ * `PIPELINE_TEMPLATES` 是**初始演示数据**，不是运行时真相。
+ * 新建 / 导入 / 复制 / 删除 / 编辑 / 启停都会改变模板库，而「使用模板创建流水线」弹窗
+ * 必须看到这些变化 —— 否则刚建好的模板在那一边不出现，等于把新建演成假的。
+ *
+ * 因此与标签库（`mockPipelineTags`）同一套写法：模块级单例 + 订阅 + emit。
+ * 页面从 `listPipelineTemplates()` 读，不再直接吃常量。
+ */
+
+let templatesStore: PipelineTemplate[] = PIPELINE_TEMPLATES.map((template) => ({
+  ...template,
+}));
+
+const templateListeners = new Set<() => void>();
+
+function emitTemplates() {
+  templateListeners.forEach((listener) => listener());
+}
+
+/** 订阅模板库变更（模板管理页与「使用模板创建」弹窗都要跟着刷新） */
+export function subscribePipelineTemplates(listener: () => void): () => void {
+  templateListeners.add(listener);
+  return () => {
+    templateListeners.delete(listener);
+  };
+}
+
+/** 当前模板库（返回副本数组，调用方就地改不会污染 store） */
+export function listPipelineTemplates(): PipelineTemplate[] {
+  return templatesStore.map((template) => ({ ...template }));
+}
+
+/** 整体替换：导入一次落地一批时用，避免逐条 emit 触发多次刷新 */
+export function replacePipelineTemplates(next: PipelineTemplate[]): void {
+  templatesStore = next.map((template) => ({ ...template }));
+  emitTemplates();
+}
+
+/**
+ * 在库头插入一条新模板。
+ *
+ * 放头部而不是尾部：新建完回到列表第一眼就要看到它，翻到最后一页找自己刚建的
+ * 东西是最容易被当成「没建成功」的体验。
+ */
+export function addPipelineTemplate(template: PipelineTemplate): void {
+  templatesStore = [template, ...templatesStore];
+  emitTemplates();
+}
+
+/** 按 ID 覆盖一条模板（编辑基本信息、启停、同步时间都用它） */
+export function updatePipelineTemplate(template: PipelineTemplate): void {
+  templatesStore = templatesStore.map((item) => (item.id === template.id ? template : item));
+  emitTemplates();
+}
+
+/** 删除一条模板；返回是否确有删除（调用方据此提示） */
+export function deletePipelineTemplate(templateId: string): boolean {
+  const existed = templatesStore.some((item) => item.id === templateId);
+  if (!existed) return false;
+  templatesStore = templatesStore.filter((item) => item.id !== templateId);
+  emitTemplates();
+  return true;
+}
+
 /** 按模板 ID 取模板信息；未引用模板时返回 undefined */
 export function findPipelineTemplate(templateId?: string): PipelineTemplate | undefined {
   if (!templateId) return undefined;
-  return PIPELINE_TEMPLATES.find((t) => t.id === templateId);
+  const hit = templatesStore.find((t) => t.id === templateId);
+  return hit ? { ...hit } : undefined;
 }
 
 /** 模板下的任务总数（模板卡片上展示规模，避免只写「几个阶段」看不出工作量） */
 export function countTemplateTasks(template: PipelineTemplate): number {
   return template.orchestration.reduce((sum, stage) => sum + stage.tasks.length, 0);
+}
+
+/* ────────────────────────── 新建模板 ────────────────────────── */
+
+/** 新建模板的入参：只收「用户能填的」，其余字段按本文件的口径补默认值 */
+export interface PipelineTemplateDraft {
+  name: string;
+  description: string;
+  permission: PipelineTemplatePermission;
+  /**
+   * 预置编排：从流水线另存或页内直接编排得到，可为空（先建空壳再补）。
+   *
+   * 这里**不收模板分类**：分类归属存在分类字典里（`mockTaxonomies`），
+   * 由调用方 `setTemplateCategory` 写回。本文件不反向依赖字典，否则两者会循环引用。
+   */
+  orchestration?: OrchestrationStage[];
+  /** 全局参数：从流水线另存时一并带过来，页内新建默认为空 */
+  globalParameters?: TemplateGlobalParameter[];
+  /** 是否允许基于模板创建的流水线改节点，默认允许 */
+  allowNodeChangeOnCreate?: boolean;
+}
+
+/**
+ * 新建模板时公共配置的默认值。
+ *
+ * 三块都按「不作任何预设」起步：定时关、webhook 关、允许并发、超时 120 分钟、不重试。
+ * 新建的模板如果一上来就带定时或 webhook，使用者会在不知情的情况下被动触发，
+ * 因此这些必须由人显式打开。
+ */
+export const DEFAULT_TEMPLATE_COMMON_CONFIG: TemplateCommonConfig = {
+  schedule: { enabled: false, cron: '', timezone: 'Asia/Shanghai' },
+  webhook: { enabled: false, url: '' },
+  buildSettings: { concurrency: 'allow', timeoutMinutes: 120, maxRetries: 0 },
+};
+
+/** 把草稿落成一条完整模板（不写库，由调用方决定 add 还是先预览） */
+export function createTemplateFromDraft(
+  draft: PipelineTemplateDraft,
+  options: { now?: string; idSeed?: number } = {},
+): PipelineTemplate {
+  const now = options.now ?? dayjs().format('YYYY-MM-DD HH:mm:ss');
+  const seed = options.idSeed ?? Date.now();
+
+  return {
+    id: `tpl-new-${seed}`,
+    name: draft.name.trim(),
+    description: draft.description.trim(),
+    /*
+     * 匿名占位，本页不使用该字段（模板没有分组概念，存量字段待废弃）。
+     * 与导入落地的写法保持一致。
+     */
+    groupName: '未分组',
+    /* 尚未下发过任何流水线，先给创建时间作为可辨认的时间点 */
+    releasedAt: now,
+    updatedAt: now,
+    scope: 'enterprise',
+    permission: draft.permission,
+    /* 新建默认启用：刚建好就是拿去用的，让用户建完再开一次没有意义 */
+    enabled: true,
+    allowNodeChangeOnCreate: draft.allowNodeChangeOnCreate ?? true,
+    orchestration: (draft.orchestration ?? []).map((stage) => ({
+      ...stage,
+      tasks: stage.tasks.map((task) => ({ ...task })),
+    })),
+    commonConfig: cloneConfig(DEFAULT_TEMPLATE_COMMON_CONFIG),
+    globalParameters: (draft.globalParameters ?? []).map((param) => ({ ...param })),
+  };
+}
+
+/** 深拷贝公共配置：它有两层嵌套数组/对象，浅拷贝会让两份模板共用同一个 schedule 对象 */
+function cloneConfig(config: TemplateCommonConfig): TemplateCommonConfig {
+  return {
+    schedule: { ...config.schedule },
+    webhook: { ...config.webhook },
+    buildSettings: { ...config.buildSettings },
+  };
 }
 
 /* ────────────────────────── 插件是否存在 ────────────────────────── */
@@ -1016,7 +1160,8 @@ export function toggleTemplateFavorite(templateId: string): boolean {
 
 /** 收藏的模板清单：顺序跟着收藏动作来，最近收藏的排前面 */
 export function listFavoriteTemplates(): PipelineTemplate[] {
-  const byId = new Map(PIPELINE_TEMPLATES.map((tpl) => [tpl.id, tpl]));
+  /* 读 store 而不是常量：刚新建的模板也可能立刻被收藏 */
+  const byId = new Map(templatesStore.map((tpl) => [tpl.id, tpl]));
   return [...FAVORITE_TEMPLATE_IDS]
     .reverse()
     .map((id) => byId.get(id))

@@ -152,6 +152,9 @@ export function AiModelConfigEditModal({
       okText="保存"
       cancelText="取消"
       destroyOnHidden
+      /* 录入类弹窗不响应蒙层点击关闭：一次误点就白填一屏。
+         antd v6 的 maskClosable 已弃用，改写 mask.closable（家族口径见 PipeDrawer） */
+      mask={{ closable: false }}
       onCancel={onCancel}
       onOk={() => void handleSubmit()}
       /* 每次打开都按当前生效配置回填：关闭时组件已销毁，不能指望挂载时那一次 initialValues */
@@ -246,7 +249,7 @@ export function AiModelConfigEditModal({
           type={testState.ok ? 'success' : 'error'}
           showIcon
           closable
-          message={testState.text}
+          title={testState.text}
           onClose={() => setTestState(null)}
         />
       )}

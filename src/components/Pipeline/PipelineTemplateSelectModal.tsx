@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Input, Modal, message } from 'antd';
 import { SearchOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
 import {
-  PIPELINE_TEMPLATES,
   countTemplateTasks,
   isTemplateFavorite,
   listFavoriteTemplates,
+  listPipelineTemplates,
+  subscribePipelineTemplates,
   subscribeTemplateFavorites,
   toggleTemplateFavorite,
   type PipelineTemplate,
@@ -70,6 +71,13 @@ export function PipelineTemplateSelectModal({
 
   useEffect(() => subscribeDictionaries(() => setVersion((v) => v + 1)), []);
   useEffect(() => subscribeTemplateFavorites(() => setVersion((v) => v + 1)), []);
+  /* 模板库本身也会变（新建 / 导入 / 删除 / 启停）：不订阅就会看到一份过时的清单 */
+  useEffect(() => subscribePipelineTemplates(() => setVersion((v) => v + 1)), []);
+
+  const templates = useMemo(() => {
+    void version;
+    return listPipelineTemplates();
+  }, [version]);
 
   const nav = useMemo(() => {
     void version;
@@ -103,23 +111,23 @@ export function PipelineTemplateSelectModal({
     }
 
     if (kw) {
-      return PIPELINE_TEMPLATES.filter(
+      return templates.filter(
         (tpl) => tpl.name.toLowerCase().includes(kw) || tpl.description.toLowerCase().includes(kw),
       );
     }
 
-    if (nodeKey === ALL_NODE) return PIPELINE_TEMPLATES;
+    if (nodeKey === ALL_NODE) return templates;
 
     /* 一级分类节点：其二级编码从 nav 里取，命中其中任意一个即为该大类下的模板 */
     const root = nav.find((group) => group.id === nodeKey);
     if (root) {
-      return PIPELINE_TEMPLATES.filter((tpl) =>
+      return templates.filter((tpl) =>
         root.children.some((child) => child.code === getTemplateCategoryCode(tpl.id)),
       );
     }
     /* 二级分类节点：直接按编码匹配 */
-    return PIPELINE_TEMPLATES.filter((tpl) => getTemplateCategoryCode(tpl.id) === nodeKey);
-  }, [keyword, nodeKey, nav, favorites]);
+    return templates.filter((tpl) => getTemplateCategoryCode(tpl.id) === nodeKey);
+  }, [keyword, nodeKey, nav, favorites, templates]);
 
   const selected = filtered.find((tpl) => tpl.id === selectedId);
 
@@ -164,7 +172,7 @@ export function PipelineTemplateSelectModal({
               onClick={() => switchNode(ALL_NODE)}
             >
               全部模板
-              <span className="pipeline-tpl-modal__node-count">{PIPELINE_TEMPLATES.length}</span>
+              <span className="pipeline-tpl-modal__node-count">{templates.length}</span>
             </button>
             <button
               type="button"
@@ -179,7 +187,7 @@ export function PipelineTemplateSelectModal({
               /* 分组与其下二级都带模板数：没有数字时用户只能逐个点进去才能发现「这里没有模板」，
                  分类树变成了盲盒 */
               const countOfCode = (code: string) =>
-                PIPELINE_TEMPLATES.filter((tpl) => getTemplateCategoryCode(tpl.id) === code).length;
+                templates.filter((tpl) => getTemplateCategoryCode(tpl.id) === code).length;
               const groupCount = group.children.reduce((sum, child) => sum + countOfCode(child.code), 0);
               return (
                 <div key={group.id} className="pipeline-tpl-modal__group">

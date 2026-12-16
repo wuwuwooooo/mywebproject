@@ -211,7 +211,8 @@ export function HostDetailDrawer({
               · Alert 带 message + description 是**bug 级**规格 —— 两行标题 + 描述、大色块、粗图标，
                 放在抽屉顶部会把「基础信息」整段压下去，读起来像这台机器出了故障；
                 而这里只是「为什么按钮点不动」，属于提示不属于告警。
-              · `Alert message=` 本身在 antd v7.0 前需要迁移（见 visual-specs.md「四、antd v6 现状」）。
+              · Alert 的标题属性在 antd v6 起统一为 `title`（`message` 已标废弃），
+                全项目已迁移完毕（见 visual-specs.md「四、antd v6 现状」）。
             改用项目自己的轻量提示形态（与 credentialManagement.css 的 `__scope-hint` 同一套）：
             单行、淡底、12px 图标、13px 字、无边框，占一行高度。
           */}

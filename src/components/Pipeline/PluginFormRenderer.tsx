@@ -221,7 +221,7 @@ function renderControl(
             type="warning"
             showIcon
             className="plugin-form__rancher-alert"
-            message="当前账号在 Rancher 上没有可部署的集群"
+            title="当前账号在 Rancher 上没有可部署的集群"
             description="集群候选按你的 Rancher 权限拉取。请联系 Rancher 管理员为你的账号授予集群访问权限后再配置本任务。"
           />
         );

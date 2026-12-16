@@ -11,6 +11,7 @@ import {
   listTemplateCategoryDetails,
   listTemplateCategoryRoots,
 } from '../../data/mockTaxonomies';
+import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import '../../styles/templateManagement.css';
 
 export interface TemplateEditValues {
@@ -40,7 +41,7 @@ const PERMISSION_OPTIONS: { value: PipelineTemplatePermission; label: string }[]
 ];
 
 /**
- * 编辑模板弹窗（宽 600，标准表单档位）。
+ * 编辑模板弹窗（`MODAL_WIDTH.form` 标准表单档）。
  *
  * 只放开**名称 / 描述 / 模板权限**三项：编排、公共配置、全局参数属于模板内容，
  * 改内容要落到流水线，入口在流水线侧，不在这个轻量弹窗里做，避免出现「改了一半」的模板。
@@ -94,7 +95,7 @@ export function TemplateEditModal({
     <Modal centered
       open={open}
       title="编辑模板"
-      width={600}
+      width={MODAL_WIDTH.form}
       okText="保存"
       cancelText="取消"
       destroyOnHidden
@@ -116,7 +117,7 @@ export function TemplateEditModal({
           type="error"
           showIcon
           className="template-edit__blocked"
-          message={blockedReason}
+          title={blockedReason}
         />
       ) : null}
       <Form<TemplateEditValues>

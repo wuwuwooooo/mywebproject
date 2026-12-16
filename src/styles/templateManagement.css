@@ -732,6 +732,11 @@
   margin-bottom: 0;
 }
 
+/* 插件缺失时的阻断提示：贴在表单上方，与第一个字段留出一段呼吸 */
+.template-edit__blocked {
+  margin-bottom: 16px;
+}
+
 /* ==========================================================================
    关联流水线抽屉
    ========================================================================== */
@@ -951,4 +956,275 @@
 .template-management__muted {
   font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-quaternary);
+}
+
+/* ==========================================================================
+   新建模板弹窗（表单 + 内容来源分叉 + 页内编排）
+   --------------------------------------------------------------------------
+   表单与编辑弹窗同一套 vertical 版式、不加外框；「内容来源」是本弹窗唯一需要分组
+   的一块，用一条上分隔线把它与上面的三项基础信息切开，不做卡片套卡片。
+   来源选项左侧单选框与文字顶对齐，说明折行时不会把圆圈挤歪（与导入弹窗同口径）。
+   页内编排区用虚线框表达「这是一块可增删的临时结构」，而不是又一层表单容器。
+   ========================================================================== */
+
+/* --------------------------- 内容来源分组 --------------------------- */
+
+/* 上面四项基础信息走 antd 默认 24px 行距，这里只做「换组」的视觉分隔：
+   一条上分隔线 + 一段留白，不再叠加大标题或卡片。
+   表单最后一个字段是权限下拉，所以它的下边距要收掉，否则会与分隔线叠成两层空隙 */
+.template-create__form > .ant-form-item:last-of-type {
+  margin-bottom: 12px;
+}
+
+.template-create__section {
+  padding-top: 16px;
+  border-top: 1px solid var(--pipe-border-secondary);
+}
+
+/* 小模块标题：--pipe-fs-label 档配 600 字重；说明文字与标题基线对齐，
+   折行时自然落到标题下方，不会把标题挤成两行 */
+.template-create__section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
+.template-create__section-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 竖排成两行一组（标题 + 说明）。
+   与导入弹窗的 `.template-import__radios` 不同：那个 className 挂在普通 div 上，
+   这个直接挂在 `Radio.Group` 上，需要双类选择器才能压过 antd 自带的 inline-flex 规则 */
+.template-create__source.ant-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.template-create__source .ant-radio-wrapper {
+  display: flex;
+  align-items: flex-start;
+  margin-inline-end: 0;
+}
+
+/* Radio 的 label 是行内块，这里让它占满剩余宽度才能做两行排版 */
+.template-create__source .ant-radio-label {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 10px;
+}
+
+.template-create__source-label {
+  display: block;
+  font-size: var(--pipe-fs-body);
+  line-height: 20px;
+  color: var(--pipe-text-primary);
+}
+
+.template-create__source-hint {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* --------------------------- 来源内容区 --------------------------- */
+
+/* 与上方选项拉开：这一块是「选了之后要填的东西」，层级低于选项本身 */
+.template-create__source-body {
+  margin-top: 12px;
+}
+
+.template-create__pipeline-select {
+  width: 100%;
+}
+
+/* ----------------------- 从流水线另存：带入预览 ----------------------- */
+
+.template-create__preview {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed var(--pipe-border);
+  border-radius: var(--pipe-radius);
+}
+
+.template-create__preview-lead {
+  margin: 0 0 8px;
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-create__preview-lead strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+  font-feature-settings: 'tnum';
+}
+
+.template-create__preview-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.template-create__preview-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-gray-3);
+}
+
+/* 序号：与页内编排区的阶段序号同一个视觉效果，两处读起来是同一件事 */
+.template-create__preview-index {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-4);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
+}
+
+.template-create__preview-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-create__preview-count {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 「不带走公共配置」这句是本次最容易被误解的一条，单独留白不塞进预览框里 */
+.template-create__note {
+  margin-top: 12px;
+}
+
+.template-create__note .ant-alert-title {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------------------------- 页内编排区 ---------------------------- */
+
+.template-create__empty {
+  margin: 12px 0;
+}
+
+/* 限高，避免阶段多了把弹窗顶出屏幕；内部滚动而不是让弹窗无限长 */
+.template-create__stages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.template-create__stage {
+  padding: 8px 10px 10px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius);
+}
+
+.template-create__stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 阶段名就地改名：输入框本身不画边框，hover/focus 才显形，读起来像一行标题。
+   选到 `.ant-input` 双类是为了压过 antd 运行时注入的同名规则（顺序不可控） */
+.template-create__stage-name.ant-input {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 4px;
+  font-size: var(--pipe-fs-label);
+  font-weight: 600;
+}
+
+.template-create__stage-name.ant-input:hover,
+.template-create__stage-name.ant-input:focus {
+  border-color: var(--pipe-border);
+  background: #fff;
+}
+
+.template-create__tasks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* 任务胶囊：与流水线编排画布上的任务同一视觉，一眼认出「这是个插件任务」 */
+.template-create__task {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--pipe-border);
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-gray-3);
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--pipe-text-secondary);
+}
+
+.template-create__task-close {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pipe-radius-sm);
+  background: transparent;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pipe-text-quaternary);
+  cursor: pointer;
+}
+
+.template-create__task-close:hover {
+  background: var(--pipe-danger-bg);
+  color: var(--pipe-danger);
+}
+
+/* 「添加任务」的下拉挂在任务胶囊流末尾：宽度压到能放下占位文案即可，
+   再宽会让人以为这里是个大输入框 */
+.template-create__task-add {
+  width: 116px;
+}
+
+.template-create__task-add .ant-select-selector {
+  font-size: 12px;
+}
+
+.template-create__add-stage {
+  margin-top: 8px;
 }

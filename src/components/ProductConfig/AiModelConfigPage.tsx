@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Tooltip, message } from 'antd';
-import { RobotOutlined, EditOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { EditOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { saveAiModelConfig, useAiModelConfig } from '../../utils/aiModelStore';
 import {
   AiModelConfigEditModal,
@@ -37,7 +37,6 @@ export function AiModelConfigPage() {
     <div className="ai-model-config">
       <div className="ai-model-config__header">
         <h2 className="ai-model-config__title">
-          <RobotOutlined className="ai-model-config__title-icon" />
           AI 模型配置
           <Tooltip title="一套共享接入凭证（地址 + API Key）同时服务对话模型与嵌入模型；密钥由平台加密存储，页面不回显明文，改动后建议先「测试连接」再保存。">
             <InfoCircleOutlined className="ai-model-config__title-tip" />

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button, Tooltip, message } from 'antd';
 import {
-  ClusterOutlined,
   EditOutlined,
   InfoCircleOutlined,
   SyncOutlined,
@@ -90,7 +89,6 @@ export function SchedulingClusterManagement() {
     <div className="scheduling-cluster">
       <div className="scheduling-cluster__header">
         <h2 className="scheduling-cluster__title">
-          <ClusterOutlined className="scheduling-cluster__title-icon" />
           调度集群
           <Tooltip title="一个企业只接入一个调度集群，全部流水线任务都在该集群上执行。集群凭证由平台加密存储，页面不回显明文；改动后建议先「测试连接」再保存。">
             <InfoCircleOutlined className="scheduling-cluster__title-tip" />

@@ -174,7 +174,7 @@ export function HostTerminalDrawer({ host, onClose }: HostTerminalDrawerProps) {
             <Alert
               type="warning"
               showIcon
-              message={`主机${HOST_RUNTIME_LABEL[host.state]}，无法建立终端会话`}
+              title={`主机${HOST_RUNTIME_LABEL[host.state]}，无法建立终端会话`}
               description={`终端经由 agent 转发；agent 不在线时连接会失败。${
                 isHostBusy(host) ? '上一个指令还在执行，等它结束再试。' : '先回到主机列表尝试「重连」。'
               }`}
