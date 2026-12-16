@@ -1,11 +1,20 @@
 import { Form, Input, Modal, Select } from 'antd';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
-import type { HostGroup } from '../../data/mockHosts';
+import {
+  HOST_GROUP_SCOPE_LABEL,
+  type HostGroup,
+} from '../../data/mockHosts';
+import type { HostPageScope } from './HostManagement';
 import '../../styles/hostManagement.css';
 
 export interface HostGroupFormValues {
   name: string;
   description: string;
+  /**
+   * 分组级别：企业 / 空间。子分组继承父组，创建后不可修改。
+   * 空间作用域下只能建空间级分组。
+   */
+  scope?: 'enterprise' | 'space';
   /**
    * 可使用的流水线分组（分组 id）；空数组 = 不限。
    * **只有新建形态才带**：编辑形态回传 `undefined`，表示「这一步没改授权」，
@@ -24,6 +33,8 @@ interface HostGroupEditModalProps {
   existingNames: string[];
   /** 可选的流水线分组（来自流水线分组树，按层级缩进成树形选项） */
   pipelineGroupOptions: { label: string; value: string }[];
+  /** 页面作用域：product = 产品设置（可建企业/空间），space = 空间设置（只能建空间） */
+  pageScope?: HostPageScope;
   onCancel: () => void;
   onSubmit: (values: HostGroupFormValues) => void;
 }
@@ -31,12 +42,14 @@ interface HostGroupEditModalProps {
 /**
  * 新建 / 编辑主机分组（弹窗，标准表单档位）。
  *
- * 三种形态共用一个组件，标题区分当前在做什么：
+ * 四种形态共用一个组件，标题区分当前在做什么：
  *   · 编辑分组 —— 名称 + 描述（**不含**流水线分组授权，那是「权限管理」的活；
  *     两处都能改同一份数据会让用户分不清该去哪）；
- *   · 新建分组 —— 名称 + 描述；
+ *   · 新建分组（产品设置）—— 名称 + 描述 + 级别（企业 / 空间）；
+ *   · 新建分组（空间设置）—— 名称 + 描述，级别固定为「空间」；
  *   · 新建子分组 —— 名称 + 描述 + **主机权限**（= 本组可使用的流水线分组），
- *     必须在这里给，否则子组建出来就是「什么流水线都不能用」的死节点。
+ *     必须在这里给，否则子组建出来就是「什么流水线都不能用」的死节点；
+ *     级别继承父组，创建后不可修改。
  *
  * 子分组的主机权限**默认复制父组的配置**（用户口径：默认填充上一级的配置），
  * 建完之后各自独立维护 —— 这是复制不是继承，父组后来改了不会回溯子组。
@@ -47,12 +60,22 @@ export function HostGroupEditModal({
   parentGroup,
   existingNames,
   pipelineGroupOptions,
+  pageScope = 'product',
   onCancel,
   onSubmit,
 }: HostGroupEditModalProps) {
   const [form] = Form.useForm<HostGroupFormValues>();
   const isCreating = group == null;
   const isCreatingChild = isCreating && parentGroup != null;
+  const isSpaceScope = pageScope === 'space';
+
+  /* 新建子分组时级别继承父组 */
+  const effectiveScope = isCreatingChild
+    ? parentGroup!.scope
+    : isCreating
+      ? (isSpaceScope ? 'space' : undefined)
+      : group?.scope;
+
   const title = isCreatingChild
     ? `新建子分组：${parentGroup?.name ?? ''}`
     : isCreating
@@ -76,6 +99,7 @@ export function HostGroupEditModal({
           description: group?.description ?? '',
           /* 新建子分组默认填充父组的流水线分组配置（复制，不是继承） */
           pipelineGroupIds: group?.pipelineGroupIds ?? parentGroup?.pipelineGroupIds ?? [],
+          scope: effectiveScope,
         });
       }}
     >
@@ -87,6 +111,8 @@ export function HostGroupEditModal({
           onSubmit({
             name: values.name.trim(),
             description: values.description?.trim() ?? '',
+            /* 级别：子分组继承父组，空间作用域固定「空间」，编辑形态不可改 */
+            ...(isCreating ? { scope: effectiveScope } : {}),
             /* 编辑形态没有这个字段：不能回传空数组，否则改个名就把已配好的授权抹成「不限」。
                只有新建（含新建子分组）才带授权，且一定是用户在那一步确认过的值 */
             ...(isCreating ? { pipelineGroupIds: values.pipelineGroupIds ?? [] } : {}),
@@ -112,6 +138,24 @@ export function HostGroupEditModal({
         >
           <Input placeholder="请输入分组名称" maxLength={30} />
         </Form.Item>
+
+        {/* 级别字段只在「产品设置下新建顶层分组」时出现：子分组继承父组，空间设置只能建空间级 */}
+        {isCreating && !isCreatingChild && !isSpaceScope ? (
+          <Form.Item
+            label="分组级别"
+            name="scope"
+            tooltip="企业级全企业可见、由企业管理员维护；空间级仅本空间可见。级别创建后不可修改。"
+            rules={[{ required: true, message: '请选择分组级别' }]}
+          >
+            <Select
+              placeholder="请选择分组级别"
+              options={[
+                { label: HOST_GROUP_SCOPE_LABEL.enterprise, value: 'enterprise' },
+                { label: HOST_GROUP_SCOPE_LABEL.space, value: 'space' },
+              ]}
+            />
+          </Form.Item>
+        ) : null}
 
         <Form.Item
           label="分组描述"

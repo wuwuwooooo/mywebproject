@@ -11,7 +11,7 @@ interface PipelineListFilterProps {
   /** 0904迭代：代码库名称筛选 */
   sourceRepoFilter?: string;
   creatorOptions?: { label: string; value: string }[];
-  /** 标签下拉：按「企业标签 / 空间标签」分组，与标签管理的级别一致 */
+  /** 标签下拉：按「企业标签 / 空间标签」分组，与流水线标签的级别一致 */
   tagOptions: { label: string; options: { label: string; value: string }[] }[];
   onKeywordChange: (value: string) => void;
   onTagFilterChange: (value: string | undefined) => void;
@@ -157,6 +157,8 @@ export function PipelineListFilter({
         value={tagFilter}
         onChange={onTagFilterChange}
         options={tagOptions}
+        /* 停用标签的选项带「（已停用）」后缀，宽度自适应内容，保证后缀不被截断 */
+        popupMatchSelectWidth={false}
       />
       {!hideCreatorFilter && (
         <Select

@@ -5,10 +5,10 @@ import { PluginCard } from './PluginCard';
 interface PluginCardGridProps {
   plugins: PluginItem[];
   onOpen?: (plugin: PluginItem) => void;
-  canManage?: (plugin: PluginItem) => boolean;
+  canOpen?: (plugin: PluginItem) => boolean;
 }
 
-export function PluginCardGrid({ plugins, onOpen, canManage }: PluginCardGridProps) {
+export function PluginCardGrid({ plugins, onOpen, canOpen }: PluginCardGridProps) {
   if (plugins.length === 0) {
     return (
       <div className="plugin-center__empty">
@@ -24,7 +24,7 @@ export function PluginCardGrid({ plugins, onOpen, canManage }: PluginCardGridPro
           key={plugin.id}
           plugin={plugin}
           onOpen={onOpen}
-          manageable={canManage?.(plugin) ?? true}
+          openable={canOpen?.(plugin) ?? true}
         />
       ))}
     </div>

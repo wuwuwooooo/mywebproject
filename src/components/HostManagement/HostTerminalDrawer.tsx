@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Select, Tooltip } from 'antd';
 import { CloseOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { Host } from '../../data/mockHosts';
+import { HOST_RUNTIME_LABEL, isHostBusy, isHostOnline } from '../../data/mockHosts';
 import { hostDetailOf } from '../../data/mockHostDetail';
 import '../../styles/hostManagement.css';
 
@@ -169,12 +170,14 @@ export function HostTerminalDrawer({ host, onClose }: HostTerminalDrawerProps) {
             </div>
           </div>
 
-          {host.state !== 'online' ? (
+          {!isHostOnline(host) ? (
             <Alert
               type="warning"
               showIcon
-              message="主机离线，无法建立终端会话"
-              description="终端经由 agent 转发；agent 不在线时连接会失败。先回到主机列表尝试「重连」。"
+              message={`主机${HOST_RUNTIME_LABEL[host.state]}，无法建立终端会话`}
+              description={`终端经由 agent 转发；agent 不在线时连接会失败。${
+                isHostBusy(host) ? '上一个指令还在执行，等它结束再试。' : '先回到主机列表尝试「重连」。'
+              }`}
               className="host-terminal__alert"
             />
           ) : null}
@@ -192,7 +195,7 @@ export function HostTerminalDrawer({ host, onClose }: HostTerminalDrawerProps) {
                 {line.text}
               </div>
             ))}
-            {connected && host.state === 'online' ? (
+            {connected && isHostOnline(host) ? (
               <div className="host-terminal__input-row">
                 <span className="host-terminal__prompt">
                   {identity}@{detail?.hostName ?? 'host'}:~$

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_AI_MODEL_CONFIG,
   type AiModelConfigState,
@@ -18,6 +19,69 @@ const sessionKeys: { shared: string } = {
 /** 将当前输入（尚未落库）的密钥注入会话缓存，供"测试连接"在保存前试用 */
 export function setSessionKeys(shared?: string): void {
   if (shared !== undefined) sessionKeys.shared = shared;
+}
+
+/* ------------------------------------------------------------------ *
+ * 订阅机制：AI 模型配置页已改为「只读概览 + 修改弹窗」，概览需在弹窗保存后
+ * 即时刷新。与 schedulingClusterStore 同构：模块级缓存 + 订阅集合。
+ * ------------------------------------------------------------------ */
+
+type Listener = () => void;
+
+const listeners = new Set<Listener>();
+let cached: AiModelConfigState | null = null;
+
+function readState(): AiModelConfigState {
+  const base = cloneState(DEFAULT_AI_MODEL_CONFIG);
+  if (typeof localStorage === 'undefined') return base;
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<AiModelConfigState>;
+    return {
+      credential: { ...base.credential, ...parsed.credential },
+      chat: { ...base.chat, ...parsed.chat },
+      embedding: { ...base.embedding, ...parsed.embedding },
+    };
+  } catch {
+    return base;
+  }
+}
+
+function getState(): AiModelConfigState {
+  if (cached === null) {
+    cached = readState();
+  }
+  return cached;
+}
+
+function commit(next: AiModelConfigState): void {
+  cached = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    /* 持久化失败不阻塞当前会话生效 */
+  }
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeAiModelConfig(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** 响应式读取当前生效的 AI 模型配置，配置变更后自动刷新 */
+export function useAiModelConfig(): AiModelConfigState {
+  return useSyncExternalStore(
+    subscribeAiModelConfig,
+    getState,
+    () => cloneState(DEFAULT_AI_MODEL_CONFIG),
+  );
 }
 
 export class AiModelConfigError extends Error {
@@ -91,21 +155,7 @@ export function validateAiModelConfig(state: AiModelConfigState): string | null 
 }
 
 export function loadAiModelConfig(): AiModelConfigState {
-  const base = cloneState(DEFAULT_AI_MODEL_CONFIG);
-  if (typeof localStorage === 'undefined') return base;
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<AiModelConfigState>;
-    return {
-      credential: { ...base.credential, ...parsed.credential },
-      chat: { ...base.chat, ...parsed.chat },
-      embedding: { ...base.embedding, ...parsed.embedding },
-    };
-  } catch {
-    return base;
-  }
+  return getState();
 }
 
 /**
@@ -118,8 +168,7 @@ export function saveAiModelConfig(state: AiModelConfigState, sharedKey?: string)
     if (sharedKey) state.credential.keyConfigured = true;
   }
 
-  if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  commit(state);
 }
 
 export function ensureGeneralModelConfigured(): AiModelConnectionConfig {

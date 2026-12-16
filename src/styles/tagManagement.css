@@ -1,5 +1,5 @@
 /* ==========================================================================
-   标签管理（产品配置 → 系统设置 → 分类与标签 → 标签）
+   流水线标签（产品配置 → 系统设置 → 流水线标签）
    布局与凭证管理一致：白底面板 + 级别切换 + 工具栏 + 表格，不做卡片容器
    ========================================================================== */
 
@@ -111,6 +111,11 @@
   max-width: 100%;
 }
 
+/* 状态筛选紧跟在搜索框后：筛的是同一张表的两个维度，不该分到工具栏另一头 */
+.tag-management__status-filter {
+  width: 140px;
+}
+
 .tag-management__search-icon {
   color: var(--pipe-text-quaternary);
 }
@@ -171,6 +176,17 @@
   gap: 4px;
 }
 
+/* 状态列：开关 + 文案，与分类管理同一套形态 */
+.tag-management__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tag-management__status-on {
+  color: var(--pipe-text-secondary);
+}
+
 /* ------------------------------- 弹窗 ------------------------------- */
 
 .tag-management__form .ant-form-item {
@@ -190,23 +206,23 @@
   border-radius: 4px;
 }
 
-.tag-management__delete-confirm {
+.tag-management__confirm {
   font-size: var(--pipe-fs-secondary);
   line-height: 20px;
   color: var(--pipe-text-secondary);
 }
 
-.tag-management__delete-confirm p {
+.tag-management__confirm p {
   margin: 0 0 6px;
 }
 
-.tag-management__delete-confirm ul {
+.tag-management__confirm ul {
   margin: 0 0 6px;
   padding-left: 18px;
   color: var(--pipe-text-tertiary);
 }
 
-.tag-management__delete-confirm-note {
+.tag-management__confirm-note {
   color: var(--pipe-text-quaternary);
 }
 

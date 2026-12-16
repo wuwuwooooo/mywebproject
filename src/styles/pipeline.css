@@ -8141,42 +8141,29 @@
    ══════════════════════════════════════════════════════════════════ */
 
 /* ── 模板选择 ──
+   左右两栏：左分类树（系统固定两级 + 我收藏的）+ 右模板卡片列表（可滚动）。
+   与流水线列表、主机管理同一手法：左侧定范围，右侧看内容。
    卡片单列铺满：模板数量在几十量级，两列会把「一句话场景」压成三行。 */
 .pipeline-tpl-modal .ant-modal-body {
   padding-top: 4px;
+}
+.pipeline-tpl-modal__body {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  min-height: 0;
+}
+.pipeline-tpl-modal__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .pipeline-tpl-modal__toolbar {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-}
-/* 范围切换：文字 tab，不用 Segmented —— 三档选项用整块控件压过重 */
-.pipeline-tpl-modal__scopes {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-.pipeline-tpl-modal__scope {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--pipe-radius-sm);
-  background: transparent;
-  font-size: var(--pipe-fs-secondary);
-  color: var(--pipe-text-tertiary);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.pipeline-tpl-modal__scope:hover {
-  background: var(--pipe-bg-subtle);
-  color: var(--pipe-text-primary);
-}
-.pipeline-tpl-modal__scope.is-active {
-  background: var(--pipe-bg-active);
-  color: var(--pipe-primary);
-  font-weight: 600;
 }
 .pipeline-tpl-modal__search {
   flex: 1;
@@ -8186,6 +8173,65 @@
   color: var(--pipe-text-quaternary);
 }
 
+/* ------------------------------ 分类树 ------------------------------ */
+.pipeline-tpl-modal__tree {
+  flex: none;
+  /* 720 档弹窗要同时装下树和卡片：边栏取 148，卡片区剩约 520，仍能放下「一句话场景」 */
+  width: 148px;
+  max-height: 468px;
+  overflow-y: auto;
+  /* 分隔线走右边，把「导航」和「内容」分开；左侧贴弹窗内边距不再加衬 */
+  padding-right: 14px;
+  border-right: 1px solid var(--pipe-border-split);
+  scrollbar-width: thin;
+}
+.pipeline-tpl-modal__node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--pipe-radius-default);
+  background: transparent;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.pipeline-tpl-modal__node:hover {
+  background: var(--pipe-bg-subtle);
+  color: var(--pipe-text-primary);
+}
+.pipeline-tpl-modal__node.is-active {
+  background: var(--pipe-bg-active);
+  color: var(--pipe-primary);
+  font-weight: 600;
+}
+/* 视图节点（全部 / 我收藏的）比分类高半级：前者是「看哪些」，后者是「分组」 */
+.pipeline-tpl-modal__node--root {
+  height: 32px;
+}
+.pipeline-tpl-modal__node--leaf {
+  padding-left: 20px;
+}
+.pipeline-tpl-modal__node-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  font-weight: 400;
+}
+.pipeline-tpl-modal__group {
+  margin-top: 10px;
+}
+.pipeline-tpl-modal__children {
+  margin-top: 2px;
+}
+
+/* ------------------------------ 卡片列表 ------------------------------ */
 .pipeline-tpl-modal__list {
   display: flex;
   flex-direction: column;
@@ -8195,18 +8241,12 @@
   padding: 2px;
   scrollbar-width: thin;
 }
-/* 模板卡：整卡可点，选中靠主色描边 + 淡底，不用勾选圈（勾选圈会让人以为能多选） */
+/* 模板卡：卡身整块可点选，右下角另挂预览 / 收藏两个独立动作 */
 .pipeline-tpl-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  padding: 12px 14px;
+  position: relative;
   border: 1px solid var(--pipe-border-secondary);
   border-radius: var(--pipe-radius);
   background: #fff;
-  text-align: left;
-  cursor: pointer;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .pipeline-tpl-card:hover {
@@ -8216,6 +8256,18 @@
 .pipeline-tpl-card.is-active {
   border-color: var(--pipe-primary);
   background: var(--pipe-blue-1);
+}
+/* 命中区用裸 button 撑满卡片：卡上有按钮时不能再把整张卡做成 button（嵌套按钮非法） */
+.pipeline-tpl-card__hit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 .pipeline-tpl-card__head {
   display: flex;
@@ -8233,13 +8285,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pipeline-tpl-card__version {
-  flex: none;
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-  font-feature-settings: 'tnum';
-}
 .pipeline-tpl-card__desc {
+  display: block;
   margin: 0;
   font-size: var(--pipe-fs-caption);
   line-height: 1.6;
@@ -8257,27 +8304,50 @@
   color: var(--pipe-text-quaternary);
   font-feature-settings: 'tnum';
 }
-.pipeline-tpl-card__tags {
+/* 卡片动作区：预览（文字）+ 收藏（星标），与统计行同一底边，不占额外高度 */
+.pipeline-tpl-card__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 10px 8px;
 }
-/* 标签平铺成文字，不做彩色胶囊：模板卡一屏 5 张，彩标会让整屏花掉 */
-.pipeline-tpl-card__tag {
-  flex: none;
+.pipeline-tpl-card__action {
+  height: 24px;
   padding: 0 6px;
-  border-radius: var(--pipe-radius-tag);
-  background: var(--pipe-bg-subtle);
+  border: 0;
+  border-radius: var(--pipe-radius-small);
+  background: transparent;
   font-size: 12px;
-  line-height: 18px;
   color: var(--pipe-text-tertiary);
-  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
-.pipeline-tpl-card.is-active .pipeline-tpl-card__tag {
-  background: rgba(255, 255, 255, 0.72);
+.pipeline-tpl-card__action:hover {
+  background: var(--pipe-bg-component);
+  color: var(--pipe-primary);
+}
+.pipeline-tpl-card__star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pipe-radius-small);
+  background: transparent;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-quaternary);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.pipeline-tpl-card__star:hover {
+  background: var(--pipe-bg-component);
+  color: var(--pipe-warning);
+}
+.pipeline-tpl-card__star.is-on {
+  color: var(--pipe-warning);
 }
 
 .pipeline-tpl-modal__empty {

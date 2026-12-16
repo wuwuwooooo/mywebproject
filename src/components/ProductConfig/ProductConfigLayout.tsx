@@ -14,6 +14,7 @@ import { DictionarySettings } from './DictionarySettings';
 import { PlaceholderPage } from './PlaceholderPage';
 import { ProductConfigSidebar } from './ProductConfigSidebar';
 import { SystemSettings } from './SystemSettings';
+import { TagManagement } from './TagManagement';
 import { TemplateManagement } from './TemplateManagement';
 import '../../styles/productConfig.css';
 
@@ -67,6 +68,8 @@ export function ProductConfigLayout({
           <SchedulingClusterManagement />
         ) : activeKey === 'dictionary' ? (
           <DictionarySettings />
+        ) : activeKey === 'pipeline-tag' ? (
+          <TagManagement />
         ) : activeKey === 'template' ? (
           <TemplateManagement />
         ) : activeKey === 'credential' ? (

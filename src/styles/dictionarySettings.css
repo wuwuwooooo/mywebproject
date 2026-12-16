@@ -1,7 +1,7 @@
 /* ==========================================================================
-   分类与标签（系统设置 → 分类与标签）
-   一页四页签：插件分类 / 主机分类 / 模板分类 / 流水线标签
-   版式与标签管理一致：白底面板 + 工具栏 + 表格，不做卡片容器
+   分类管理（系统设置 → 分类管理）
+   页签：插件分类 / 主机分类（暂不支持，置灰） / 模板分类
+   版式与流水线标签一致：白底面板 + 工具栏 + 表格，不做卡片容器
    ========================================================================== */
 
 .dictionary-settings {
@@ -29,19 +29,6 @@
   font-size: 16px;
   font-weight: 600;
   color: var(--pipe-text-primary);
-}
-
-.dictionary-settings__title-tip {
-  font-size: var(--pipe-fs-secondary);
-  color: var(--pipe-text-quaternary);
-  cursor: help;
-}
-
-.dictionary-settings__intro {
-  margin: 0;
-  font-size: var(--pipe-fs-secondary);
-  line-height: 20px;
-  color: var(--pipe-text-tertiary);
 }
 
 /* ------------------------------- 页签 ------------------------------- */
@@ -80,13 +67,6 @@
   min-width: 0;
 }
 
-.dictionary-settings__purpose {
-  margin: 0 0 4px;
-  font-size: var(--pipe-fs-secondary);
-  line-height: 20px;
-  color: var(--pipe-text-tertiary);
-}
-
 .dictionary-settings__meta {
   margin: 0;
   font-size: 12px;
@@ -96,16 +76,6 @@
 
 .dictionary-settings__sep {
   margin: 0 6px;
-}
-
-.dictionary-settings__module-hint {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-blue-1);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pipe-text-secondary);
 }
 
 /* ------------------------------ 工具栏 ------------------------------ */
@@ -163,6 +133,17 @@
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
   color: var(--pipe-text-secondary);
+}
+
+/* 模板分类的「所属类型」标签：一级分类降为标签后，用它表达归属 */
+.dictionary-settings__scope-tag {
+  padding: 0 8px;
+  border-radius: var(--pipe-radius-small);
+  background: var(--pipe-bg-component);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+  white-space: nowrap;
 }
 
 .dictionary-settings__muted {
@@ -230,22 +211,4 @@
 
 .dictionary-settings__confirm-note {
   color: var(--pipe-text-quaternary);
-}
-
-/* ==========================================================================
-   流水线标签作为页签内嵌时的微调
-   ========================================================================== */
-
-.tag-management--embedded .tag-management__panel {
-  padding: 0;
-}
-
-.tag-management--embedded .tag-management__title-row {
-  align-items: flex-start;
-}
-
-.tag-management--embedded .tag-management__intro--embedded {
-  flex: 1;
-  min-width: 0;
-  padding-right: 16px;
 }

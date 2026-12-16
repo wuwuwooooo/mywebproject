@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Table, Tag } from 'antd';
+import { Button, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { PipelineKnowledgeRecord, KnowledgeVersion } from '../../data/pipelineKnowledgeStore';
@@ -27,12 +27,12 @@ export function KnowledgeVersionHistory({ record, onBack }: KnowledgeVersionHist
       title: '版本号',
       dataIndex: 'versionNumber',
       key: 'versionNumber',
-      width: 120,
+      width: 140,
       render: (num: number) => (
         <span>
           v{num}
           {num === latestVersionNumber && (
-            <Tag color="green" style={{ marginLeft: 8 }}>当前版本</Tag>
+            <span className="ai-knowledge-audit__current-tag">当前版本</span>
           )}
         </span>
       ),
@@ -71,25 +71,26 @@ export function KnowledgeVersionHistory({ record, onBack }: KnowledgeVersionHist
   return (
     <div className="ai-knowledge-audit__panel">
       <div className="ai-knowledge-audit__header">
-        <Button
-          type="link"
-          icon={<ArrowLeftOutlined />}
-          onClick={onBack}
-          style={{ padding: 0, marginBottom: 8 }}
-        >
-          返回列表
-        </Button>
-        <h2 className="ai-knowledge-audit__title">
-          版本记录 — {record.scenarioLabel}
-        </h2>
-        <p className="ai-knowledge-audit__desc">
-          共 {versions.length} 个版本。点击「查看」可查看该版本的知识快照。
+        <div className="ai-knowledge-audit__title-row">
+          <h2 className="ai-knowledge-audit__title">
+            <Button
+              type="link"
+              className="ai-knowledge-audit__back"
+              icon={<ArrowLeftOutlined />}
+              aria-label="返回知识列表"
+              onClick={onBack}
+            />
+            版本记录 — {record.scenarioLabel}
+          </h2>
+        </div>
+        <p className="ai-knowledge-audit__subtitle">
+          共 {versions.length} 个版本，点击「查看」可查看该版本的知识快照。
         </p>
       </div>
 
       <Table
         rowKey="versionNumber"
-        size="middle"
+        size="medium"
         columns={columns}
         dataSource={sortedVersions}
         pagination={false}

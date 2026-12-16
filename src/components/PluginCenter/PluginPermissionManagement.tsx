@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Modal, Radio, Select, Table, Tabs, message } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { PipeConfirm } from '../Shared/PipeConfirm';
 import type {
@@ -19,6 +19,7 @@ import {
   matchesPermissionMemberKeyword,
   resolvePluginPermissionConfig,
   syncPluginPermissionField,
+  type PluginCapabilities,
 } from '../../utils/pluginPermissionUtils';
 import { PluginPermissionManageMemberList } from './PluginPermissionManageMemberList';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
@@ -29,6 +30,7 @@ type MemberScope = 'usage' | 'manage';
 
 interface PluginPermissionManagementProps {
   plugin: PluginItem;
+  capabilities: PluginCapabilities;
   onPluginUpdate: (plugin: PluginItem) => void;
 }
 
@@ -51,6 +53,7 @@ function getAllowedTypes(scope: MemberScope, usageMemberTab?: UsageMemberTab): P
 
 export function PluginPermissionManagement({
   plugin,
+  capabilities,
   onPluginUpdate,
 }: PluginPermissionManagementProps) {
   const [draft, setDraft] = useState<PluginPermissionConfig>(() =>
@@ -297,7 +300,7 @@ export function PluginPermissionManagement({
           </div>
           <Table<PluginPermissionMember>
             rowKey="id"
-            size="middle"
+            size="medium"
             columns={buildUsageColumns()}
             dataSource={filteredUsageMembers}
             pagination={false}
@@ -309,9 +312,20 @@ export function PluginPermissionManagement({
 
   const managePanel = (
     <div className="plugin-permission__tab-panel">
-      <p className="plugin-permission__section-desc">
-        仅被授权的用户可进入插件详情页进行增删改查；具备管理权限的用户同时自动拥有编排侧使用权限。无管理权限的用户可在列表中被过滤掉，无法点击进入。
-      </p>
+      {/* 只读插件下，本段说明就承担「为什么改不了」的职责，不再另叠一个提示框：
+          两段话讲同一件事只会互相稀释。 */}
+      {capabilities.canEditManagePermission ? (
+        <p className="plugin-permission__section-desc">
+          仅被授权的用户可进入插件详情页进行增删改查；具备管理权限的用户同时自动拥有编排侧使用权限。无管理权限的用户可在列表中被过滤掉，无法点击进入。
+        </p>
+      ) : (
+        <div className="plugin-detail__notice">
+          <InfoCircleOutlined className="plugin-detail__notice-icon" />
+          <span>
+            该插件为系统预置，管理权限由平台维护，不支持在此调整。如需扩大管理范围，可先复制此插件为企业自建插件，再在副本上配置。
+          </span>
+        </div>
+      )}
 
       <div className="plugin-permission__toolbar">
         <Input
@@ -321,9 +335,11 @@ export function PluginPermissionManagement({
           value={manageKeyword}
           onChange={(e) => setManageKeyword(e.target.value)}
         />
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => openAddModal('manage')}>
-          添加用户
-        </Button>
+        {capabilities.canEditManagePermission ? (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => openAddModal('manage')}>
+            添加用户
+          </Button>
+        ) : null}
       </div>
 
       <PluginPermissionManageMemberList
@@ -331,6 +347,7 @@ export function PluginPermissionManagement({
         ownerUsername={plugin.developer}
         onSetOwner={handleOwnerChange}
         onRemove={removeManageMember}
+        editable={capabilities.canEditManagePermission}
         removeConfirm={{
           title: '移除该成员？',
           description: '移除后该成员不再具备该插件的管理权限，可重新添加。',
@@ -349,7 +366,12 @@ export function PluginPermissionManagement({
         activeKey={activeTab}
         onChange={(key) => setActiveTab(key as PermissionTab)}
         items={[
-          { key: 'usage', label: '使用权限', children: usagePanel },
+          {
+            key: 'usage',
+            label: '使用权限',
+            /* 使用权限对企业侧始终可配：系统预置只锁管理权限 */
+            children: usagePanel,
+          },
           { key: 'manage', label: '管理权限', children: managePanel },
         ]}
       />

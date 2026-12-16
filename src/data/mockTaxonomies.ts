@@ -1,5 +1,5 @@
 /**
- * 分类字典（系统设置 → 分类与标签）
+ * 分类字典（系统设置 → 分类管理）
  *
  * 口径：
  * - 插件分类 / 主机分类 / 模板分类 是**受控字典**，只有在这里维护的项才能在各模块的选用处出现；
@@ -29,10 +29,20 @@ export interface DictionaryItem {
   updatedAt: string;
   updatedBy: string;
   /**
-   * 上级分类 id —— 只有「主机分类」用得上：主机分组是树，分类页也要按层级展示，
-   * 否则同一个分组在主机页有两层、在分类页却是一排平的。
+   * 上级分类 id —— 主机分类与模板分类用得上：
+   * 主机分组是树，模板分类固定两级（第一级系统固定，第二级可自定义）。
    */
   parentId?: string;
+  /**
+   * 系统固定项：模板分类的第一级（语言模板 / 场景模板）由系统预置，
+   * 不可改名、不可停用、不可删除；第二级由用户自定义。
+   */
+  fixed?: boolean;
+  /**
+   * 分组级别（仅主机分类）：企业 = 全企业，空间 = 仅当前空间。
+   * 新建子分组继承父组的级别。
+   */
+  scope?: 'enterprise' | 'space';
   /**
    * 本分类可使用的流水线分组 id —— 同样只有主机分类使用。
    * 空数组 / 缺省 = 不限。子分组新建时默认复制上级的这份配置。
@@ -50,11 +60,7 @@ export interface DictionaryMeta {
   entity: string;
   /** 维护人 */
   owner: string;
-  /** 这个字典决定什么 */
-  purpose: string;
-  /** 某模块可「就地新建」的说明 */
-  moduleHint: string;
-  /** 编码填写说明 */
+  /** 编码填写说明（仅表单里的 tooltip 使用） */
   codeHint: string;
 }
 
@@ -65,9 +71,6 @@ export const DICTIONARY_META: Record<DictionaryKind, DictionaryMeta> = {
     singular: '插件分类',
     entity: '插件',
     owner: '平台运营',
-    purpose:
-      '决定插件市场与流水线插件面板的分组与筛选项。停用后新建插件不可选，已归入该分类的插件展示与行为不变。',
-    moduleHint: '插件创建与插件导入处可「新建分类」，新建项会回写本页，不会出现第二份分类数据。',
     codeHint: '如 build、test、security；流水线 YAML 与插件元数据里存的是编码。',
   },
   hostCategory: {
@@ -76,9 +79,6 @@ export const DICTIONARY_META: Record<DictionaryKind, DictionaryMeta> = {
     singular: '主机分类',
     entity: '主机',
     owner: '平台 / 运维管理员',
-    purpose:
-      '决定主机资源视图的分组层级，以及流水线任务在主机选择时的可选范围。分类是树，可任意层级嵌套；父分类的引用数与删除范围都含其子分类。删除分类时组内主机回落到「未分配」。',
-    moduleHint: '主机管理页可「新建分组」，与这里是同一份数据；两处改任一处，另一处即时同步。',
     codeHint: '编码由系统自动生成，创建后固定，无需手填。',
   },
   templateCategory: {
@@ -87,9 +87,6 @@ export const DICTIONARY_META: Record<DictionaryKind, DictionaryMeta> = {
     singular: '模板分类',
     entity: '模板',
     owner: '平台运营',
-    purpose:
-      '决定模板库的筛选分组与「从模板创建」时的推荐顺序。停用后新建模板不可选，已归类的模板仍可正常应用。',
-    moduleHint: '模板导入时可「新建分类」，新建项会回写本页。',
     codeHint: '如 build、deploy、quality；导出模板时不携带分类，导入后按目标环境重新归类。',
   },
 };
@@ -158,65 +155,109 @@ const INITIAL: Record<DictionaryKind, DictionaryItem[]> = {
       enabled: true,
       updatedAt: '2026-11-06 10:30:00',
       updatedBy: 'osc-admin',
-      /* 层级与流水线分组授权跟着一起来：分类页与主机页必须是同一种结构 */
+      /* 层级、流水线分组授权、分组级别跟着一起来：分类页与主机页必须是同一种结构 */
       ...(group.parentId ? { parentId: group.parentId } : {}),
       ...(group.pipelineGroupIds !== undefined
         ? { pipelineGroupIds: group.pipelineGroupIds }
         : {}),
+      scope: group.scope,
     })),
   ],
+  /*
+   * 模板分类固定两级：
+   * - 第一级由系统固定（语言模板 / 场景模板），决定「使用模板创建流水线」弹窗里的两个大类；
+   * - 第二级可自定义，如语言模板下预置 Java、Node.js。
+   * 第一级带 `fixed: true`：不可改名、不可停用、不可删除。
+   */
   templateCategory: [
     {
-      id: 'tc-build',
-      name: '编译构建',
-      code: 'build',
-      description: '产出制品为主的模板，如 Maven、Node 构建',
+      id: 'tcat-lang',
+      name: '语言模板',
+      code: 'lang',
+      description: '按开发语言划分的工程骨架模板',
       sort: 10,
       enabled: true,
-      updatedAt: '2026-10-28 14:12:00',
-      updatedBy: 'osc-admin',
+      updatedAt: '2026-12-16 09:40:00',
+      updatedBy: 'system',
+      fixed: true,
     },
     {
-      id: 'tc-quality',
-      name: '质量与安全',
-      code: 'quality',
-      description: '门禁校验、代码扫描、单元测试为主的模板',
+      id: 'tcat-lang-java',
+      name: 'Java',
+      code: 'java',
+      description: 'Maven / Gradle 工程的标准构建编排',
+      sort: 10,
+      enabled: true,
+      updatedAt: '2026-12-16 09:40:00',
+      updatedBy: 'system',
+      parentId: 'tcat-lang',
+    },
+    {
+      id: 'tcat-lang-node',
+      name: 'Node.js',
+      code: 'nodejs',
+      description: '前端与 Node 服务工程的构建编排',
       sort: 20,
       enabled: true,
-      updatedAt: '2026-10-28 14:14:00',
+      updatedAt: '2026-12-16 09:42:00',
       updatedBy: 'osc-admin',
+      parentId: 'tcat-lang',
     },
     {
-      id: 'tc-deploy',
-      name: '部署发布',
-      code: 'deploy',
-      description: '镜像推送、环境发布、归档回写为主的模板',
-      sort: 30,
+      id: 'tcat-scene',
+      name: '场景模板',
+      code: 'scene',
+      description: '按交付场景划分的编排模板',
+      sort: 20,
       enabled: true,
-      updatedAt: '2026-10-28 14:16:00',
-      updatedBy: 'osc-admin',
+      updatedAt: '2026-12-16 09:40:00',
+      updatedBy: 'system',
+      fixed: true,
     },
     {
-      id: 'tc-tool',
-      name: '通用工具',
-      code: 'tool',
-      description: '通知、参数校验等通用编排模板',
-      sort: 40,
-      enabled: false,
-      updatedAt: '2026-11-18 17:22:00',
+      id: 'tcat-scene-pr',
+      name: 'PR 门禁',
+      code: 'pr-gate',
+      description: '合并前的增量扫描与门禁校验',
+      sort: 10,
+      enabled: true,
+      updatedAt: '2026-12-16 09:44:00',
       updatedBy: 'osc-admin',
+      parentId: 'tcat-scene',
+    },
+    {
+      id: 'tcat-scene-release',
+      name: '发布部署',
+      code: 'release',
+      description: '镜像推送、环境发布与归档回写',
+      sort: 20,
+      enabled: true,
+      updatedAt: '2026-12-16 09:46:00',
+      updatedBy: 'osc-admin',
+      parentId: 'tcat-scene',
+    },
+    {
+      id: 'tcat-scene-container',
+      name: '容器镜像',
+      code: 'container',
+      description: '镜像构建与推送为主的编排',
+      sort: 30,
+      enabled: false,
+      updatedAt: '2026-12-16 09:48:00',
+      updatedBy: 'osc-admin',
+      parentId: 'tcat-scene',
     },
   ],
 };
 
 /** 模板与分类的归属关系（演示数据，真实实现存在模板元数据里） */
 let TEMPLATE_CATEGORY_ASSIGN: Record<string, string> = {
-  'tpl-java-maven': 'build',
-  'tpl-pr-gate': 'quality',
-  'tpl-frontend-node': 'build',
-  'tpl-docker-image': 'deploy',
-  'tpl-release-archive': 'deploy',
-  'tpl-host-compile': 'tool',
+  'tpl-java-maven': 'java',
+  'tpl-pr-gate': 'pr-gate',
+  'tpl-frontend-node': 'nodejs',
+  'tpl-docker-image': 'container',
+  'tpl-release-archive': 'release',
+  'tpl-host-compile': 'java',
 };
 
 /** 模板改归分类：分类页的引用数随之变化，删掉模板本身时归属也不会残留 */
@@ -243,12 +284,103 @@ export function getTemplateCategoryName(templateId: string): string {
   return hit ? hit.name : '未分类';
 }
 
-/** 供模板管理列表与筛选条读取：启用中的模板分类 */
-export function listTemplateCategoryOptions(): { value: string; label: string }[] {
-  return listEnabledDictionary('templateCategory').map((item) => ({
-    value: item.code,
-    label: item.name,
-  }));
+/**
+ * 模板分类的完整路径，如「语言模板 / Java」。
+ * 模板管理列表只有一列，二级单独展示会看不出它属于哪个大类，
+ * 所以列表与详情统一显示路径；没有父级时只显示自己。
+ */
+export function getTemplateCategoryPath(templateId: string): string {
+  const code = TEMPLATE_CATEGORY_ASSIGN[templateId];
+  if (!code) return '未分类';
+  const hit = store.templateCategory.find((item) => item.code === code);
+  if (!hit) return '未分类';
+  const parent = hit.parentId
+    ? store.templateCategory.find((item) => item.id === hit.parentId)
+    : undefined;
+  return parent ? `${parent.name} / ${hit.name}` : hit.name;
+}
+
+/**
+ * 「使用模板创建流水线」弹窗的分类导航：第一级固定分组，第二级是各自直属子分类。
+ *
+ * 只返回**有启用二级分类**的大类 —— 一个空壳分组点进去什么都没有，
+ * 不如不展示。二级停用则不进导航，但其下模板仍在「全部」里可选。
+ */
+export function buildTemplateCategoryNav(): {
+  id: string;
+  name: string;
+  children: { code: string; name: string }[];
+}[] {
+  const items = store.templateCategory;
+  return items
+    .filter((item) => !item.parentId)
+    .sort((a, b) => a.sort - b.sort)
+    .map((root) => ({
+      id: root.id,
+      name: root.name,
+      children: items
+        .filter((item) => item.parentId === root.id && item.enabled)
+        .sort((a, b) => a.sort - b.sort)
+        .map((item) => ({ code: item.code, name: item.name })),
+    }))
+    .filter((group) => group.children.length > 0);
+}
+
+/** 供模板编辑弹窗读取：启用中的模板分类（含二级，未过滤层级，调用方按 parentId 分组） */
+export function listTemplateCategoryDetails(): DictionaryItem[] {
+  return listEnabledDictionary('templateCategory');
+}
+
+/** 模板分类的一级（系统固定的语言模板 / 场景模板） */
+export function listTemplateCategoryRoots(): DictionaryItem[] {
+  return listDictionary('templateCategory')
+    .filter((item) => !item.parentId)
+    .map((item) => ({ ...item }));
+}
+
+/** 模板所属一级分类的名称，供编辑弹窗把「已停用的二级」塞回正确分组 */
+export function getTemplateCategoryParentName(templateId: string): string {
+  const code = TEMPLATE_CATEGORY_ASSIGN[templateId];
+  if (!code) return '未分类';
+  const hit = store.templateCategory.find((item) => item.code === code);
+  if (!hit?.parentId) return hit?.name ?? '未分类';
+  const parent = store.templateCategory.find((item) => item.id === hit.parentId);
+  return parent ? parent.name : (hit.name ?? '未分类');
+}
+
+/**
+ * 模板分类列表的展示行：**只列二级分类**，一级分类降为该行的标签。
+ *
+ * 一级（语言模板 / 场景模板）是系统固定的骨架，本身不承载模板，
+ * 单占一行只会让列表一半是「不能改的空壳」；把它收成标签后，
+ * 每一行都是用户真正能维护、模板真正归属的那个二级分类。
+ */
+export interface TemplateCategoryRow {
+  item: DictionaryItem;
+  /** 所属一级分类名称，如「语言模板」 */
+  parentName: string;
+}
+
+export function listTemplateCategoryRows(): TemplateCategoryRow[] {
+  const items = store.templateCategory;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const roots = items
+    .filter((item) => !item.parentId)
+    .sort((a, b) => a.sort - b.sort);
+  const ordered: TemplateCategoryRow[] = [];
+  for (const root of roots) {
+    const children = items.filter((item) => item.parentId === root.id).sort((a, b) => a.sort - b.sort);
+    for (const child of children) {
+      ordered.push({ item: { ...child }, parentName: root.name });
+    }
+  }
+  /* 兜底：找不到上级的孤儿项也要露面，否则它永远无法被停用或删除 */
+  for (const item of items) {
+    if (!item.parentId) continue;
+    if (byId.has(item.parentId)) continue;
+    ordered.push({ item: { ...item }, parentName: '未归属' });
+  }
+  return ordered;
 }
 
 let store: Record<DictionaryKind, DictionaryItem[]> = {
@@ -385,9 +517,27 @@ export function listDictionaryRefs(kind: DictionaryKind, item: DictionaryItem): 
     const scope = hostSubtreeIds(item.id);
     return HOSTS.filter((host) => scope.includes(host.groupId)).map((host) => host.name);
   }
-  return PIPELINE_TEMPLATES.filter(
-    (template) => TEMPLATE_CATEGORY_ASSIGN[template.id] === item.code,
+  /* 模板分类是两级：一级分类不含直属模板，引用必须算上它下面二级的，
+     否则「语言模板」永远显示未引用、还能被删掉一整棵子树 */
+  const codes = templateSubtreeCodes(item);
+  return PIPELINE_TEMPLATES.filter((template) =>
+    codes.includes(TEMPLATE_CATEGORY_ASSIGN[template.id]),
   ).map((template) => template.name);
+}
+
+/** 某模板分类自身 + 全部子孙分类的编码（模板引用与删除拦截都按这个范围算） */
+function templateSubtreeCodes(item: DictionaryItem): string[] {
+  const items = store.templateCategory;
+  const codes = [item.code];
+  const walk = (parentId: string) => {
+    for (const child of items) {
+      if (child.parentId !== parentId || codes.includes(child.code)) continue;
+      codes.push(child.code);
+      walk(child.id);
+    }
+  };
+  walk(item.id);
+  return codes;
 }
 
 export function countDictionaryRefs(kind: DictionaryKind, item: DictionaryItem): number {
@@ -435,6 +585,8 @@ export interface DictionaryInput {
   sort: number;
   /** 仅主机分类使用：上级分类 id */
   parentId?: string;
+  /** 仅主机分类使用：分组级别（企业 / 空间），新建子分组继承父组级别 */
+  scope?: 'enterprise' | 'space';
   /** 仅主机分类使用：可用的流水线分组 id 清单（空 = 不限） */
   pipelineGroupIds?: string[];
   /**
@@ -460,6 +612,7 @@ export function addDictionaryItem(kind: DictionaryKind, input: DictionaryInput):
     updatedBy: 'osc-admin',
     ...(input.parentId ? { parentId: input.parentId } : {}),
     ...(input.pipelineGroupIds ? { pipelineGroupIds: input.pipelineGroupIds } : {}),
+    ...(input.scope ? { scope: input.scope } : {}),
   };
   store = { ...store, [kind]: [...store[kind], item] };
   emit();
@@ -489,6 +642,9 @@ export function updateDictionaryItem(
               : {}),
             ...(input.pipelineGroupIds !== undefined
               ? { pipelineGroupIds: input.pipelineGroupIds }
+              : {}),
+            ...(input.scope !== undefined
+              ? { scope: input.scope }
               : {}),
             updatedAt: now,
             updatedBy: 'osc-admin',
@@ -538,6 +694,7 @@ export function hostGroupsFromDictionary(): {
   name: string;
   description: string;
   parentId?: string;
+  scope: 'enterprise' | 'space';
   pipelineGroupIds?: string[];
 }[] {
   return listDictionary('hostCategory').map((item) => ({
@@ -548,6 +705,7 @@ export function hostGroupsFromDictionary(): {
     ...(item.pipelineGroupIds !== undefined
       ? { pipelineGroupIds: item.pipelineGroupIds }
       : {}),
+    scope: item.scope ?? 'enterprise',
   }));
 }
 
@@ -556,7 +714,7 @@ export const hostCategoryApi = {
   create(
     name: string,
     description: string,
-    options?: { parentId?: string; pipelineGroupIds?: string[] },
+    options?: { parentId?: string; pipelineGroupIds?: string[]; scope?: 'enterprise' | 'space' },
   ) {
     return addDictionaryItem('hostCategory', {
       name,
@@ -566,6 +724,7 @@ export const hostCategoryApi = {
       sort: 999,
       parentId: options?.parentId,
       pipelineGroupIds: options?.pipelineGroupIds,
+      ...(options?.scope ? { scope: options.scope } : {}),
     });
   },
   rename(id: string, name: string, description: string) {

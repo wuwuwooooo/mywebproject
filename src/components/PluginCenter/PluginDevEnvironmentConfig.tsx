@@ -287,7 +287,7 @@ export function PluginDevEnvironmentConfig({
                 <Table
                   className="plugin-dev-env__resource-table"
                   rowKey="id"
-                  size="middle"
+                  size="medium"
                   columns={resourceColumns}
                   dataSource={config.k8sConfig.resourceSpecs}
                   pagination={false}

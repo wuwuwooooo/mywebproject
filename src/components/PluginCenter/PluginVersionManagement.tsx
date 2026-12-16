@@ -11,6 +11,7 @@ import {
   isPluginAuditRequired,
 } from '../../data/pluginAuditPolicy';
 import { usePluginAuditPolicy } from '../../utils/pluginAuditPolicyStore';
+import { resolvePluginCapabilities } from '../../utils/pluginPermissionUtils';
 import { PluginDetailTopBar } from './PluginDetailTopBar';
 import { PluginDetailSidebar, type PluginDetailMenuKey } from './PluginDetailSidebar';
 import { PluginVersionCreateModal, type PluginVersionFormValues } from './PluginVersionCreateModal';
@@ -18,6 +19,7 @@ import { PluginDevelopPage } from './PluginDevelopPage';
 import { PluginVersionListTable } from './PluginVersionListTable';
 import { PluginPermissionManagement } from './PluginPermissionManagement';
 import { DeleteConfirmModal } from '../Shared/DeleteConfirmModal';
+import { PluginBasicInfoPanel } from './PluginBasicInfoPanel';
 
 const UNPUBLISH_CONFIRM =
   '取消发布后，编排流水线时不可选择此插件版本，确认取消？';
@@ -26,7 +28,7 @@ interface PluginVersionManagementProps {
   plugin: PluginItem;
   onBack: () => void;
   onPluginUpdate: (plugin: PluginItem) => void;
-  onPluginCopy: (plugin: PluginItem) => void;
+  onPluginCopy: (plugin: PluginItem, versions: PluginVersionItem[]) => void;
   initialVersions?: PluginVersionItem[];
   autoDevelopVersionId?: string;
   autoOpenAssistant?: boolean;
@@ -52,7 +54,6 @@ export function PluginVersionManagement({
   const [activeMenu, setActiveMenu] = useState<PluginDetailMenuKey>('versions');
   /** 审核策略来自「产品配置 → 系统设置 → 通用配置 → 插件审核策略」，保存后此处即时生效 */
   const auditPolicy = usePluginAuditPolicy();
-  const auditEnabled = isPluginAuditRequired(auditPolicy);
   const [versions, setVersions] = useState<PluginVersionItem[]>(
     () => initialVersions ?? getPluginVersions(plugin.id),
   );
@@ -63,6 +64,12 @@ export function PluginVersionManagement({
     autoDevelopVersionId ?? null,
   );
   const [copySource, setCopySource] = useState<PluginVersionItem | null>(null);
+
+  /** 本插件允许做什么，全页唯一来源（系统预置与企业自建在此分叉） */
+  const capabilities = resolvePluginCapabilities(plugin);
+  /** 系统预置插件不受企业插件审核策略约束：版本发布 = 启用某个平台版本 */
+  const auditApplies = !plugin.isBuiltIn;
+  const auditEnabled = auditApplies && isPluginAuditRequired(auditPolicy);
 
   const existingVersionNumbers = useMemo(() => versions.map((v) => v.version), [versions]);
 
@@ -187,28 +194,40 @@ export function PluginVersionManagement({
           <div className="plugin-detail__content-header">
             <div className="plugin-detail__content-heading">
               <h2 className="plugin-detail__content-title">版本管理与发布</h2>
-              <p className="plugin-detail__content-tip">
-                若需要供企业内其他用户使用，须先发布版本。
-                <span className="plugin-detail__content-policy">
-                  {`当前审核策略：${PLUGIN_AUDIT_POLICY_LABELS[auditPolicy]}，可在「产品配置 → 系统设置 → 通用配置 → 插件审核策略」中调整`}
-                </span>
-              </p>
+              {plugin.isBuiltIn ? (
+                <p className="plugin-detail__content-tip">
+                  系统预置插件的版本随产品版本提供，不支持新建、复制、删除或修改版本内容。
+                  <span className="plugin-detail__content-policy">
+                    发布 / 取消发布用于启停该版本在编排页的可选状态；点版本号可查看完整配置。
+                  </span>
+                </p>
+              ) : (
+                <p className="plugin-detail__content-tip">
+                  若需要供企业内其他用户使用，须先发布版本。
+                  <span className="plugin-detail__content-policy">
+                    {`当前审核策略：${PLUGIN_AUDIT_POLICY_LABELS[auditPolicy]}，可在「产品配置 → 系统设置 → 通用配置 → 插件审核策略」中调整`}
+                  </span>
+                </p>
+              )}
             </div>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setCopySource(null);
-                setCreateModalOpen(true);
-              }}
-            >
-              新建版本
-            </Button>
+            {capabilities.canCreateVersion ? (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setCopySource(null);
+                  setCreateModalOpen(true);
+                }}
+              >
+                新建版本
+              </Button>
+            ) : null}
           </div>
           <PluginVersionListTable
             plugin={plugin}
             versions={versions}
             auditEnabled={auditEnabled}
+            capabilities={capabilities}
             onConfigure={handleConfigure}
             onCopy={handleCopyVersion}
             onDelete={handleDelete}
@@ -222,16 +241,32 @@ export function PluginVersionManagement({
       );
     }
 
+    if (activeMenu === 'basic') {
+      return (
+        <PluginBasicInfoPanel
+          plugin={plugin}
+          editable={capabilities.canEditBasicInfo}
+          onSave={onPluginUpdate}
+        />
+      );
+    }
+
     if (activeMenu === 'permission') {
       return (
-        <PluginPermissionManagement plugin={plugin} onPluginUpdate={onPluginUpdate} />
+        <PluginPermissionManagement
+          plugin={plugin}
+          capabilities={capabilities}
+          onPluginUpdate={onPluginUpdate}
+        />
       );
     }
 
     const placeholders: Record<PluginDetailMenuKey, string> = {
-      basic: '基础信息页开发中',
+      basic: '',
       versions: '',
-      advanced_config: '高级配置页开发中',
+      advanced_config: plugin.isBuiltIn
+        ? '系统预置插件的高级配置随产品版本维护，不支持修改'
+        : '高级配置页开发中',
       permission: '',
       delete: '删除插件页开发中',
     };
@@ -253,6 +288,7 @@ export function PluginVersionManagement({
         version={developVersion}
         existingVersions={existingVersionNumbers}
         auditEnabled={auditEnabled}
+        canEditVersion={capabilities.canEditVersion}
         onBack={() => setDevelopVersionId(null)}
         onVersionUpdate={(updated) => {
           setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
@@ -273,13 +309,18 @@ export function PluginVersionManagement({
     <div className="plugin-detail">
       <PluginDetailTopBar
         plugin={plugin}
+        capabilities={capabilities}
         onBack={onBack}
-        onCopyPlugin={() => onPluginCopy(plugin)}
+        onCopyPlugin={() => onPluginCopy(plugin, versions)}
         onTogglePluginStatus={handleTogglePluginStatus}
       />
 
       <div className="plugin-detail__body">
-        <PluginDetailSidebar activeKey={activeMenu} onSelect={setActiveMenu} />
+        <PluginDetailSidebar
+          activeKey={activeMenu}
+          onSelect={setActiveMenu}
+          capabilities={capabilities}
+        />
         <main className="plugin-detail__content">{renderContent()}</main>
       </div>
 

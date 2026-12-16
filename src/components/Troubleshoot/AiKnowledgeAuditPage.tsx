@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, Dropdown, Empty, Modal, Space, Table, Tag, message } from 'antd';
+import { Alert, Button, Dropdown, Empty, Modal, Space, Table, Tag, Tooltip, message } from 'antd';
 import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { MoreOutlined } from '@ant-design/icons';
+import { MoreOutlined, PlusOutlined, QuestionCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   KNOWLEDGE_SOURCE_LABELS,
   KNOWLEDGE_STATUS_LABELS,
@@ -258,7 +258,7 @@ export function AiKnowledgeAuditPage() {
       render: (status: PipelineKnowledgeRecord['status']) => (
         <Tag
           className={`ai-knowledge-audit__status-tag ai-knowledge-audit__status-tag--${status}`}
-          bordered={false}
+          variant="filled"
         >
           {KNOWLEDGE_STATUS_LABELS[status]}
         </Tag>
@@ -386,10 +386,25 @@ export function AiKnowledgeAuditPage() {
     <div className="ai-knowledge-audit">
       <div className="ai-knowledge-audit__panel">
         <div className="ai-knowledge-audit__header">
-          <h2 className="ai-knowledge-audit__title">AI 知识库管理</h2>
-          <p className="ai-knowledge-audit__desc">
-            管理 AI 排错诊断知识：系统预置条目只读；非系统预置知识支持编辑、删除与审核入库。
-          </p>
+          <div className="ai-knowledge-audit__title-row">
+            <h2 className="ai-knowledge-audit__title">
+              AI 知识库管理
+              <Tooltip
+                placement="right"
+                title="管理 AI 排错诊断知识。系统预置条目只读；非系统预置知识支持编辑、删除与审核入库。"
+              >
+                <QuestionCircleOutlined className="ai-knowledge-audit__title-tip" />
+              </Tooltip>
+            </h2>
+            <div className="ai-knowledge-audit__title-actions">
+              <Button icon={<ReloadOutlined />} onClick={refresh}>
+                刷新
+              </Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateForm}>
+                新增知识
+              </Button>
+            </div>
+          </div>
         </div>
 
         {pendingCount > 0 && (
@@ -397,7 +412,7 @@ export function AiKnowledgeAuditPage() {
             type="info"
             showIcon
             className="ai-knowledge-audit__banner"
-            message={`当前待审核 ${pendingCount} 条。可勾选条目进行批量同意或批量驳回。`}
+            title={`当前待审核 ${pendingCount} 条。可勾选条目进行批量同意或批量驳回。`}
           />
         )}
 
@@ -418,53 +433,53 @@ export function AiKnowledgeAuditPage() {
             setCurrentPage(1);
           }}
           onReset={resetFilters}
-          onRefresh={refresh}
-          onCreate={openCreateForm}
         />
 
         {selectedRowKeys.length > 0 && (
           <div className="ai-knowledge-audit__batch-bar">
-            <span className="ai-knowledge-audit__batch-count">已选 {selectedRowKeys.length} 条</span>
-            <Space size={8}>
-              <Button
-                type="primary"
-                size="small"
-                loading={batchProcessing}
-                disabled={selectedPendingIds.length === 0}
-                onClick={() => void handleBatchApprove()}
-              >
-                批量同意{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
-              </Button>
-              <Button
-                size="small"
-                danger
-                loading={batchProcessing}
-                disabled={selectedPendingIds.length === 0}
-                onClick={handleBatchReject}
-              >
-                批量拒绝{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
-              </Button>
-              <Button
-                size="small"
-                danger
-                loading={batchProcessing}
-                disabled={selectedDeletableIds.length === 0}
-                onClick={() =>
-                  confirmDelete(selectedDeletableIds, `${selectedDeletableIds.length} 条知识`)
-                }
-              >
-                批量删除{selectedDeletableIds.length > 0 ? `（${selectedDeletableIds.length}）` : ''}
-              </Button>
-              <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>
-                取消选择
-              </Button>
-            </Space>
+            <span className="ai-knowledge-audit__batch-count">
+              已选 <strong>{selectedRowKeys.length}</strong> 条
+            </span>
+            <span className="ai-knowledge-audit__batch-gap" />
+            <Button
+              type="link"
+              size="small"
+              loading={batchProcessing}
+              disabled={selectedPendingIds.length === 0}
+              onClick={() => void handleBatchApprove()}
+            >
+              批量同意{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              loading={batchProcessing}
+              disabled={selectedPendingIds.length === 0}
+              onClick={handleBatchReject}
+            >
+              批量拒绝{selectedPendingIds.length > 0 ? `（${selectedPendingIds.length}）` : ''}
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              className="is-danger"
+              loading={batchProcessing}
+              disabled={selectedDeletableIds.length === 0}
+              onClick={() =>
+                confirmDelete(selectedDeletableIds, `${selectedDeletableIds.length} 条知识`)
+              }
+            >
+              批量删除{selectedDeletableIds.length > 0 ? `（${selectedDeletableIds.length}）` : ''}
+            </Button>
+            <Button type="link" size="small" onClick={() => setSelectedRowKeys([])}>
+              取消选择
+            </Button>
           </div>
         )}
 
         <Table
           rowKey="id"
-          size="middle"
+          size="medium"
           columns={columns}
           dataSource={filteredItems}
           className="ai-knowledge-audit__table"

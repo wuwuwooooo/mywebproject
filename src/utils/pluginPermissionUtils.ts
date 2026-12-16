@@ -111,6 +111,103 @@ export function canUsePlugin(plugin: PluginItem): boolean {
   return isCurrentUserInMembers(config.usage.members);
 }
 
+/* ==========================================================================
+   插件操作能力矩阵
+   —— 把「这个插件允许做什么」收成一张表，页面只读表，不再各自写条件判断。
+
+   两种插件来源：
+   - 系统预置（`isBuiltIn`）：插件与版本随平台版本提供，企业侧只负责启用，
+     因此基础信息、版本内容、高级配置、删除、管理权限一律不可动；
+     但看、上下线、复制、使用权限、版本发布/取消发布是允许的。
+   - 企业自建：能力挂在管理权限上——有管理权限则全部放开，没有就什么都做不了。
+   ========================================================================== */
+
+export interface PluginCapabilities {
+  /** 可进入插件详情页（只读或可编辑） */
+  canOpenDetail: boolean;
+  canEditBasicInfo: boolean;
+  /** 修改插件版本内的任何信息（环境/步骤/表单/结果卡/回调） */
+  canEditVersion: boolean;
+  canCreateVersion: boolean;
+  canDeleteVersion: boolean;
+  /** 复制版本（复制插件本身是另一项 canCopyPlugin） */
+  canCopyVersion: boolean;
+  /** 发布 / 取消发布某插件版本 */
+  canPublishVersion: boolean;
+  /** 提交审核 / 撤回审核：企业侧的发版准入动作，系统预置不走审核 */
+  canSubmitReview: boolean;
+  canEditAdvancedConfig: boolean;
+  canDeletePlugin: boolean;
+  /**
+   * 管理权限名单可否调整。
+   * 使用权限不单列：能进详情页就必然有管理权，能用就必然可配，无需再判一次。
+   */
+  canEditManagePermission: boolean;
+  /** 整体上线 / 下线 */
+  canToggleStatus: boolean;
+  canCopyPlugin: boolean;
+}
+
+const NO_CAPABILITIES: PluginCapabilities = {
+  canOpenDetail: false,
+  canEditBasicInfo: false,
+  canEditVersion: false,
+  canCreateVersion: false,
+  canDeleteVersion: false,
+  canCopyVersion: false,
+  canPublishVersion: false,
+  canSubmitReview: false,
+  canEditAdvancedConfig: false,
+  canDeletePlugin: false,
+  canEditManagePermission: false,
+  canToggleStatus: false,
+  canCopyPlugin: false,
+};
+
+/** 企业自建插件 + 有管理权限：除「不能越权改拥有者」外全部放开 */
+const ENTERPRISE_CAPABILITIES: PluginCapabilities = {
+  canOpenDetail: true,
+  canEditBasicInfo: true,
+  canEditVersion: true,
+  canCreateVersion: true,
+  canDeleteVersion: true,
+  canCopyVersion: true,
+  canPublishVersion: true,
+  canSubmitReview: true,
+  canEditAdvancedConfig: true,
+  canDeletePlugin: true,
+  canEditManagePermission: true,
+  canToggleStatus: true,
+  canCopyPlugin: true,
+};
+
+/**
+ * 系统预置插件：只开放「企业侧运维动作」。
+ * 版本发布 / 取消发布对企业来说等于「启用 / 停用某个平台版本」，
+ * 因此不受企业插件审核策略约束，也不出现「提交审核」。
+ */
+const SYSTEM_PRESET_CAPABILITIES: PluginCapabilities = {
+  ...NO_CAPABILITIES,
+  canOpenDetail: true,
+  canPublishVersion: true,
+  canToggleStatus: true,
+  canCopyPlugin: true,
+};
+
+export function resolvePluginCapabilities(plugin: PluginItem): PluginCapabilities {
+  /* 先过管理权限这道门：系统预置插件也不是谁都能进，
+     企业侧仍由「谁能管这个插件」决定，只是进去以后能动的范围更小。
+     真实实现里系统预置插件的管理权由平台侧持有、随版本下发，
+     不进企业侧「管理权限」名单，因此企业在插件详情页里也改不了这份名单。 */
+  if (!canManagePlugin(plugin)) return NO_CAPABILITIES;
+  return plugin.isBuiltIn ? SYSTEM_PRESET_CAPABILITIES : ENTERPRISE_CAPABILITIES;
+}
+
+/** 是否可进入插件详情页（列表卡片点击、直链进入都走这一条） */
+export function canOpenPluginDetail(plugin: PluginItem): boolean {
+  return resolvePluginCapabilities(plugin).canOpenDetail;
+}
+
 /**
  * 版本是否处于「正式可用」态：插件已上线 + 版本已发布。
  * 对齐飞书应用：企业内他人使用 / 上架前须先发布版本。

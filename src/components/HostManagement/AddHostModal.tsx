@@ -1,10 +1,10 @@
 import { Form, Input, InputNumber, Modal, Radio, Select } from 'antd';
 import {
   HOST_ENVIRONMENT_OPTIONS,
-  UNASSIGNED_GROUP_ID,
   type HostEnvironment,
 } from '../../data/mockHosts';
 import { listEnabledDictionary } from '../../data/mockTaxonomies';
+import type { HostPageScope } from './HostManagement';
 import '../../styles/hostManagement.css';
 
 export interface AddHostFormValues {
@@ -20,6 +20,8 @@ export interface AddHostFormValues {
 
 interface AddHostModalProps {
   open: boolean;
+  /** 页面作用域：空间设置下只选空间分组 */
+  pageScope?: HostPageScope;
   onCancel: () => void;
   onSubmit: (values: AddHostFormValues) => void;
 }
@@ -33,17 +35,20 @@ interface AddHostModalProps {
  * 主机类型目前只有 Linux 一种：保留字段是为了让「多系统纳管」这条演进线在界面上有个位置，
  * 用 extra 说明边界（D3 口径：置灰 / 单选项要给出原因和出路）。
  */
-export function AddHostModal({ open, onCancel, onSubmit }: AddHostModalProps) {
+export function AddHostModal({ open, pageScope = 'product', onCancel, onSubmit }: AddHostModalProps) {
   const [form] = Form.useForm<AddHostFormValues>();
   const authMethod = Form.useWatch('authMethod', form);
+  const isSpaceScope = pageScope === 'space';
 
-  /* 分组选项取自主机分类字典：分类页新建 / 停用即时反映，且停用项不再可选 */
+  /* 分组选项取自主机分类字典：分类页新建 / 停用即时反映，且停用项不再可选。
+     空间设置下只给空间分组（未分配主机组是企业兜底，也不出现）。 */
   const groupOptions = [
-    { label: '未分配主机组', value: UNASSIGNED_GROUP_ID },
-    ...listEnabledDictionary('hostCategory').map((item) => ({
-      label: item.name,
-      value: item.id,
-    })),
+    ...listEnabledDictionary('hostCategory')
+      .filter((item) => (isSpaceScope ? item.scope === 'space' : true))
+      .map((item) => ({
+        label: item.name,
+        value: item.id,
+      })),
   ];
 
   return (

@@ -724,7 +724,146 @@ stages:
           image: registry.osc.internal/payment-api:3.4.0
           replicas: "2"`;
 
+/**
+ * 版本记录演示：并行阶段里的「链」长什么样。
+ *
+ * 「构建」阶段声明 parallel（三条线同时起步、互不等待），但三件事各自内部不是一步：
+ * - `compile → unit_test → package` 依次串起来，是一条链上的三个先后步骤；
+ * - `lint` 自己一步做完，是另一条只有单个任务的链。
+ *
+ * 这正是版本记录编排区要分开画的那种结构：串起来的那三个要框成一组，
+ * 单独的 lint 不框 —— 它没有「组内先后」，框起来只是一行字加块底色。
+ * 别的演示流水线里并行阶段的任务都是彼此独立、各成单任务链，
+ * 所以这条是唯一能看到分组框的载体，改动它之前先想清楚这一点。
+ */
+const YAML_VERSION_CHAIN_PIPELINE = `pipelineName: 并行链路分组演示
+
+variables:
+  DEPLOY_REGION: "cn-north"
+  GRAY_PERCENT: "10"
+
+sources:
+  demo-app:
+    type: code
+    aliasName: demo-app
+    repo: demo-app
+    branch: master
+    trigger:
+      enabled: true
+      events:
+        - codeCommit
+
+stages:
+  build:
+    name: 构建
+    executionMode: parallel
+    jobs:
+      compile:
+        plugin: JAVA_MAVEN
+        name: 编译构建
+      unit_test:
+        plugin: MAVEN_UNIT_TEST
+        name: 单元测试
+        dependsOn:
+          - compile
+      package:
+        plugin: HOST_COMPILATION
+        name: 产物打包
+        dependsOn:
+          - unit_test
+      lint:
+        plugin: HOST_SCRIPT
+        name: 代码规范检查
+        language: shell
+        os: Linux
+        command: |
+          ./lint.sh
+  deploy:
+    name: 部署
+    executionMode: serial
+    jobs:
+      gray_release:
+        plugin: K8S_DEPLOY
+        name: 灰度发布
+      full_release:
+        plugin: K8S_DEPLOY
+        name: 全量发布
+        dependsOn:
+           - gray_release`;
+
 export const PIPELINES: PipelineItem[] = [
+  /**
+   * 版本记录演示：并行阶段里的链路分组。
+   *
+   * 排在最前面是有意的：版本记录的编排区平时只能看到「一条链上的任务挨在一起」，
+   * 而分框这件事需要一条真正串了多个任务的并行线才显得出来。
+   * 别的流水线都没这个结构，所以走查时要截图就得第一页点得到。
+   */
+  {
+    id: 'pl-version-chain',
+    name: '并行链路分组演示',
+    groupId: 'grp-walkthrough',
+    groupName: 'pipe产品走查_备用空间',
+    tags: ['tag-ent-cicd'],
+    configMode: 'yaml',
+    creator: 'osc-admin',
+    triggerUser: 'osc-admin',
+    sourceRepo: 'demo-app',
+    sourceBranch: 'master',
+    sourceInfo: 'demo-app · master',
+    stages: [
+      {
+        id: 'build',
+        name: '构建',
+        jobs: [
+          { id: 'compile', name: '编译构建' },
+          { id: 'unit_test', name: '单元测试', dependsOn: ['compile'] },
+          { id: 'package', name: '产物打包', dependsOn: ['unit_test'] },
+          { id: 'lint', name: '代码规范检查' },
+        ],
+      },
+      {
+        id: 'deploy',
+        name: '部署',
+        jobs: [
+          { id: 'gray_release', name: '灰度发布' },
+          { id: 'full_release', name: '全量发布', dependsOn: ['gray_release'] },
+        ],
+      },
+    ],
+    stageRunStatuses: ['success', 'success'],
+    triggerInfo: '自动触发 · 代码提交',
+    lastRunStatus: 'success',
+    lastRunNumber: 3,
+    lastRunDuration: '4m 06s',
+    lastRunTime: '2026-12-15 16:20:08',
+    endInfo: 'osc-admin 在 2026-12-15 16:20:08 运行成功',
+    isCreatedByMe: true,
+    updatedAt: '2026-12-15 16:20:08',
+    yamlContent: YAML_VERSION_CHAIN_PIPELINE,
+    securityClassification: 'neibu',
+    globalVariables: [
+      {
+        id: 'var-chain-region',
+        name: 'DEPLOY_REGION',
+        type: 'text',
+        required: true,
+        runtimeParam: true,
+        defaultValue: 'cn-north',
+        description: '部署目标区域',
+      },
+      {
+        id: 'var-chain-percent',
+        name: 'GRAY_PERCENT',
+        type: 'text',
+        required: false,
+        /* 灰度比例由发布负责人在运行弹窗里临时定，默认值只是兜底 */
+        runtimeParam: true,
+        defaultValue: '10',
+        description: '灰度放量的比例（百分比）',
+      },
+    ],
+  },
   /**
    * 1218迭代：Rancher 部署演示流水线。
    *

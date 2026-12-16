@@ -1,5 +1,4 @@
 import { Button, Select } from 'antd';
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { KnowledgeSourceType, KnowledgeStatus } from '../../data/pipelineKnowledgeStore';
 import { PLUGINS } from '../../data/mockPlugins';
 
@@ -15,8 +14,6 @@ interface PipelineKnowledgeFilterBarProps {
   onSourceFilterChange: (value: SourceFilter) => void;
   onStatusFilterChange: (value: StatusFilter) => void;
   onReset: () => void;
-  onRefresh: () => void;
-  onCreate: () => void;
 }
 
 const SOURCE_OPTIONS = [
@@ -54,6 +51,11 @@ export function matchesPluginFilter(
   return pluginId === filter;
 }
 
+/**
+ * 知识库筛选工具条。
+ * 只放筛选控件——刷新与新增知识属于页面级动作，统一挂在标题行右侧。
+ * 不写行内文字标签：占位文案（全部类型 / 全部来源 / 全部状态）自身已说明筛选维度。
+ */
 export function PipelineKnowledgeFilterBar({
   pluginFilter,
   sourceFilter,
@@ -62,14 +64,14 @@ export function PipelineKnowledgeFilterBar({
   onSourceFilterChange,
   onStatusFilterChange,
   onReset,
-  onRefresh,
-  onCreate,
 }: PipelineKnowledgeFilterBarProps) {
+  const hasActiveFilter =
+    pluginFilter !== 'all' || sourceFilter !== 'all' || statusFilter !== 'all';
+
   return (
     <div className="ai-knowledge-audit__filter-toolbar">
-      <span className="ai-knowledge-audit__filter-label">类型</span>
       <Select
-        className="ai-knowledge-audit__filter-select ai-knowledge-audit__filter-select--wide"
+        className="ai-knowledge-audit__filter-select"
         showSearch
         optionFilterProp="label"
         value={pluginFilter}
@@ -88,14 +90,11 @@ export function PipelineKnowledgeFilterBar({
         onChange={onStatusFilterChange}
         options={STATUS_OPTIONS}
       />
-      <Button onClick={onReset}>重置</Button>
-      <Button icon={<ReloadOutlined />} onClick={onRefresh}>
-        刷新
-      </Button>
-      <div className="ai-knowledge-audit__filter-spacer" />
-      <Button type="primary" icon={<PlusOutlined />} onClick={onCreate}>
-        新增知识
-      </Button>
+      {hasActiveFilter && (
+        <Button type="link" size="small" className="ai-knowledge-audit__filter-reset" onClick={onReset}>
+          重置
+        </Button>
+      )}
     </div>
   );
 }

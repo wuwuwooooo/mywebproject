@@ -50,12 +50,25 @@ export interface HostGroup {
    */
   parentId?: string;
   /**
+   * 分组级别：企业 = 全企业可见，主机由企业管理员维护；
+   * 空间 = 仅当前空间可见，主机由空间管理员维护。
+   * 企业下可以建子分组（仍是企业级），空间下也可以建子分组。
+   * 主机挂在什么分组下，就自动继承该分组的级别 ——
+   * 挂在企业分组下 = 企业级主机，挂在空间分组下 = 空间级主机。
+   */
+  scope: 'enterprise' | 'space';
+  /**
    * 本组可使用的**流水线分组**（存 PIPELINE_GROUP_TREE 的分组 id）。
    * 空数组 = 不限，全部流水线分组都可用。
    * 子分组新建时**默认复制父组的这份配置**，之后各自独立维护（不是继承，父组改了不回溯子组）。
    */
   pipelineGroupIds?: string[];
 }
+
+export const HOST_GROUP_SCOPE_LABEL: Record<'enterprise' | 'space', string> = {
+  enterprise: '企业',
+  space: '空间',
+};
 
 /**
  * 系统分组「未分配主机组」：不可重命名、不可删除。
@@ -125,6 +138,13 @@ export function isHostBusy(host: Host): boolean {
 
 /** 平台下发的管理动作类型；终端会话也记一条，因为它是「进到机器里去了」的高危入口 */
 export type HostOperationType = 'reconnect' | 'restart' | 'shutdown' | 'terminal';
+
+export const HOST_OPERATION_LABEL: Record<HostOperationType, string> = {
+  reconnect: '重连主机',
+  restart: '重启主机',
+  shutdown: '关机',
+  terminal: '打开终端会话',
+};
 
 /** 一条管理操作留痕（危险动作必须可追溯：谁在什么时候重启了生产主机） */
 export interface HostOperationRecord {
@@ -238,21 +258,25 @@ export const HOST_GROUPS: HostGroup[] = [
   {
     id: UNASSIGNED_GROUP_ID,
     name: '未分配主机组',
+    scope: 'enterprise',
     description: '尚未指定归属的主机默认落在这里；新纳管主机未选分组时也进这里。',
   },
   {
     id: 'cloudIde',
     name: 'cloudIde',
+    scope: 'enterprise',
     description: 'CloudIDE 代码空间的执行节点，仅供代码空间相关任务调度。',
   },
   {
     id: 'scan',
     name: 'Scan海关环境主机组',
+    scope: 'enterprise',
     description: '代码扫描（Scan）海关环境专用节点，承接扫描类 CPU 密集任务。',
   },
   {
     id: 'proxima',
     name: 'proxima',
+    scope: 'enterprise',
     description: 'proxima 项目的构建与测试节点，测试 / 准生产环境共用。',
     pipelineGroupIds: ['grp-pipe', 'grp-yaml'],
   },
@@ -260,6 +284,7 @@ export const HOST_GROUPS: HostGroup[] = [
     id: 'proxima-build',
     name: 'proxima-构建',
     parentId: 'proxima',
+    scope: 'enterprise',
     description: '只承接编译类任务，避免部署任务抢占构建节点。',
     pipelineGroupIds: ['grp-pipe', 'grp-yaml'],
   },
@@ -267,12 +292,14 @@ export const HOST_GROUPS: HostGroup[] = [
     id: 'proxima-gpu',
     name: 'proxima-GPU',
     parentId: 'proxima',
+    scope: 'enterprise',
     description: 'GPU 节点，仅 GPU 构建与推理类流水线可用。',
     pipelineGroupIds: ['grp-pipe'],
   },
   {
     id: 'repo',
     name: 'Gitee-Repo',
+    scope: 'enterprise',
     description: 'Gitee-Repo 生产与准生产部署节点，承载正式发布任务。',
     pipelineGroupIds: ['grp-prod-release', 'grp-ops'],
   },
@@ -280,8 +307,24 @@ export const HOST_GROUPS: HostGroup[] = [
     id: 'repo-prod',
     name: 'Gitee-Repo-生产',
     parentId: 'repo',
+    scope: 'enterprise',
     description: '生产环境专属节点，仅放行生产发布流水线。',
     pipelineGroupIds: ['grp-prod-release'],
+  },
+  /* ───────────────────────── 空间级分组（演示数据） ───────────────────────── */
+  {
+    id: 'space-frontend',
+    name: '前端构建组',
+    scope: 'space',
+    description: '本空间的前端构建节点，只承接本空间的前端构建任务。',
+    pipelineGroupIds: ['grp-dev'],
+  },
+  {
+    id: 'space-backend',
+    name: '后端服务组',
+    scope: 'space',
+    description: '本空间的后端编译与测试节点，仅供本空间流水线使用。',
+    pipelineGroupIds: ['grp-pipe'],
   },
 ];
 
@@ -464,7 +507,9 @@ export const HOSTS: Host[] = [
   {
     id: 'c5d6e7f8-a9b0-4123-b456-789012789012',
     name: 'deploy-node-02',
-    state: 'offline',
+    /* 这台刻意是「已关机」而不是「离线」：原型要能演示两者的区别 ——
+       掉线可以重连救回来，已关机只能人工开机（平台唤不醒） */
+    state: 'stopped',
     groupId: 'proxima',
     groupName: 'proxima',
     environment: 'test',
@@ -513,6 +558,35 @@ export const HOSTS: Host[] = [
     runningTasks: 0,
     maxConcurrency: 4,
     updatedAt: '2026-11-24 14:12:02',
+  },
+  /* ───────────────────────── 空间级主机（演示数据） ───────────────────────── */
+  {
+    id: 'a1b2c3d4-e5f6-4789-h012-345678sp0001',
+    name: 'frontend-build-01',
+    description: '本空间前端构建节点，只承接本空间的前端构建任务',
+    state: 'online',
+    groupId: 'space-frontend',
+    groupName: '前端构建组',
+    environment: 'test',
+    os: 'Ubuntu 22.04.3 LTS',
+    poolIds: ['pool-ci'],
+    runningTasks: 2,
+    maxConcurrency: 3,
+    updatedAt: '2026-12-16 10:15:00',
+  },
+  {
+    id: 'b2c3d4e5-f6a7-4890-i123-456789sp0002',
+    name: 'backend-build-01',
+    description: '本空间后端编译节点，只承接本空间的后端构建任务',
+    state: 'online',
+    groupId: 'space-backend',
+    groupName: '后端服务组',
+    environment: 'test',
+    os: 'CentOS Linux release 8.5.2111',
+    poolIds: ['pool-ci', 'pool-scan'],
+    runningTasks: 1,
+    maxConcurrency: 4,
+    updatedAt: '2026-12-16 10:20:00',
   },
 ];
 
@@ -633,4 +707,46 @@ export function groupPathLabel(groups: HostGroup[], groupId: string): string {
     cursor = node.parentId;
   }
   return names.join(' / ');
+}
+
+/** 分组是否为企业级 */
+export function isEnterpriseGroup(group: Pick<HostGroup, 'scope'>): boolean {
+  return group.scope === 'enterprise';
+}
+
+/** 分组是否为空间级 */
+export function isSpaceGroup(group: Pick<HostGroup, 'scope'>): boolean {
+  return group.scope === 'space';
+}
+
+/**
+ * 主机级别由所属分组派生：主机挂在企业分组下 = 企业主机，挂在空间分组下 = 空间主机。
+ * 这里查的是分组 scope（原型里 scope 直接挂在分组上，真实实现由后端返回）。
+ */
+export function hostScope(
+  host: Pick<Host, 'groupId'>,
+  groups: HostGroup[],
+): 'enterprise' | 'space' | undefined {
+  const group = groups.find((g) => g.id === host.groupId);
+  return group?.scope;
+}
+
+/**
+ * 空间设置下，企业分组仅当分配给了本空间时才可见。
+ * 判断依据：企业分组的 `pipelineGroupIds` 里包含本空间可用的流水线分组。
+ * 原型里走简版：pipelineGroupIds 非空即视为「已分配给某空间」。
+ * 空间分组一律可见。
+ */
+export function isGroupVisibleInSpace(
+  group: HostGroup,
+  _spaceKey: string,
+): boolean {
+  if (group.scope === 'space') return true;
+  /* 企业分组：只有配置了流水线分组授权的才在本空间可见（= 与本空间有关联） */
+  if (group.scope === 'enterprise' && group.pipelineGroupIds && group.pipelineGroupIds.length > 0) {
+    return true;
+  }
+  /* 兜底分组「未分配」始终可见 */
+  if (group.id === UNASSIGNED_GROUP_ID) return true;
+  return false;
 }

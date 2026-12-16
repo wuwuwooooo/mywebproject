@@ -3,6 +3,7 @@ import { Dropdown, Input, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { MoreOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import {
+  HOST_GROUP_SCOPE_LABEL,
   UNASSIGNED_GROUP_ID,
   aggregateHostCounts,
   childGroupsOf,
@@ -10,6 +11,7 @@ import {
   type Host,
   type HostGroup,
 } from '../../data/mockHosts';
+import type { HostPageScope } from './HostManagement';
 import { GroupArrow } from '../Shared/GroupArrow';
 import '../../styles/hostManagement.css';
 
@@ -19,6 +21,11 @@ interface HostGroupNavProps {
   /** 当前作用域：'all' | 分组 id */
   selectedGroupId: string;
   searchText: string;
+  /**
+   * 页面作用域：product = 产品设置（企业/空间分组都可维护）；
+   * space = 空间设置（企业分组只读，空间分组可维护）。
+   */
+  pageScope?: HostPageScope;
   onCreateGroup: () => void;
   onEditGroup: (group: HostGroup) => void;
   onCreateChildGroup: (group: HostGroup) => void;
@@ -56,6 +63,7 @@ export function HostGroupNav({
   hosts,
   selectedGroupId,
   searchText,
+  pageScope = 'product',
   onCreateGroup,
   onEditGroup,
   onCreateChildGroup,
@@ -66,6 +74,7 @@ export function HostGroupNav({
   onSelectGroup,
   onSearchChange,
 }: HostGroupNavProps) {
+  const isSpaceScope = pageScope === 'space';
   /* 分区收展态：默认展开，纯用户意图（不跟随路由，也不因选中项被强行展开） */
   const [allExpanded, setAllExpanded] = useState(true);
   /* 各分组的展开态：默认展开，点小三角才收起 */
@@ -113,6 +122,13 @@ export function HostGroupNav({
       prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId],
     );
   };
+
+  /**
+   * 某分组在空间作用域下是否只读：企业分组只读（含其子分组，子分组继承企业级），
+   * 空间分组可维护。产品设置下全部可维护。
+   */
+  const isGroupReadOnly = (group: HostGroup): boolean =>
+    isSpaceScope && group.scope === 'enterprise';
 
   const buildGroupMenu = (group: HostGroup): MenuProps['items'] => {
     const isSystem = group.id === UNASSIGNED_GROUP_ID;
@@ -175,9 +191,17 @@ export function HostGroupNav({
           >
             <span className="host-management__group-row-name">{group.name}</span>
           </Tooltip>
+          {/* 空间作用域下展示级别标签：一眼分清哪些是企业（只读）、哪些是本空间（可维护） */}
+          {isSpaceScope ? (
+            <span
+              className={`host-management__group-row-scope host-management__group-row-scope--${group.scope}`}
+            >
+              {HOST_GROUP_SCOPE_LABEL[group.scope]}
+            </span>
+          ) : null}
           <span className="host-management__group-row-count">{counts[group.id] ?? 0}</span>
-          {/* 系统分组不给操作入口：行尾留白胜过放一个点了没反应的按钮 */}
-          {isSystem ? null : (
+          {/* 系统分组不给操作入口；空间作用域下企业分组只读，同样不给入口 */}
+          {isSystem || isGroupReadOnly(group) ? null : (
             <span className="host-management__group-row-actions">
               {/* 常驻位给「权限管理」：分组日常改的是授权范围（项目流转），
                   名字 / 描述建好后基本不动，编辑降级到 ⋯ 菜单里 */}
@@ -263,7 +287,8 @@ export function HostGroupNav({
           {/* 行尾「+」：与流水线左栏一致，**只在「全部主机」被选中时出现**。
               常驻会让段头看着像个工具条，也容易跟分组行的操作按钮混成一类。
               不出现时不渲染而不是渲染成隐形：标题 flex:1 会吃掉这段空间，不留空洞。
-              副作用与流水线侧相同 —— 选中某个分组时左栏没有新建入口，要新建先点回「全部主机」。 */}
+              副作用与流水线侧相同 —— 选中某个分组时左栏没有新建入口，要新建先点回「全部主机」。
+              空间作用域下保留：空间管理员在「全部主机」下可以新建空间分组。 */}
           {selectedGroupId === 'all' ? (
             <button
               type="button"

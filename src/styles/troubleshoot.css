@@ -217,113 +217,257 @@
   width: 100%;
   margin-top: 8px;
 }
-/* 流水线知识库审核 */
+/* ==========================================================================
+   AI 知识库管理（产品设置 → AI 能力 → AI 知识库管理）
+   版式与凭证管理 / 模板管理 / 主机管理逐条对齐：
+   白底面板 + 标题行（标题 + 问号说明 + 右侧动作）+ 工具条 + 表格。
+   **不做卡片容器**——v7.0「大页面不用容器框和阴影」，页面本身就是承载面。
+   原来的「灰底 + 白卡 + 1px 边框 + 圆角」把内容压成了二级容器，
+   与同一侧的凭证 / 模板 / 标签页并排时明显不是一套。
+   ========================================================================== */
+
 .ai-knowledge-audit {
-  padding: 16px 24px 24px;
-  background: var(--pipe-bg-page);
-  min-height: 100%;
-  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
+
 .ai-knowledge-audit__panel {
-  padding: 24px;
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 24px;
   background: #fff;
-  border-radius: 4px;
-  border: 1px solid var(--pipe-border);
-  min-height: calc(100% - 8px);
+  overflow-y: auto;
+  /* 表格自带横向滚动（scroll.x），面板不再产生第二层横滚 */
+  overflow-x: hidden;
 }
+
+/* ------------------------------- 头部 ------------------------------- */
+
 .ai-knowledge-audit__header {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
+
+/* 标题行：左「标题 + 问号」，右「刷新 + 主操作」。
+   主操作不再沉到工具条右端——那样它和筛选控件混成一排，视觉上成了筛选项。 */
+.ai-knowledge-audit__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .ai-knowledge-audit__title {
-  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
   font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-.ai-knowledge-audit__desc {
-  margin: 0;
+
+/* 标题后的问号：解释「这一页管什么」。
+   原来是一整段 13px 灰色说明压在标题下方，占了正文第一屏、
+   且每次进页都要读一遍；改挂 Tooltip，要看的才看。 */
+.ai-knowledge-audit__title-tip {
   font-size: var(--pipe-fs-secondary);
-  line-height: 1.6;
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+.ai-knowledge-audit__title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 次级说明（版本记录页用：共 N 个版本）。挂在标题行下方一行 12px 灰字，
+   不写成整段描述——正文第一行不承载解释。 */
+.ai-knowledge-audit__subtitle {
+  margin: 6px 0 0;
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* 版本记录页的返回入口：标题左侧的图标按钮，不占一行。
+   原来是一个 14px 文字链「← 返回列表」压在标题上方，标题被顶低一行。 */
+.ai-knowledge-audit__back.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0;
+  font-size: var(--pipe-fs-secondary);
   color: var(--pipe-text-secondary);
 }
-.ai-knowledge-audit__filter-label {
-  font-size: 14px;
-  color: var(--pipe-text-primary);
-  white-space: nowrap;
+
+.ai-knowledge-audit__back.ant-btn:hover {
+  color: var(--pipe-primary);
 }
-.ai-knowledge-audit__filter-spacer {
-  flex: 1;
-  min-width: 8px;
+
+/* 「当前版本」标记：与状态胶囊同一套（淡底深字 / 2px 圆角 / 18px 高） */
+.ai-knowledge-audit__current-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0 6px;
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
+  color: var(--pipe-primary);
+  background: var(--pipe-bg-active);
+  border-radius: var(--pipe-radius-tag);
 }
+
+/* 表单 label 后缀问号：字段解释挂 Tooltip，不写控件下方的灰色小字。
+   与流水线高级配置（.pipeline-advanced__label-tip）同一套做法。 */
+.ai-knowledge-audit__form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-knowledge-audit__form-label-tip {
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
+
+/* 知识概览列：主行是可点开的标题，副行是「提交人 · 时间 · 类型」。
+   主行 14px / **400**（不加粗）——列表里名称与其它单元格同一档字重，
+   靠主色 + hover 表达「这是入口」，不靠加粗；副行 12px 灰字。
+   与流水线列表 / 主机列表的名称单元格同一套做法。 */
 .ai-knowledge-audit__detail-cell {
   min-width: 0;
 }
+
 .ai-knowledge-audit__detail-link {
   display: block;
   max-width: 100%;
   padding: 0;
   border: none;
   background: none;
-  color: var(--pipe-primary, #1890ff);
+  color: var(--pipe-text-primary);
   cursor: pointer;
   text-align: left;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--pipe-fs-body);
+  font-weight: 400;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 0.15s;
 }
+
 .ai-knowledge-audit__detail-link:hover {
-  text-decoration: underline;
+  color: var(--pipe-primary);
 }
+
+/* 副行一行装下三段元信息，不折行（折了行高从 55 顶到 68，整表参差） */
 .ai-knowledge-audit__detail-meta {
   margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--pipe-text-secondary);
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ai-knowledge-audit__status-tag {
-  margin: 0;
-  border-radius: 4px;
-  font-size: 12px;
+
+/* 抽屉里的同一类元信息行不受表格约束：那里宽度按抽屉给、可以自然折行，
+   强行 nowrap 会把「审批人」截掉 */
+.pipe-drawer .ai-knowledge-audit__detail-meta {
+  margin-top: 0;
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
+  overflow: visible;
+  white-space: normal;
 }
+
+/* 状态胶囊：淡底深字、圆角取 tag 档（2px），与主机 / 标签 / 凭证的状态标签同款。
+   原来用 4px + antd Tag 的 bordered=false，圆角与全站胶囊不一致 */
+.ai-knowledge-audit__status-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin: 0;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--pipe-radius-tag);
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .ai-knowledge-audit__status-tag--pending_review {
   color: var(--pipe-warning-text);
   background: var(--pipe-warning-bg);
 }
+
 .ai-knowledge-audit__status-tag--published {
   color: var(--pipe-success-text);
   background: var(--pipe-success-bg);
 }
+
 .ai-knowledge-audit__status-tag--rejected {
   color: var(--pipe-danger-text);
   background: var(--pipe-danger-bg);
 }
+
+/* 操作列：文字链按钮靠右收口。「审核」是主动作但不做主按钮——
+   表格行内出现实心主色按钮会抢走页头主操作的层级，全站列表都是文字链 */
 .ai-knowledge-audit__actions {
   justify-content: flex-end;
 }
+
 .ai-knowledge-audit__actions-more {
   color: var(--pipe-text-secondary);
 }
+
 .ai-knowledge-audit__actions-more:hover {
   color: var(--pipe-primary);
 }
-.ai-knowledge-audit__review-form {
-  padding-top: 8px;
-}
+
+/* 审核弹窗里的意见输入：字段标题 14px/400 + 控件，不放解释性小字 */
 .ai-knowledge-audit__review-label {
   margin-bottom: 8px;
-  font-size: 14px;
+  font-size: var(--pipe-fs-body);
   color: var(--pipe-text-primary);
 }
+/* 抽屉里的三段内容（问题描述 / 根因分析 / 解决方案）。
+   **不用卡片**：材质是白底 + 1px 边框 + 圆角，三段并排就成了三张卡，
+   与 v7.0「大页面不用容器框」相冲。改成「蓝色竖条起段」——
+   与主机详情抽屉（.host-detail__group-title::before）、AI 模型配置概览同一套做法：
+   竖条挂在标题左侧，属于标题本身，不产生卡片切割感。 */
+.ai-knowledge-audit__detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ai-knowledge-audit__detail-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-knowledge-audit__detail-summary-title {
+  font-size: var(--pipe-fs-title);
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+
 .ai-knowledge-audit__detail-cards {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 22px;
   max-height: 60vh;
   overflow-y: auto;
   padding-right: 4px;
@@ -336,18 +480,37 @@
   overflow: visible;
   padding-right: 0;
 }
+
 .ai-knowledge-audit__detail-card {
-  padding: 16px;
-  border: 1px solid var(--pipe-border);
-  border-radius: 4px;
-  background: #fff;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
+
 .ai-knowledge-audit__detail-card h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
+  position: relative;
+  margin: 0 0 8px;
+  padding-left: 11px;
+  font-size: var(--pipe-fs-secondary);
   font-weight: 600;
+  line-height: 20px;
   color: var(--pipe-text-primary);
 }
+
+/* 竖条与主机详情抽屉逐字对齐：3px 宽 / 13px 高 / 主色 / 2px 圆角，
+   在 20px 行高里居中：(20 - 13) / 2 = 3.5 */
+.ai-knowledge-audit__detail-card h4::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3.5px;
+  width: 3px;
+  height: 13px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
 .ai-knowledge-audit__detail-card p {
   margin: 0;
   font-size: var(--pipe-fs-secondary);
@@ -355,68 +518,112 @@
   color: var(--pipe-text-primary);
   white-space: pre-wrap;
 }
+
+/* ------------------------------ 工具条 ------------------------------ */
+
+/* 一行 flex gap 12，控件统一 32 高。
+   结构照流水线列表的 .pipeline-filter 与凭证 / 模板管理：
+   左侧只放筛选条件，主操作在标题行右侧。
+   原来这里是「类型 / 来源 / 状态 + 重置 + 刷新 + 新增」七件套并排挤一行，
+   且每个下拉前都挂一个「类型」14px 文字标签 —— 而三个下拉的第一项本身就是
+   「全部类型 / 全部来源 / 全部状态」，标签与选项重复，读起来像三组表单字段。
+   现在去掉行内标签，靠选项自身说明，与另外三张列表页同一形态。 */
 .ai-knowledge-audit__filter-toolbar {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
+
+/* 筛选下拉统一 140 宽（原 120 / 140 两档混用，同行控件宽窄不一）。
+   「类型」下拉带搜索，选项是插件名，需要略宽时不改这一档 —— 交给下拉层自适应。 */
 .ai-knowledge-audit__filter-select {
-  width: 120px;
-}
-.ai-knowledge-audit__filter-select--wide {
   width: 140px;
+  flex-shrink: 0;
 }
+
+/* 重置：只在有筛选条件时出现，形态是文字链（模板 / 凭证页同款），
+   常态不占一个按钮位。 */
+.ai-knowledge-audit__filter-reset.ant-btn {
+  height: 32px;
+  padding: 0 4px;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-tertiary);
+}
+
+.ai-knowledge-audit__filter-reset.ant-btn:hover {
+  color: var(--pipe-primary);
+}
+
+/* 待审核提示条：信息态底色由 ConfigProvider token 给，这里只定间距 */
 .ai-knowledge-audit__banner {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
+
+/* ------------------------------ 批量条 ------------------------------ */
+
+/* 勾选后才出现，形态与流水线 / 模板的批量条逐条对齐：
+   无边框、淡蓝底、圆角 4、14px 正文、按钮为 24 高的小号文字链。
+   原来这里多了 1px 边框 + 2px 圆角 + 旧蓝 rgba(22,119,255,.2)，
+   重色描边让一条临时操作条看着像告警。 */
 .ai-knowledge-audit__batch-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
+  border: none;
+  border-radius: var(--pipe-radius);
   background: var(--pipe-bg-active);
-  border: 1px solid rgba(22, 119, 255, 0.2);
-  border-radius: 2px;
-}
-.ai-knowledge-audit__batch-count {
-  font-size: var(--pipe-fs-secondary);
-  color: var(--pipe-text-primary);
-  flex-shrink: 0;
-}
-.ai-knowledge-audit__person-cell {
   font-size: var(--pipe-fs-body);
-  line-height: 1.4;
-  color: var(--pipe-text-primary);
-}
-.ai-knowledge-audit__person-time {
-  margin-top: 2px;
-  font-size: 12px;
   color: var(--pipe-text-secondary);
 }
+
+.ai-knowledge-audit__batch-count {
+  flex-shrink: 0;
+}
+
+.ai-knowledge-audit__batch-count strong {
+  font-weight: 600;
+  color: var(--pipe-primary);
+}
+
+/* 弹性占位：把「取消选择」推到批量条最右 */
+.ai-knowledge-audit__batch-gap {
+  flex: 1;
+}
+
+.ai-knowledge-audit__batch-bar .ant-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--pipe-fs-caption);
+}
+
+.ai-knowledge-audit__batch-bar .ant-btn.is-danger {
+  color: var(--pipe-danger-text);
+}
+
+/* ------------------------------ 表格 ------------------------------ */
+
+/* 人员 / 审核意见两列：14px 正文 + 12px 副行灰字。
+   单元格内长文本一律 nowrap（折行会把行高从 55 顶到 68） */
+.ai-knowledge-audit__person-cell {
+  min-width: 0;
+}
+
+.ai-knowledge-audit__person-time {
+  margin-top: 2px;
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+
 .ai-knowledge-audit__review-opinion {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ai-knowledge-audit__detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.ai-knowledge-audit__detail-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.ai-knowledge-audit__detail-summary-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pipe-text-primary);
 }
 /* 兼容旧样式残留 */
 .ai-knowledge-audit__pipeline-list {
@@ -447,14 +654,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 「+N」汇总胶囊：与流水线标签胶囊同一档（12px / 18 高 / 圆角 2） */
 .ai-knowledge-audit__pipeline-extra {
   flex-shrink: 0;
   padding: 0 6px;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
   color: var(--pipe-primary);
   background: var(--pipe-bg-active);
-  border-radius: 2px;
+  border-radius: var(--pipe-radius-tag);
   cursor: default;
 }
 .ai-knowledge-audit__pipeline-tooltip {
@@ -463,10 +671,12 @@
   gap: 6px;
 }
 .ai-knowledge-audit__pipeline-tooltip-item {
-  font-size: 12px;
+  font-size: var(--pipe-fs-caption);
   line-height: 1.5;
   white-space: nowrap;
 }
+/* 多条流水线之间用虚线二分：这里一行要列出多个并列对象，
+   不画线读者无法判断「哪些是一组」；段落之间的分组线不属于容器框 */
 .ai-knowledge-audit__pipeline-item + .ai-knowledge-audit__pipeline-item {
   padding-top: 6px;
   border-top: 1px dashed var(--pipe-border);
@@ -474,34 +684,65 @@
 .ai-knowledge-audit__pipeline-list--compact .ai-knowledge-audit__pipeline-item + .ai-knowledge-audit__pipeline-item {
   padding-top: 4px;
 }
+
 /* ===== 0904迭代：知识版本管理 ===== */
+
+/* 版本快照抽屉（680 / detail 档）的正文。
+   版式与知识明细抽屉同一套：段标题挂蓝色竖条，正文平铺，**不做灰底块**。
+   原来每段是 #fafafa 灰底 + 圆角，五段叠在抽屉里像五张卡片，
+   抽屉本身的白色材质被切碎。 */
+
+/* 顶部事实行（修改人 / 时间 / 操作）：一条 13px 灰字，
+   与标题行下方那类「元信息」同一档，不单独开分割线（省掉那条 #f0f0f0） */
 .kn-version-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 20px;
   font-size: var(--pipe-fs-secondary);
-  color: #595959;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #f0f0f0;
+  line-height: 20px;
+  color: var(--pipe-text-tertiary);
 }
+
 .kn-version-blocks {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 22px;
 }
+
 .kn-version-block {
-  background: #fafafa;
-  border-radius: 2px;
-  padding: 12px 16px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
+
 .kn-version-block__label {
-  font-size: 12px;
-  color: #8c8c8c;
-  margin-bottom: 4px;
+  position: relative;
+  margin-bottom: 8px;
+  padding-left: 11px;
+  font-size: var(--pipe-fs-secondary);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--pipe-text-primary);
 }
+
+/* 竖条参数与 .ai-knowledge-audit__detail-card h4 / .host-detail__group-title 逐字一致 */
+.kn-version-block__label::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3.5px;
+  width: 3px;
+  height: 13px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
 .kn-version-block__content {
-  font-size: var(--pipe-fs-body);
-  color: #262626;
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-primary);
   white-space: pre-wrap;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
 

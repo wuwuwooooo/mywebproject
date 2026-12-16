@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dropdown, message, Space } from 'antd';
-import type { MenuProps } from 'antd';
-import { DownOutlined, PlusOutlined } from '@ant-design/icons';
-import { AiSparkIcon } from '../Shared/AiSparkIcon';
+import { useNavigate } from 'react-router-dom';
+import { message } from 'antd';
+import { PipelineCreateActions } from './PipelineCreateActions';
 import { PipelineTemplateSelectModal } from './PipelineTemplateSelectModal';
 import { PipelineImportModal } from './PipelineImportModal';
 import {
   createBlankSeed,
   type PipelineCreateSeed,
 } from '../../data/pipelineCreateSeed';
+import { usePipelineCreateKinds } from '../../utils/pipelineCreatePolicyStore';
 import type { PipelineTemplate } from '../../data/mockPipelineTemplates';
 import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../../data/mockPipelineAdvancedConfig';
 import {
@@ -19,7 +19,6 @@ import {
 } from '../../data/mockPipelineGroups';
 import {
   PIPELINES,
-  DEFAULT_YAML_PIPELINE_TEMPLATE,
   type PipelineConfigMode,
   type PipelineItem,
 } from '../../data/mockPipelines';
@@ -81,6 +80,7 @@ interface PipelineHomeProps {
 }
 
 export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInEditor }: PipelineHomeProps) {
+  const navigate = useNavigate();
   const [view, setView] = useState<PipelineView>({ type: 'list' });
   const [pipelines, setPipelines] = useState<PipelineItem[]>(PIPELINES);
   /** 待执行的流水线（弹「运行参数」确认） */
@@ -108,6 +108,8 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   /** 「导入配置文件」弹窗 */
   const [importModalOpen, setImportModalOpen] = useState(false);
+  /** 企业允许的创建方式（通用配置 → 流水线创建策略）；交给 PipelineCreateActions 决定入口形态 */
+  const allowedCreateKinds = usePipelineCreateKinds();
 
   useEffect(() => {
     const syncPipeAiPipelines = () => {
@@ -164,7 +166,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  /** 标签库版本号：标签管理页新增/改名后回到列表要能读到最新标签 */
+  /** 标签库版本号：流水线标签页新增/改名后回到列表要能读到最新标签 */
   const [tagLibVersion, setTagLibVersion] = useState(0);
 
   useEffect(() => subscribePipelineTags(() => setTagLibVersion((v) => v + 1)), []);
@@ -263,38 +265,7 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
   }, [filteredPipelines, currentPage, pageSize]);
 
   const handleAiCreateOpen = () => {
-    const id = `pl-new-${Date.now()}`;
-    const group = selectedGroup ?? PIPELINE_GROUPS[0];
-    const newPipeline: PipelineItem = {
-      id,
-      name: '新建流水线',
-      groupId: group.id,
-      groupName: group.name,
-      tags: [],
-      configMode: 'yaml',
-      creator: 'osc-admin',
-      triggerUser: 'osc-admin',
-      sourceRepo: '-',
-      sourceBranch: 'master',
-      sourceInfo: '-',
-      stages: [{ id: 'stage1', name: 'stage1', jobs: [] }],
-      stageRunStatuses: [],
-      triggerInfo: '手动运行',
-      lastRunStatus: 'idle',
-      lastRunTime: '-',
-      endInfo: '-',
-      isCreatedByMe: true,
-      updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-      yamlContent: DEFAULT_YAML_PIPELINE_TEMPLATE,
-    };
-    setPipelines((prev) => [newPipeline, ...prev]);
-    setView({
-      type: 'config',
-      pipelineId: id,
-      configMode: 'yaml',
-      autoOpenAssistant: true,
-      aiCreateMode: true,
-    });
+    navigate('/pipe-ai?action=create_pipeline');
   };
 
   /**
@@ -372,31 +343,6 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
       pipelineName,
     );
   };
-
-  /**
-   * 「创建」下拉：主按钮已经从零新建，下拉里只留另外两条差异化路径。
-   *
-   * 三个名字收敛到同一纬度 —— 都是「动作 + 对象」，且把「流水线」这个对象显性化：
-   *   新建流水线 / 从模板创建 / 导入流水线配置
-   *
-   * 原先的问题：
-   * - 「图形化流水线 / 空白 YAML 流水线」把**编排形态**混进了**创建方式**，
-   *   形态是进了编排页之后才选的事，不该出现在创建菜单里；
-   * - 「导入」只有动词没有对象，与「新建流水线」不在一个层级，用户看不出导入的是什么；
-   * - 「使用模板创建」是「方式 + 动作」叠两段动词，读起来比同类项长一截。
-   */
-  const createMenu: MenuProps['items'] = [
-    {
-      key: 'template',
-      label: '从模板创建',
-      onClick: () => setTemplateModalOpen(true),
-    },
-    {
-      key: 'import',
-      label: '导入流水线配置',
-      onClick: () => setImportModalOpen(true),
-    },
-  ];
 
   const handleOpenRun = (pipeline: PipelineItem) => {
     if (pipeline.configMode !== 'visual' || pipeline.lastRunStatus === 'idle') {
@@ -546,41 +492,14 @@ export function PipelineHome({ editRequest, onEditRequestConsumed, onStartFixInE
           <div className="pipeline__content-header">
             <h2 className="pipeline__group-title">{groupTitle}</h2>
             <div className="pipeline__header-actions">
-              {/*
-                三个入口统一到「创建方式」这一纬度：
-                  AI 创建流水线（差异化路径） / 新建流水线（主） · 使用模板创建 · 导入配置文件（次）
-                主按钮带下箭，点文字直接进空白编排，点箭头才展开另一条加速路径——
-                主操作收在最右，AI 作为并列能力放左侧，不再三个同级按钮平铺。
-              */}
-              <Button
-                className="pipeline__ai-create-btn"
-                icon={<AiSparkIcon size={15} />}
-                aria-label="AI 创建流水线"
-                onClick={handleAiCreateOpen}
-              >
-                <span className="pipeline__ai-create-text">AI 创建流水线</span>
-              </Button>
-              <Space.Compact className="pipeline__create-group">
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  aria-label="新建流水线"
-                  onClick={handleCreateBlank}
-                >
-                  <span className="pipeline__create-text">新建流水线</span>
-                </Button>
-                <Dropdown
-                  menu={{ items: createMenu }}
-                  placement="bottomRight"
-                  trigger={['click']}
-                >
-                  <Button
-                    type="primary"
-                    icon={<DownOutlined />}
-                    aria-label="其他创建方式"
-                  />
-                </Dropdown>
-              </Space.Compact>
+              {/* 页头创建入口：形态与文案统一由 PipelineCreateActions 按创建策略算 */}
+              <PipelineCreateActions
+                allowedKinds={allowedCreateKinds}
+                onAiCreate={handleAiCreateOpen}
+                onCreateBlank={handleCreateBlank}
+                onOpenTemplate={() => setTemplateModalOpen(true)}
+                onOpenImport={() => setImportModalOpen(true)}
+              />
             </div>
           </div>
 

@@ -1,6 +1,15 @@
 import type { PluginCategory } from '../data/mockPlugins';
 
-const ICON_COLORS = ['#1677ff', '#52c41a', '#722ed1', '#faad14', '#eb2f96', '#13c2c2', '#0958d9'];
+/**
+ * 插件图标可选底色 —— 私有化色板（v7.0 统一 UI 设计）。
+ *
+ * 原来用的是 antd v5 默认色板（#1677ff / #52c41a / #722ed1 / #faad14 / #eb2f96 / #13c2c2 / #0958d9），
+ * 那是公有云的蓝绿紫，与私有化全家桶（blue6 #0c62ff / green #09b866 / purple #5b42ff /
+ * gold #ffaa0c / magenta #f23dad / cyan #0cc0f2）并排时明显不是一个体系：
+ * 私有化的蓝偏正蓝、绿更冷、紫更沉，旧色板放在同一屏里会显得发灰。
+ * 图标底色是品牌表达，取 primitives 里的辅助色原值，不插中间色。
+ */
+const ICON_COLORS = ['#0c62ff', '#09b866', '#5b42ff', '#ffaa0c', '#f23dad', '#0cc0f2', '#0045d9'];
 
 export const PLUGIN_ICON_COLORS = ICON_COLORS;
 

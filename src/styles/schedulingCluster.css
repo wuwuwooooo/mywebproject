@@ -1,28 +1,23 @@
 /* ==========================================================================
    调度集群（产品配置 → 资源管理 → 调度集群）
-   单集群只读概览页：白底整页 + 状态摘要条 + 接入信息 + 修改弹窗，不做卡片容器
+   页面骨架与 aiModelConfig.css 同一套：白底整页 + 标题 + 一句说明 +
+   蓝条分组标题 + 字段列表 + 底部说明 + 修改弹窗。不做卡片容器，不画分割线。
    ========================================================================== */
 
 .scheduling-cluster {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.scheduling-cluster__panel {
   flex: 1;
   min-height: 0;
+  overflow: auto;
   padding: 20px 24px 24px;
   background: #fff;
-  overflow-y: auto;
-  overflow-x: hidden;
 }
 
 /* ------------------------------- 头部 ------------------------------- */
 
+/* 标题区与 AI 模型配置完全同规格：16px / 600 + 18px 主色图标 + 12px 灰 tooltip，
+   两页在同一侧栏里切换时标题不会一高一低 */
 .scheduling-cluster__header {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .scheduling-cluster__title {
@@ -30,9 +25,15 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 16px;
+  font-size: var(--pipe-fs-title);
   font-weight: 600;
   color: var(--pipe-text-primary);
+  line-height: 28px;
+}
+
+.scheduling-cluster__title-icon {
+  color: var(--pipe-primary);
+  font-size: 18px;
 }
 
 .scheduling-cluster__title-tip {
@@ -41,77 +42,55 @@
   cursor: help;
 }
 
-/* ------------------------- 状态摘要条 ------------------------- */
-
-/* 摘要条与下方接入信息块同宽：两者是同一块内容的「状态」与「明细」，
-   宽度不一致会让右侧留出一截空白 */
-.scheduling-cluster__summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  max-width: 760px;
-  margin-bottom: 20px;
-  padding: 10px 12px;
-  border-radius: var(--pipe-radius-sm);
-  background: var(--pipe-blue-1);
+/* 一句说明：解释「这一页管什么」，正文词加粗、其余退灰 */
+.scheduling-cluster__intro {
+  margin: 0 0 20px;
   font-size: var(--pipe-fs-secondary);
-  line-height: 20px;
+  line-height: 1.7;
   color: var(--pipe-text-secondary);
 }
-
-.scheduling-cluster__summary-icon {
-  font-size: 12px;
-  color: var(--pipe-primary);
-}
-
-.scheduling-cluster__summary-name {
-  font-weight: 600;
+.scheduling-cluster__intro b {
   color: var(--pipe-text-primary);
 }
 
-/* 状态胶囊贴着集群名，解释文字跟在后面；时间与负载靠右，属补充信息 */
-.scheduling-cluster__summary-tip {
-  color: var(--pipe-text-tertiary);
-}
+/* --------------------------- 接入信息概览 --------------------------- */
 
-.scheduling-cluster__summary-meta {
-  margin-left: auto;
-  color: var(--pipe-text-quaternary);
-  white-space: nowrap;
-}
-
-/* --------------------------- 接入信息块 --------------------------- */
-
-/* 只读概览独占整宽：字段只有五行，与表单并排会让两侧都显得空
-   限宽 760 与通用配置等页对齐，长地址也不会拉成一行到底 */
+/* 只读概览独占整宽、限宽 760：与 AI 模型配置概览同宽，
+   长 API Server 地址也能在字段行内折行，不会把页面拉成一行到底 */
 .scheduling-cluster__overview {
   max-width: 760px;
 }
 
-/* 段标题与「修改接入信息」同一行：动作紧跟它作用的那块信息，不在页头漂着 */
-.scheduling-cluster__overview-head {
+/* 分组：不画分割线，分组标题自带蓝条来起段 */
+.scheduling-cluster__group {
+  margin-bottom: 8px;
+}
+
+/* 分组标题行：标题靠左，「修改接入信息」靠右，两者同基线 */
+.scheduling-cluster__group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
-.scheduling-cluster__section-title {
+/* 标题前的蓝条：3px 宽 / 13px 高 / 主色 / 2px 圆角。
+   线型参数与 aiModelConfig.css 的 `__group-title::before` 同一套（hostManagement.css
+   的详情分组也抄这一组），三处保持一致 */
+.scheduling-cluster__group-title {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
-
-.scheduling-cluster__section-title::before {
+.scheduling-cluster__group-title::before {
   content: '';
   width: 3px;
-  height: 14px;
+  height: 13px;
   background: var(--pipe-primary);
   border-radius: 2px;
 }
@@ -128,6 +107,8 @@
   line-height: 20px;
 }
 
+/* 标签定宽成竖线：值永远从同一条位置开始。104px 与 AI 模型配置概览、
+   主机详情抽屉的字段标签同宽 */
 .scheduling-cluster__fact dt {
   flex: none;
   width: 104px;
@@ -156,7 +137,8 @@
   color: var(--pipe-text-quaternary);
 }
 
-/* 「凭证已配置 / 未配置」：状态标记不是业务标签，用小胶囊表达，不引 Tag 组件 */
+/* 「凭证已配置 / 未配置」：状态标记不是业务标签，用小胶囊表达，不引 Tag 组件。
+   与 AI 模型配置的 `__secret-tag` 同一套规格 */
 .scheduling-cluster__secret-tag {
   padding: 0 6px;
   border-radius: var(--pipe-radius-tag);
@@ -165,16 +147,46 @@
   font-size: 12px;
   line-height: 18px;
 }
-
 .scheduling-cluster__secret-tag--empty {
   background: var(--pipe-warning-bg);
   color: var(--pipe-warning-text);
 }
 
+/* 连通状态胶囊：与凭证标记同规格，只是颜色随状态走 */
+.scheduling-cluster__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: var(--pipe-radius-tag);
+}
+.scheduling-cluster__status--connected {
+  color: var(--pipe-success-text);
+  background: var(--pipe-success-bg);
+}
+.scheduling-cluster__status--unchecked {
+  color: var(--pipe-text-tertiary);
+  background: var(--pipe-gray-4);
+}
+.scheduling-cluster__status--error {
+  color: var(--pipe-danger-text);
+  background: var(--pipe-danger-bg);
+}
+
+/* 状态胶囊后面那句解释：跟在字段值里，退成 12px 灰字。
+   不换行到独立一行——它只是给胶囊补一句「能不能跑」的注解 */
+.scheduling-cluster__status-tip {
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+}
+
+/* 排障动作：跟在字段列表之后，留一点上边距和字段行拉开 */
 .scheduling-cluster__overview-actions {
   margin-top: 8px;
 }
 
+/* 底部说明：与 AI 模型配置的 `__overview-hint` 同一套规格（12px 灰字 + 12px 图标） */
 .scheduling-cluster__overview-hint {
   display: flex;
   align-items: flex-start;
@@ -217,30 +229,4 @@
   font-size: 12px;
   line-height: 18px;
   color: var(--pipe-text-quaternary);
-}
-
-/* --------------------------- 连通状态胶囊 --------------------------- */
-
-.scheduling-cluster__status {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  font-size: 12px;
-  line-height: 18px;
-  border-radius: var(--pipe-radius-tag);
-}
-
-.scheduling-cluster__status--connected {
-  color: var(--pipe-success-text);
-  background: var(--pipe-success-bg);
-}
-
-.scheduling-cluster__status--unchecked {
-  color: var(--pipe-text-tertiary);
-  background: var(--pipe-gray-4);
-}
-
-.scheduling-cluster__status--error {
-  color: var(--pipe-danger-text);
-  background: var(--pipe-danger-bg);
 }

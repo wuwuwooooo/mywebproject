@@ -8,6 +8,7 @@ import {
   PLUGIN_VERSION_RUNTIME_LABELS,
   PLUGIN_VERSION_STATUS_LABELS,
 } from '../../data/mockPluginVersions';
+import type { PluginCapabilities } from '../../utils/pluginPermissionUtils';
 import { formatPluginActivityTime } from '../../utils/pluginUtils';
 import { formatUsernameLabel } from '../../utils/pluginPermissionUtils';
 
@@ -15,6 +16,7 @@ interface PluginVersionListTableProps {
   plugin: PluginItem;
   versions: PluginVersionItem[];
   auditEnabled: boolean;
+  capabilities: PluginCapabilities;
   onConfigure: (version: PluginVersionItem) => void;
   onCopy: (version: PluginVersionItem) => void;
   onDelete: (version: PluginVersionItem) => void;
@@ -38,10 +40,26 @@ function getStatusTagClass(status: PluginVersionStatus): string {
   }
 }
 
+/**
+ * 行内「更多」菜单按**能力矩阵**裁剪，而不是按版本状态硬编码。
+ *
+ * 系统预置插件：只留发布 / 取消发布（＝启用 / 停用该版本），不出复制、删除、审核；
+ * 企业自建插件：沿用原状态机（复制、删除、发布或提交审核、撤回审核）。
+ */
 function buildMoreMenuItems(
   record: PluginVersionItem,
   auditEnabled: boolean,
-  handlers: Omit<PluginVersionListTableProps, 'plugin' | 'versions' | 'auditEnabled'>,
+  capabilities: PluginCapabilities,
+  handlers: Pick<
+    PluginVersionListTableProps,
+    | 'onCopy'
+    | 'onDelete'
+    | 'onPublish'
+    | 'onUnpublish'
+    | 'onSubmitReview'
+    | 'onWithdrawReview'
+    | 'onResubmitReview'
+  >,
 ): MenuProps['items'] {
   const items: NonNullable<MenuProps['items']> = [];
 
@@ -49,31 +67,38 @@ function buildMoreMenuItems(
     items.push({ key, label, danger, onClick: ({ domEvent }) => { domEvent.stopPropagation(); onClick(); } });
   };
 
+  const pushCopyAndDelete = () => {
+    if (capabilities.canCopyVersion) push('copy', '复制', () => handlers.onCopy(record));
+    if (capabilities.canDeleteVersion) push('delete', '删除', () => handlers.onDelete(record), true);
+  };
+
   switch (record.status) {
     case 'unpublished':
-      push('copy', '复制', () => handlers.onCopy(record));
-      push('delete', '删除', () => handlers.onDelete(record), true);
-      if (auditEnabled) {
+      pushCopyAndDelete();
+      if (auditEnabled && capabilities.canSubmitReview) {
         push('submit', '提交审核', () => handlers.onSubmitReview(record));
-      } else {
+      } else if (capabilities.canPublishVersion) {
         push('publish', '发布', () => handlers.onPublish(record));
       }
       break;
     case 'reviewing':
-      push('withdraw', '撤回审核', () => handlers.onWithdrawReview(record));
+      if (capabilities.canSubmitReview) {
+        push('withdraw', '撤回审核', () => handlers.onWithdrawReview(record));
+      }
       break;
     case 'rejected':
-      push('copy', '复制', () => handlers.onCopy(record));
-      push('delete', '删除', () => handlers.onDelete(record), true);
-      if (auditEnabled) {
+      pushCopyAndDelete();
+      if (auditEnabled && capabilities.canSubmitReview) {
         push('resubmit', '重新提交审核', () => handlers.onResubmitReview(record));
-      } else {
+      } else if (capabilities.canPublishVersion) {
         push('publish', '发布', () => handlers.onPublish(record));
       }
       break;
     case 'published':
-      push('copy', '复制', () => handlers.onCopy(record));
-      push('unpublish', '取消发布', () => handlers.onUnpublish(record), true);
+      if (capabilities.canCopyVersion) push('copy', '复制', () => handlers.onCopy(record));
+      if (capabilities.canPublishVersion) {
+        push('unpublish', '取消发布', () => handlers.onUnpublish(record), true);
+      }
       break;
     default:
       break;
@@ -86,6 +111,7 @@ export function PluginVersionListTable({
   plugin,
   versions,
   auditEnabled,
+  capabilities,
   ...handlers
 }: PluginVersionListTableProps) {
   const columns: ColumnsType<PluginVersionItem> = [
@@ -151,11 +177,13 @@ export function PluginVersionListTable({
       fixed: 'right',
       align: 'right',
       render: (_, record) => {
-        const menuItems = buildMoreMenuItems(record, auditEnabled, handlers);
+        const menuItems = buildMoreMenuItems(record, auditEnabled, capabilities, handlers);
+        /* 系统预置插件只能看：按钮文案从「配置」改为「查看」，点进去是只读的完整配置 */
+        const entryLabel = capabilities.canEditVersion ? '配置' : '查看';
         return (
           <div className="plugin-center__version-actions">
             <Button type="link" size="small" onClick={() => handlers.onConfigure(record)}>
-              配置
+              {entryLabel}
             </Button>
             {menuItems && menuItems.length > 0 && (
               <Dropdown menu={{ items: menuItems }} trigger={['click']}>
@@ -178,7 +206,7 @@ export function PluginVersionListTable({
     <Table<PluginVersionItem>
       className="plugin-center__table plugin-center__version-table"
       rowKey="id"
-      size="middle"
+      size="medium"
       columns={columns}
       dataSource={versions}
       pagination={false}

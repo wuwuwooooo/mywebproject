@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, message } from 'antd';
-import { ArrowLeftOutlined, RobotOutlined } from '@ant-design/icons';
+import { Button, message } from 'antd';
+import { ArrowLeftOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { AiSparkIcon } from '../Shared/AiSparkIcon';
 import { PipeConfirm } from '../Shared/PipeConfirm';
 import type { PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
@@ -45,6 +46,12 @@ interface PluginDevelopPageProps {
   existingVersions: string[];
   /** 企业是否开启插件审核；开启后已发布版本顶部展示下线提示 */
   auditEnabled?: boolean;
+  /**
+   * 版本内容是否允许修改。
+   * 系统预置插件的版本随平台版本提供，整页只读：面板禁用、AI 助手藏起、
+   * 页脚不留保存按钮。
+   */
+  canEditVersion?: boolean;
   onBack: () => void;
   onVersionUpdate: (version: PluginVersionItem) => void;
   onVersionCreate: (version: PluginVersionItem, config: PluginDevConfig) => void;
@@ -103,6 +110,7 @@ export function PluginDevelopPage({
   version,
   existingVersions,
   auditEnabled = false,
+  canEditVersion = true,
   onBack,
   onVersionUpdate,
   onVersionCreate,
@@ -133,7 +141,9 @@ export function PluginDevelopPage({
   const isPublished = version.status === 'published';
   const isReviewing = version.status === 'reviewing';
   const allowOverwrite = canOverwriteVersion(version.status);
+  /** 系统预置插件不走「下线再改」那套：它的版本内容本就不允许改，只留只读提示 */
   const showPublishedTip = auditEnabled && isPublished;
+  const readonly = !canEditVersion;
 
   const patchConfig = (patch: Partial<PluginDevConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -238,18 +248,25 @@ export function PluginDevelopPage({
   const renderVisualContent = () => {
     switch (activeMenu) {
       case 'version':
-        return <PluginDevVersionInfo config={config} onChange={patchConfig} />;
+        return <PluginDevVersionInfo config={config} onChange={patchConfig} readonly={readonly} />;
       case 'environment':
-        return <PluginDevEnvironmentConfig config={config} onChange={patchConfig} />;
+        return (
+          <PluginDevEnvironmentConfig config={config} onChange={patchConfig} readonly={readonly} />
+        );
       case 'steps':
         return (
-          <PluginDevStepConfig steps={config.steps} onChange={(steps) => patchConfig({ steps })} />
+          <PluginDevStepConfig
+            steps={config.steps}
+            onChange={(steps) => patchConfig({ steps })}
+            readonly={readonly}
+          />
         );
       case 'form':
         return (
           <PluginDevFormConfig
             components={config.configComponents}
             onChange={(c) => patchConfig({ configComponents: c })}
+            readonly={readonly}
           />
         );
       case 'result':
@@ -259,6 +276,7 @@ export function PluginDevelopPage({
             components={config.resultComponents}
             onTabsChange={(tabs) => patchConfig({ resultTabs: tabs })}
             onComponentsChange={(c) => patchConfig({ resultComponents: c })}
+            readonly={readonly}
           />
         );
       case 'callback':
@@ -267,6 +285,7 @@ export function PluginDevelopPage({
             enabled={config.callbackEnabled}
             script={config.callbackScript}
             onChange={patchConfig}
+            readonly={readonly}
           />
         );
       case 'cancelCallback':
@@ -280,6 +299,7 @@ export function PluginDevelopPage({
                 cancelCallbackConfig: next.cancelCallbackConfig,
               })
             }
+            readonly={readonly}
           />
         );
       default:
@@ -352,39 +372,50 @@ export function PluginDevelopPage({
           <span className={`plugin-center__version-status-tag ${statusClass}`}>
             {PLUGIN_VERSION_STATUS_LABELS[version.status]}
           </span>
+          {readonly ? (
+            <span className="plugin-dev__readonly-tag">只读</span>
+          ) : null}
         </div>
         <div className="plugin-dev__topbar-right">
-          <Button type="primary" icon={<RobotOutlined />} onClick={() => setView('assistant')}>
-            AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
-          </Button>
+          {readonly ? null : (
+            <Button
+              type="primary"
+              icon={<AiSparkIcon size={14} />}
+              onClick={() => setView('assistant')}
+            >
+              AI 助手{hasAssistantHistory ? ` (${assistantSession.messages.length - 1})` : ''}
+            </Button>
+          )}
         </div>
       </header>
 
       <div className="plugin-dev__body">
         <PluginDevSidebar activeKey={activeMenu} onSelect={setActiveMenu} />
         <main className="plugin-dev__content plugin-dev__content--with-footer">
+          {readonly && (
+            <div className="plugin-detail__notice">
+              <InfoCircleOutlined className="plugin-detail__notice-icon" />
+              <span>该插件为系统预置，版本内容随产品版本升级维护，此处仅供查看。</span>
+            </div>
+          )}
           {showPublishedTip && (
-            <Alert
-              className="plugin-dev__readonly-alert"
-              type="info"
-              showIcon
-              message={
-                <span>
-                  所有配置已发布，若要修改请先{' '}
-                  <PipeConfirm
-                    title="下线当前版本？"
-                    description="下线后，编排流水线时不可选择此插件版本。"
-                    okText="下线版本"
-                    onConfirm={handleOfflineVersion}
-                  >
-                    <Button type="link" className="plugin-dev__offline-link">
-                      下线
-                    </Button>
-                  </PipeConfirm>{' '}
-                  当前版本，或者保存为新版本
-                </span>
-              }
-            />
+            <div className="plugin-detail__notice">
+              <InfoCircleOutlined className="plugin-detail__notice-icon" />
+              <span>
+                所有配置已发布，若要修改请先{' '}
+                <PipeConfirm
+                  title="下线当前版本？"
+                  description="下线后，编排流水线时不可选择此插件版本。"
+                  okText="下线版本"
+                  onConfirm={handleOfflineVersion}
+                >
+                  <Button type="link" className="plugin-dev__offline-link">
+                    下线
+                  </Button>
+                </PipeConfirm>{' '}
+                当前版本，或者保存为新版本
+              </span>
+            </div>
           )}
           {renderVisualContent()}
         </main>
@@ -395,6 +426,8 @@ export function PluginDevelopPage({
         onNavigate={navigateMenu}
         onSave={handleSave}
         saveDisabled={isReviewing}
+        /* 只读版本不留保存按钮：按不动的保存键比没有更让人困惑 */
+        saveHidden={readonly}
       />
 
       <PluginDevSaveModal

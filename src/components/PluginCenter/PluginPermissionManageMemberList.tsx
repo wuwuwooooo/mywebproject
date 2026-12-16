@@ -9,6 +9,8 @@ interface PluginPermissionManageMemberListProps {
   ownerUsername: string;
   onSetOwner: (username: string) => void;
   onRemove: (member: PluginPermissionMember) => void;
+  /** 只读态：系统预置插件不允许调整管理名单，隐藏「设为拥有者 / 移除」 */
+  editable: boolean;
   /** 移除确认的文案（气泡确认框下沉到本组件，触发点在这里的按钮上） */
   removeConfirm: { title: string; description: string; okText: string };
 }
@@ -40,6 +42,7 @@ export function PluginPermissionManageMemberList({
   ownerUsername,
   onSetOwner,
   onRemove,
+  editable,
   removeConfirm,
 }: PluginPermissionManageMemberListProps) {
   if (members.length === 0) {
@@ -67,7 +70,7 @@ export function PluginPermissionManageMemberList({
             <div className="plugin-permission__member-row-actions">
               {isOwner ? (
                 <span className="plugin-permission__owner-badge">拥有者</span>
-              ) : (
+              ) : editable ? (
                 <Tooltip title="设为拥有者" color="rgba(0, 0, 0, 0.85)">
                   <button
                     type="button"
@@ -79,9 +82,9 @@ export function PluginPermissionManageMemberList({
                     <ArrowUpOutlined className="plugin-permission__set-owner-arrow" />
                   </button>
                 </Tooltip>
-              )}
+              ) : null}
 
-              {!isOwner && (
+              {!isOwner && editable && (
                 <PipeConfirm
                   title={removeConfirm.title}
                   description={removeConfirm.description}

@@ -1,6 +1,6 @@
 /* ==========================================================================
    主机管理（产品设置 → 资源管理 → 主机管理）
-   右栏版式与模板管理 / 凭证管理 / 标签管理一致：白底面板 + 标题 + 工具条 + 表格，不做卡片容器；
+   右栏版式与模板管理 / 凭证管理 / 流水线标签一致：白底面板 + 标题 + 工具条 + 表格，不做卡片容器；
    左栏是主机分组导航（232 宽，与流水线列表的分组侧栏同一口径）。
    本文件同时承载「主机详情抽屉 / 添加主机弹窗 / 分组编辑弹窗」的样式——
    同属一个页面，拆开只会让 class 命名失联。
@@ -252,6 +252,28 @@
   color: var(--pipe-primary);
 }
 
+/* 空间作用域下的分组级别标签（企业 / 空间） */
+.host-management__group-row-scope {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-weight: 500;
+  margin-left: 4px;
+  margin-right: 2px;
+}
+
+.host-management__group-row-scope--enterprise {
+  color: var(--pipe-text-quaternary);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.host-management__group-row-scope--space {
+  color: var(--pipe-primary);
+  background: rgba(12, 98, 255, 0.06);
+}
+
 /* hover 才现的分组操作按钮（常态隐形降噪） */
 .host-management__group-row-actions {
   display: none;
@@ -473,12 +495,20 @@
   flex-shrink: 0;
 }
 
-.host-management__status-tag--online {
+/* 状态标签三档：ok 绿 / busy 主色 / idle 灰。
+   色调由 HOST_RUNTIME_TONE 派生，新增状态只需要改数据层的映射，不必回来加 CSS 分支。
+   busy 是**进行中**，不是故障，所以用主色而不是红色 —— 红色留给真正的错误 */
+.host-management__status-tag--ok {
   background: var(--pipe-success-bg);
   color: var(--pipe-success);
 }
 
-.host-management__status-tag--offline {
+.host-management__status-tag--busy {
+  background: var(--pipe-bg-active);
+  color: var(--pipe-primary);
+}
+
+.host-management__status-tag--idle {
   background: #f2f3f7;
   color: var(--pipe-text-quaternary);
 }
@@ -563,68 +593,169 @@
    主机详情抽屉
    ========================================================================== */
 
-.host-detail__title {
+/*
+ * 非在线状态的一句说明（原来用的 antd Alert，2026-12-16 换成这一套）。
+ *
+ * 规格直接抄 credentialManagement.css 的 `__scope-hint`：
+ *   淡底 + 无边框 + 12px 图标 + 13px 字，**单行高度**。
+ * 它只要回答「为什么按钮点不动」，不需要 Alert 那种带标题的两段式 ——
+ * Alert 的 message + description 是 bug 级规格，在抽屉顶部会压掉整段基础信息。
+ *
+ * 色调：普通掉线用中性灰底（它是状态，不是错误）；已关机用主色淡底
+ * （那是一个需要用户采取动作的「结论」，不是故障）。两者都不用红和黄 ——
+ * 黄色留给「有风险但可继续」，这里没有可继续的余地，用警示色反而像在催。
+ */
+.host-detail__state-hint {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-gray-4);
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+  color: var(--pipe-text-secondary);
+}
+
+.host-detail__state-hint--stopped {
+  background: var(--pipe-blue-1);
+}
+
+/* 图标与首行文字对齐：12px 图标在 20px 行高里居中会偏高一点 */
+.host-detail__state-hint-icon {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+  flex-shrink: 0;
+}
+
+.host-detail__state-hint--stopped .host-detail__state-hint-icon {
+  color: var(--pipe-primary);
+}
+
+/* 状态名加粗置前：用户第一眼要知道「它现在是什么状态」，成因与时间是补充 */
+.host-detail__state-hint-text {
   min-width: 0;
 }
 
-.host-detail__title-name {
-  overflow: hidden;
-  font-size: var(--pipe-fs-title);
+.host-detail__state-hint-text b {
+  margin-right: 6px;
   font-weight: 600;
   color: var(--pipe-text-primary);
-  text-overflow: ellipsis;
+}
+
+/* 心跳时间退到最后一句：它回答「掉多久了」，是排障信息而非状态本身 */
+.host-detail__state-hint-time {
+  margin-left: 6px;
+  color: var(--pipe-text-quaternary);
   white-space: nowrap;
 }
 
-.host-detail__title-state {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--pipe-text-quaternary);
-}
-
+/* 详情正文：没有分割线之后，段距是唯一的分段手段，所以间距要够。
+   22px 略大于字段行距（5px + 20px 行高），四段之间能明确断开而不显松散 */
 .host-detail {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
 }
 
-.host-detail__section-title {
+/*
+ * 每个信息块：**不画分割线**，改用标题前的蓝色竖条来起段（2026-12-16 改，用户要求「不要灰色的分割线」）。
+ *
+ * 为什么竖条比横线好：
+ *   · 灰横线（--pipe-border #dadde3）在浅底上偏脏，四条并排会把抽屉切成一段一段的表格感；
+ *   · 竖条挂在标题左侧，是**贴着标题的分段符号**，视觉上属于标题本身，
+ *     不占横向空间、不产生「横线」的切割感，四段依然连贯。
+ *   线型参数直接抄 aiModelConfig.css 的 `__group-title::before`：
+ *   3px 宽 / 13px 高 / 主色 / 2px 圆角，两个页面同一套。
+ *
+ * 段距由 padding-bottom 承担：没有线了，间距是唯一的分段手段，必须够。
+ */
+.host-detail__group {
+  padding-bottom: 4px;
+}
+
+/* 末段不额外留白：抽屉底部本身是边界 */
+.host-detail__group--last {
+  padding-bottom: 0;
+}
+
+/* 组标题：13px / 600（与 AI 模型配置概览的 group-title 同号，比 16px 的段标题轻一档，
+   因为它只是「一组字段的名字」，不需要和抽屉标题抢）。
+   蓝色竖条用 ::before 挂在标题前 —— 它跟着标题走，而不是跟着区块走，
+   所以标题换行或区块高度变化都不会让竖条移位。
+
+   对齐仍用 baseline：标题后面还跟着 12px 的灰字说明，两者要坐在同一条文字基线上；
+   若用 center，12px 的说明会相对标题文字上下居中，看起来像浮在中间。
+   竖条因此不能用 flex 子项（基线上对齐的小方块会被拉偏），改用绝对定位钉在左侧。 */
+.host-detail__group-title {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0 0 10px;
+  padding-left: 11px;
+  font-size: var(--pipe-fs-secondary);
   font-weight: 600;
   color: var(--pipe-text-primary);
+  line-height: 20px;
 }
 
-.host-detail__section-hint {
-  font-size: 12px;
+.host-detail__group-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  /* 20px 行高里居中一个 13px 高的竖条：(20 - 13) / 2 = 3.5 */
+  top: 3.5px;
+  width: 3px;
+  height: 13px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
+/* 组标题右侧的补充说明：解释「这一块是干嘛用的」，退到 12px 灰字，不参与加粗 */
+.host-detail__group-hint {
+  font-size: var(--pipe-fs-caption);
   font-weight: 400;
   color: var(--pipe-text-quaternary);
 }
 
+/* 子组：只在「基础信息」里用（身份与规格 / 归属与标签）。
+   子组之间不画线 —— 线是段与段的分界，段内再用线会把层次切成两条平行的分界，反而乱 */
+.host-detail__subsection + .host-detail__subsection {
+  margin-top: 14px;
+}
+
+.host-detail__subsection-title {
+  margin: 0 0 6px;
+  font-size: var(--pipe-fs-caption);
+  font-weight: 400;
+  color: var(--pipe-text-quaternary);
+  line-height: 18px;
+}
+
+/* 字段列表：行距 2px（字段自身还有 5px 上下内边距）。
+   原来 8px 的 gap 加 14px 字号太松散，10 个字段能拉出一屏半 */
 .host-detail__fields {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
 .host-detail__field {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  font-size: var(--pipe-fs-body);
+  padding: 5px 0;
+  font-size: var(--pipe-fs-secondary);
   line-height: 20px;
 }
 
-/* 标签定宽成竖线：值永远从同一条位置开始 */
+/* 标签定宽成竖线：值永远从同一条位置开始。
+   104px 与 AI 模型配置概览的 dt 同宽 */
 .host-detail__field-label {
   flex-shrink: 0;
-  width: 108px;
+  width: 104px;
   color: var(--pipe-text-quaternary);
 }
 
@@ -635,6 +766,40 @@
   flex-wrap: wrap;
   min-width: 0;
   color: var(--pipe-text-secondary);
+}
+
+/* 段尾的技术字段（主机 ID）：整行一条，标签 12px 灰，值等宽。
+   它就是「要复制时能找到、平时不占视线」的东西，所以不放进业务字段列里。
+
+   段内一律不画线（2026-12-16 修正两轮）：它属于「基础信息」这一段内部，
+   段内分层靠字号（12px）、等宽字体与灰一档的颜色来表达。
+   连段与段之间也不再画线 —— 改由标题前的蓝色竖条起段，见 .host-detail__group。
+   这个文件里现在没有任何横向分割线。 */
+.host-detail__technical {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.host-detail__technical-label {
+  flex-shrink: 0;
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-quaternary);
+}
+
+.host-detail__technical-value {
+  min-width: 0;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: var(--pipe-fs-caption);
+  color: var(--pipe-text-tertiary);
+  word-break: break-all;
+  user-select: all;
+}
+
+.host-detail__time {
+  color: var(--pipe-text-tertiary);
+  font-feature-settings: 'tnum';
 }
 
 .host-detail__mono {
@@ -648,11 +813,12 @@
   color: var(--pipe-text-quaternary);
 }
 
-/* 负载条自绘：常规主色，满载转警示色（满载不是错误，是需要注意） */
+/* 负载条：放在 Agent 字段列表之后就紧挨一行，所以留 10px 呼吸 */
 .host-detail__load {
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-top: 10px;
 }
 
 .host-detail__load-track {
@@ -691,8 +857,14 @@
 .host-detail__pools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+}
+
+/* 「所属资源池」作为字段值出现时，标签已由左侧 104px 列承担，
+   这里只排标签本身，不再自带一行标题 */
+.host-detail__pools--inline {
+  display: inline-flex;
 }
 
 .host-detail__pool-tag {
@@ -708,11 +880,16 @@
   cursor: help;
 }
 
+/* 空状态（如「agent 尚未上报网卡信息」）：淡底无边框。
+   原来用的是 1px 灰虚线框，但本次已把整个详情区改成「不出现灰色线」的口径
+   （段间由蓝色竖条起段），留一个灰虚框会和整页不一致。
+   空状态本来也不需要靠框来强调「这里没内容」，淡底已经够。 */
 .host-detail__empty {
-  padding: 12px;
-  border: 1px dashed var(--pipe-border);
-  border-radius: var(--pipe-radius);
-  font-size: 12px;
+  padding: 10px 12px;
+  border-radius: var(--pipe-radius-sm);
+  background: var(--pipe-gray-4);
+  font-size: var(--pipe-fs-caption);
+  line-height: 18px;
   color: var(--pipe-text-quaternary);
   text-align: center;
 }

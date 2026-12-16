@@ -1,16 +1,25 @@
+/* ==========================================================================
+   AI 模型配置（产品配置 → 系统设置 → AI 模型配置）
+   只读概览页：白底整页 + 当前配置明细 + 修改弹窗，不做卡片容器
+   修改入口与调度集群「修改接入信息」同构：概览常驻只读，改配置走弹窗
+   ========================================================================== */
+
 .ai-model-config {
   flex: 1;
   overflow: auto;
   padding: 20px 24px 24px;
   background: #fff;
 }
+
+/* ------------------------------- 头部 ------------------------------- */
+
 .ai-model-config__header {
   margin-bottom: 12px;
 }
 .ai-model-config__title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   font-size: var(--pipe-fs-title);
   font-weight: 600;
@@ -21,6 +30,11 @@
   color: var(--pipe-primary);
   font-size: 18px;
 }
+.ai-model-config__title-tip {
+  font-size: var(--pipe-fs-secondary);
+  color: var(--pipe-text-quaternary);
+  cursor: help;
+}
 .ai-model-config__intro {
   margin: 0 0 20px;
   font-size: var(--pipe-fs-secondary);
@@ -30,66 +44,137 @@
 .ai-model-config__intro b {
   color: var(--pipe-text-primary);
 }
-.ai-model-config__card {
+
+/* --------------------------- 当前配置概览 --------------------------- */
+
+/* 只读概览独占整宽：字段不多，与表单并排会让两侧都显得空
+   限宽 760 与通用配置等页对齐，长地址也不会拉成一行到底 */
+.ai-model-config__overview {
   max-width: 760px;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
-  margin-bottom: 16px;
-  box-shadow: none;
 }
-.ai-model-config__form .ant-form-item-label > label {
-  font-size: var(--pipe-fs-secondary);
-}
-.ai-model-config__form-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 16px;
-  border-top: 1px solid var(--pipe-border);
-  margin-top: 8px;
-}
-/* 密钥字段：不回显 */
-.secret-key--set {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.secret-key__chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  font-size: var(--pipe-fs-secondary);
-  color: #389e0d;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  border-radius: 2px;
-}
-.secret-key__hint {
-  font-size: 12px;
-  color: var(--pipe-text-tertiary, #999);
-}
-/* 表单分组 */
+
+/* 分组：基础配置 / 对话模型 / 嵌入模型
+   不画分组间的虚线分割：分组标题自带蓝条，层级已足够清楚，
+   再叠一条虚线只是多一道横线干扰 */
 .ai-model-config__group {
-  margin-bottom: 24px;
-  padding-bottom: 8px;
-  border-bottom: 1px dashed var(--pipe-border);
+  margin-bottom: 20px;
 }
 .ai-model-config__group:last-of-type {
-  border-bottom: none;
   margin-bottom: 8px;
 }
+
+/* 分组标题行：标题靠左，动作（仅基础配置那一组有）靠右，
+   两者同基线，按钮不漂到页面标题上去 */
+.ai-model-config__group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+/* 标题前的蓝条：三个分组共用同一个视觉锚点，扫一眼就知道下面是一块独立配置 */
 .ai-model-config__group-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 16px;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
   color: var(--pipe-text-primary);
 }
 .ai-model-config__group-title::before {
+  content: '';
+  width: 3px;
+  height: 13px;
+  background: var(--pipe-primary);
+  border-radius: 2px;
+}
+
+.ai-model-config__facts {
+  margin: 0;
+}
+.ai-model-config__fact {
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: var(--pipe-fs-secondary);
+  line-height: 20px;
+}
+.ai-model-config__fact dt {
+  flex: none;
+  width: 104px;
+  color: var(--pipe-text-quaternary);
+}
+.ai-model-config__fact dd {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--pipe-text-secondary);
+  word-break: break-all;
+}
+
+/* 地址与模型名是标识符，等宽字体才好逐字核对 */
+.ai-model-config__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--pipe-text-primary);
+}
+
+.ai-model-config__muted {
+  color: var(--pipe-text-quaternary);
+}
+
+/* 「已配置 / 未配置」：状态标记不是业务标签，用小胶囊表达，不引 Tag 组件 */
+.ai-model-config__secret-tag {
+  padding: 0 6px;
+  border-radius: var(--pipe-radius-tag);
+  background: var(--pipe-success-bg);
+  color: var(--pipe-success-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ai-model-config__secret-tag--empty {
+  background: var(--pipe-warning-bg);
+  color: var(--pipe-warning-text);
+}
+
+.ai-model-config__overview-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}
+.ai-model-config__overview-hint-icon {
+  margin-top: 3px;
+  color: var(--pipe-text-quaternary);
+}
+
+/* --------------------------- 修改弹窗表单 --------------------------- */
+
+.ai-model-config-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.ai-model-config-form__group {
+  margin-bottom: 8px;
+}
+.ai-model-config-form__group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pipe-text-primary);
+}
+.ai-model-config-form__group-title::before {
   content: '';
   width: 3px;
   height: 14px;
@@ -97,3 +182,24 @@
   border-radius: 2px;
 }
 
+.ai-model-config-form__extra {
+  font-size: 12px;
+  color: var(--pipe-text-quaternary);
+}
+
+.ai-model-config-form__result {
+  margin-top: 12px;
+  border-radius: var(--pipe-radius-sm);
+}
+
+/* 测试连接不是提交动作，跟在表单末尾；底栏留给弹窗自带的「取消 / 保存」 */
+.ai-model-config-form__test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-model-config-form__test-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pipe-text-quaternary);
+}

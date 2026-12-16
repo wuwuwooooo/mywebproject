@@ -135,6 +135,26 @@ interface DocState {
   stageSeed: Record<string, StageDoc>;
   /** 任务种子：键是 `阶段名/任务名` */
   jobSeed: Record<string, JobDoc>;
+  /**
+   * 阶段名 → 它在 YAML 里的原始键（如 构建 → build）。
+   *
+   * 重放时所有阶段 / 任务都会先被摘掉、再按版本逐条补回，补回那一刻只剩名字。
+   * 若按名字现推 key，中文名会被规范化成 `stage_1` 这类占位键，
+   * 而 `dependsOn` 引用的是原始 YAML 键 —— 两边对不上，依赖链就整条断掉。
+   * 因此把原始键存下来，补回时照原样还原。
+   */
+  stageKeySeed: Record<string, string>;
+  /** `阶段名/任务名` → 任务在 YAML 里的原始键（如 单元测试 → unit_test） */
+  jobKeySeed: Record<string, string>;
+  /**
+   * `阶段名/任务名` → 任务在阶段内的原始次序。
+   *
+   * 任务集合用对象存，删掉再补回会排到末尾。重放时每个任务都会先被摘掉、
+   * 再按版本逐条补回，于是「灰度发布 → 全量发布」这类先后关系会被打乱成
+   * 「全量发布 → 灰度发布」—— 而 `dependsOn` 写的还是灰度在前，两处自相矛盾。
+   * 按这份原序重排，补回多少次都保持阶段内的真实次序。
+   */
+  jobOrderSeed: Record<string, number>;
 }
 
 /** 一条通知规则在某个版本里的形态 */
@@ -359,7 +379,6 @@ function findStage(state: DocState, stageName?: string): StageDoc | undefined {
 function ensureStage(state: DocState, stageName: string): StageDoc {
   const hit = findStage(state, stageName);
   if (hit) return hit;
-  const key = slugifyId(stageName, `stage_${Object.keys(state.stages).length + 1}`);
   /*
    * 补回被摘掉的阶段时优先用种子里的完整配置（参数 / 触发策略 / 跳过 / 执行条件），
    * 否则重放出来的这个阶段只剩名字，抽屉里一片空。
@@ -368,6 +387,12 @@ function ensureStage(state: DocState, stageName: string): StageDoc {
   const stage: StageDoc = seed
     ? { ...seed, jobs: {} }
     : { name: stageName, executionMode: 'serial', jobs: {} };
+  /*
+   * 键必须还原成 YAML 里的原始键，不能按名字现推：
+   * 中文阶段名规范化后只剩占位键（stage_1），而 `dependsOn` 引用的是原始键，
+   * 对不上就整条依赖链断开。种子缺失时才退回占位键。
+   */
+  const key = state.stageKeySeed[stageName] ?? slugifyId(stageName, `stage_${Object.keys(state.stages).length + 1}`);
   state.stages[key] = stage;
   return stage;
 }
@@ -376,11 +401,38 @@ function ensureJob(state: DocState, stageName: string | undefined, jobName: stri
   const stage = ensureStage(state, stageName ?? '默认阶段');
   const hitEntry = Object.entries(stage.jobs).find(([, job]) => job.name === jobName);
   if (hitEntry) return hitEntry[1];
-  const key = slugifyId(jobName, `job_${Object.keys(stage.jobs).length + 1}`);
   const seed = state.jobSeed[`${stage.name}/${jobName}`];
   const job: JobDoc = seed ? { ...seed } : { name: jobName, plugin: 'BUILTIN_SCRIPT' };
+  /*
+   * 同 ensureStage：键还原成 YAML 原始键。任务名多为中文，
+   * 现推的键会退化成 `job_2`，而 `dependsOn` 写的是 `compile` 这类原始键 ——
+   * 版本页的依赖链正是靠这个键匹配的，错了就一条链都聚不起来。
+   */
+  const key = state.jobKeySeed[`${stage.name}/${jobName}`] ?? slugifyId(jobName, `job_${Object.keys(stage.jobs).length + 1}`);
   stage.jobs[key] = job;
+  reorderJobs(state, stage);
   return job;
+}
+
+/**
+ * 按原始次序重排阶段内的任务。
+ *
+ * 任务集合是普通对象，删掉再补回会排到末尾，阶段内的先后关系就乱了 ——
+ * 「灰度发布 → 全量发布」会被读成「全量发布 → 灰度发布」，
+ * 与 `dependsOn` 自己写的方向相反，编排区看起来像依赖写错了。
+ * 每次补回后按原序重排一遍，顺序就与 YAML 里的一致。
+ */
+function reorderJobs(state: DocState, stage: StageDoc): void {
+  const ordered = Object.entries(stage.jobs).sort(([keyA, jobA], [keyB, jobB]) => {
+    const orderA = state.jobOrderSeed[`${stage.name}/${jobA.name}`];
+    const orderB = state.jobOrderSeed[`${stage.name}/${jobB.name}`];
+    // 找不到原序的（历史补回的空壳）按当前顺序排，别打乱它们
+    if (orderA === undefined && orderB === undefined) return 0;
+    if (orderA === undefined) return 1;
+    if (orderB === undefined) return -1;
+    return orderA - orderB || (keyA < keyB ? -1 : 1);
+  });
+  stage.jobs = Object.fromEntries(ordered);
 }
 
 function removeJob(state: DocState, stageName: string | undefined, jobName: string): void {
@@ -473,15 +525,36 @@ function createInitialState(pipeline: PipelineItem): DocState {
   const advanced = pipeline.advancedConfig ?? DEFAULT_PIPELINE_ADVANCED_CONFIG;
   const stages: Record<string, StageDoc> = {};
   const detail = readYamlDetail(pipeline);
+  /** 阶段名 → 原始 YAML 键、`阶段名/任务名` → 原始 YAML 键，供重放补回时还原 */
+  const stageKeySeed: Record<string, string> = {};
+  const jobKeySeed: Record<string, string> = {};
+  const jobOrderSeed: Record<string, number> = {};
 
   pipeline.stages.forEach((stage) => {
     const stageKey = slugifyId(stage.id, slugifyId(stage.name, 'stage'));
     const stageYaml = detail.stages[stage.id] ?? detail.stages[stageKey] ?? {};
     const jobs: Record<string, JobDoc> = {};
+    /*
+     * 阶段键优先取 YAML 里的原文：`pipeline.stages`（列表摘要）的 id 是页面自己的
+     * 稳定性标识，跟 YAML 的键不一定同名；`dependsOn` 认的是 YAML 键。
+     */
+    const resolvedStageKey = detail.stages[stage.id]
+      ? stage.id
+      : detail.stages[stageKey]
+        ? stageKey
+        : stageKey;
+    stageKeySeed[stage.name] = resolvedStageKey;
 
-    stage.jobs.forEach((job) => {
+    stage.jobs.forEach((job, position) => {
       const jobKey = slugifyId(job.id, slugifyId(job.name, 'job'));
       const jobYaml = detail.jobs[`${stage.id}/${job.id}`] ?? detail.jobs[`${stageKey}/${jobKey}`] ?? {};
+      const resolvedJobKey = detail.jobs[`${stage.id}/${job.id}`]
+        ? job.id
+        : detail.jobs[`${stageKey}/${jobKey}`]
+          ? jobKey
+          : jobKey;
+      jobKeySeed[`${stage.name}/${job.name}`] = resolvedJobKey;
+      jobOrderSeed[`${stage.name}/${job.name}`] = position;
       const pluginRef = str(jobYaml.plugin) ?? job.plugin;
       const { plugin, version: pluginVersion } = splitPluginRef(pluginRef);
       jobs[jobKey] = {
@@ -580,6 +653,9 @@ function createInitialState(pipeline: PipelineItem): DocState {
         ),
       ),
     ),
+    stageKeySeed,
+    jobKeySeed,
+    jobOrderSeed,
   };
 }
 
@@ -856,17 +932,33 @@ function applyChange(state: DocState, change: PipelineChangeItem, phase: 'before
   }
 }
 
+/**
+ * 插件标识的形态：大写标识符，可带 `@版本`。
+ *
+ * 用来挡掉变更记录里的**描述性写法**。v1「新增任务」那条的 `使用插件`
+ * 一旦源数据没写 plugin 就退化成「内置任务」「内置任务 · 脚本执行」，
+ * 这种值是给人看的说明，不是标识符 —— 直接写进 job.plugin 会把 YAML 里
+ * 读到的真实插件覆盖成占位文案，任务行上于是所有任务都显示成「内置任务」。
+ */
+const PLUGIN_IDENTIFIER_PATTERN = /^[A-Z][A-Z0-9_]*(@[^@]*)?$/;
+
 /** 把变更字段写到任务上 */
 function applyJobField(job: JobDoc, change: PipelineChangeItem, raw?: string): void {
   const yamlKey = FIELD_YAML_KEY[change.field ?? ''];
   if (!yamlKey || raw === undefined) return;
   const value = toYamlValue(change.field, raw);
   if (value === undefined) return;
-  if (yamlKey === 'image' || yamlKey === 'plugin') {
-    job[yamlKey] = String(value);
-  } else {
-    job[yamlKey] = Number(value);
+  if (yamlKey === 'plugin') {
+    const text = String(value);
+    if (!PLUGIN_IDENTIFIER_PATTERN.test(text)) return;
+    job.plugin = text;
+    return;
   }
+  if (yamlKey === 'image') {
+    job.image = String(value);
+    return;
+  }
+  job[yamlKey] = Number(value);
 }
 
 /** 任务文档：`plugin` 按 `IDENTIFIER@VERSION` 合成，与配置页写出的 YAML 同一形态 */

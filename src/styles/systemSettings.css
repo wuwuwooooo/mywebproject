@@ -107,6 +107,41 @@
   color: var(--pipe-text-secondary);
 }
 
+/* -------------------------- 创建方式多选 -------------------------- */
+
+/* 三项竖排、每项「名称 + 一句说明」：说明贴在同一行右侧而不是另起一行，
+   避免勾选框与说明句之间被拉开一截、看不出谁属于谁 */
+.system-settings__create-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.system-settings__create-kinds .ant-checkbox-wrapper {
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  font-size: var(--pipe-fs-secondary);
+}
+
+.system-settings__create-kinds .ant-checkbox {
+  margin-top: 2px;
+}
+
+.system-settings__create-kind-label {
+  color: var(--pipe-text-primary);
+}
+
+.system-settings__create-kind-desc {
+  margin-left: 10px;
+  color: var(--pipe-text-quaternary);
+}
+
+.system-settings__hint--danger {
+  color: var(--pipe-danger-text);
+}
+
 .system-settings__hint {
   margin: 8px 0 0;
   font-size: 12px;

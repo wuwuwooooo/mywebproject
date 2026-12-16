@@ -8,7 +8,7 @@ import {
 } from '../../data/mockPlugins';
 import { PluginIcon } from './PluginIcon';
 import { formatPluginActivityTime } from '../../utils/pluginUtils';
-import { formatUsernameLabel } from '../../utils/pluginPermissionUtils';
+import { formatUsernameLabel, resolvePluginCapabilities } from '../../utils/pluginPermissionUtils';
 import { PipeConfirm } from '../Shared/PipeConfirm';
 
 const ONLINE_CONFIRM = '上线后，编排流水线时可以添加该插件，确认上线？';
@@ -20,7 +20,8 @@ interface PluginListTableProps {
   onPaginationChange: (page: number, pageSize: number) => void;
   onToggleStatus?: (plugin: PluginItem) => void;
   onOpen?: (plugin: PluginItem) => void;
-  canManage?: (plugin: PluginItem) => boolean;
+  /** 能否进入详情：系统预置与企业自建都可进，差异体现在详情页内 */
+  canOpen?: (plugin: PluginItem) => boolean;
 }
 
 export function PluginListTable({
@@ -29,7 +30,7 @@ export function PluginListTable({
   onPaginationChange,
   onToggleStatus,
   onOpen,
-  canManage,
+  canOpen,
 }: PluginListTableProps) {
   const columns: ColumnsType<PluginItem> = [
     {
@@ -39,8 +40,15 @@ export function PluginListTable({
       render: (_, record) => (
         <div className="plugin-center__table-plugin">
           <PluginIcon color={record.iconColor} text={record.iconText} size="small" />
-          <div>
-            <div className="plugin-center__table-name">{record.name}</div>
+          <div className="plugin-center__table-plugin-text">
+            <div className="plugin-center__table-name-row">
+              <span className="plugin-center__table-name">{record.name}</span>
+              {record.isBuiltIn ? (
+                <span className="plugin-center__source-tag plugin-center__source-tag--preset">
+                  系统预置
+                </span>
+              ) : null}
+            </div>
             <div className="plugin-center__table-identifier">{record.identifier}</div>
           </div>
         </div>
@@ -67,7 +75,7 @@ export function PluginListTable({
       width: 110,
       render: (permission: PluginItem['permission']) => (
         <span
-          className={`plugin-center__permission-tag plugin-center__permission-tag--table${
+          className={`plugin-center__permission-tag${
             permission === 'private' ? ' plugin-center__permission-tag--private' : ''
           }`}
         >
@@ -114,14 +122,15 @@ export function PluginListTable({
       align: 'right',
       render: (_, record) => {
         const isOnline = record.status === 'online';
-        const manageable = canManage?.(record) ?? true;
+        const openable = canOpen?.(record) ?? true;
+        const toggleable = resolvePluginCapabilities(record).canToggleStatus;
         return (
           <div className="plugin-center__table-actions">
-            <Tooltip title={manageable ? undefined : '无管理权限'}>
+            <Tooltip title={openable ? undefined : '无管理权限'}>
               <Button
                 type="link"
                 size="small"
-                disabled={!manageable}
+                disabled={!openable}
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpen?.(record);
@@ -130,18 +139,18 @@ export function PluginListTable({
                 查看
               </Button>
             </Tooltip>
-            <Tooltip title={manageable ? undefined : '无管理权限'}>
+            <Tooltip title={toggleable ? undefined : '无管理权限'}>
               {/* 整行可点进详情，气泡确认框外面套一层 stopPropagation 的壳，避免点确认时误跳详情 */}
               <span onClick={(e) => e.stopPropagation()}>
                 <PipeConfirm
                   title={isOnline ? '下线该插件？' : '上线该插件？'}
                   description={isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM}
                   okText={isOnline ? '下线插件' : '上线插件'}
-                  disabled={!manageable}
+                  disabled={!toggleable}
                   placement="bottom"
                   onConfirm={() => onToggleStatus?.(record)}
                 >
-                  <Button type="link" size="small" danger={isOnline} disabled={!manageable}>
+                  <Button type="link" size="small" danger={isOnline} disabled={!toggleable}>
                     {isOnline ? '下线' : '上线'}
                   </Button>
                 </PipeConfirm>
@@ -157,16 +166,16 @@ export function PluginListTable({
     <Table<PluginItem>
       className="plugin-center__table"
       rowKey="id"
-      size="middle"
+      size="medium"
       columns={columns}
       dataSource={plugins}
       scroll={{ x: 1100 }}
       onRow={(record) => {
-        const manageable = canManage?.(record) ?? true;
+        const openable = canOpen?.(record) ?? true;
         return {
-          onClick: () => manageable && onOpen?.(record),
+          onClick: () => openable && onOpen?.(record),
           className: `plugin-center__table-row${
-            manageable ? '' : ' plugin-center__table-row--readonly'
+            openable ? '' : ' plugin-center__table-row--readonly'
           }`,
         };
       }}

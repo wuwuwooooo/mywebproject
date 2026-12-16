@@ -1,3 +1,4 @@
+import { parse } from 'yaml';
 import type { PipelineItem } from './mockPipelines';
 
 /** 变更类型 */
@@ -85,6 +86,47 @@ function shiftTime(base: string, days: number): string {
 }
 
 /**
+ * 从流水线 YAML 读出某个阶段声明的执行方式。
+ *
+ * 只认显式 `executionMode`；没写时按版本页 / 画布同一口径推断 ——
+ * 任务之间有 `dependsOn` 串联即串行，否则并行。阶段名在 YAML 里可能是键名，
+ * 也可能写在 `name` 字段上，两种都要认，否则读不到就退回默认值、把变更写反。
+ */
+function readLastStageMode(pipeline: PipelineItem, stageName?: string): 'serial' | 'parallel' {
+  if (!stageName || !pipeline.yamlContent) return 'serial';
+  let doc: Record<string, unknown> | null = null;
+  try {
+    doc = parse(pipeline.yamlContent) as Record<string, unknown> | null;
+  } catch {
+    return 'serial';
+  }
+  const rawStages = doc?.stages;
+  if (!rawStages || typeof rawStages !== 'object' || Array.isArray(rawStages)) return 'serial';
+
+  const entry = (Object.entries(rawStages as Record<string, unknown>) as [string, Record<string, unknown>][]).find(
+    ([key, value]) => value && typeof value === 'object' && (value.name === stageName || key === stageName),
+  );
+  if (!entry) return 'serial';
+
+  const stageDoc = entry[1];
+  if (stageDoc.executionMode === 'serial' || stageDoc.executionMode === 'parallel') {
+    return stageDoc.executionMode;
+  }
+  const jobs = stageDoc.jobs;
+  const hasDependsOn =
+    jobs && typeof jobs === 'object' && !Array.isArray(jobs)
+      ? Object.values(jobs as Record<string, unknown>).some(
+          (job) =>
+            job &&
+            typeof job === 'object' &&
+            Array.isArray((job as Record<string, unknown>).dependsOn) &&
+            ((job as Record<string, unknown>).dependsOn as unknown[]).length > 0,
+        )
+      : false;
+  return hasDependsOn ? 'serial' : 'parallel';
+}
+
+/**
  * 生成某条流水线的版本记录（仅原型演示用）。
  *
  * 版本的产生时机被刻意简化成「每次保存配置就留一条版本」——
@@ -111,6 +153,18 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
   const notifyRules = pipeline.advancedConfig?.notifyRules ?? [];
   const notifyFailId = notifyRules[0]?.id ?? `${prefix}-notify-1`;
   const notifySuccessId = notifyRules[1]?.id ?? `${prefix}-notify-2`;
+
+  /**
+   * 最后阶段当前（也就是最新版本）的执行方式。
+   *
+   * 版本变更必须和它对齐：v3 把最后阶段改成与当前不同的方向，v5 再改回来。
+   * 原来 v3 写死「串行 → 并行」且没有改回，于是当前版本恒为「并行」，
+   * 而配置页 / YAML 里基本都写着串行 —— 同一个阶段两个界面显示两种编排方式。
+   * 方向按真实值反推，流水线本来声明并行的也不会被凭空写成「串行改并行」。
+   */
+  const lastStageMode = readLastStageMode(pipeline, lastStage?.name);
+  const v3ModeAfter = lastStageMode === 'parallel' ? '串行' : '并行';
+  const v3ModeBefore = lastStageMode === 'parallel' ? '并行' : '串行';
 
   /** 创建版本：初始的每个阶段、每个任务都记为新增 */
   const createChanges: PipelineChangeItem[] = stages.length
@@ -215,6 +269,22 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
           before: '站内信',
           after: '站内信、飞书',
         },
+        /*
+         * v3 把最后一个阶段改成了另一种执行方式，这一版再改回当前的声明值。
+         *
+         * 没有这条变更，重放出的当前版本会停在 v3 改成的那个方向，
+         * 而配置页和 YAML 里写的是另一个 —— 同一个阶段在两个界面显示两种编排方式。
+         * 此前所有流水线的最后阶段都有这个问题，只是版本页只用来回看，没人对着核。
+         */
+        {
+          id: `${prefix}-v5-7`,
+          kind: 'modified',
+          objectType: '阶段',
+          target: lastStage?.name ?? '部署',
+          field: '执行方式',
+          before: v3ModeAfter,
+          after: v3ModeBefore,
+        },
       ],
     },
     {
@@ -285,8 +355,9 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
           objectType: '阶段',
           target: lastStage?.name ?? '部署',
           field: '执行方式',
-          before: '串行',
-          after: '并行',
+          /* 方向相对于「当前声明」反推，v5 会再改回 v3ModeBefore */
+          before: v3ModeBefore,
+          after: v3ModeAfter,
         },
         // 成功通知是 v3 才加进来的 —— 更早的版本里它根本不存在
         {
@@ -330,8 +401,23 @@ export function getPipelineVersions(pipeline: PipelineItem): PipelineVersionItem
           id: `${prefix}-v2-2`,
           kind: 'removed',
           objectType: '任务',
-          target: '清理构建缓存',
-          scope: `阶段「${firstStage?.name ?? '构建'}」`,
+          /*
+           * 删掉最后一个阶段的最后一个任务 —— 从真实任务里取，而不是写死一个名字。
+           *
+           * 原来这里写死「清理构建缓存」，而没有任何一条流水线有这个任务：
+           * 重放遇到「删除一个不存在的东西」时会按种子补回一个空壳来演删除，
+           * 结果每条流水线的 v1 都凭空多出一个「清理构建缓存」，
+           * 还把并行阶段的链路数抬高一档，把编排结构带歪。
+           *
+           * 取「最后阶段」而不取第一个阶段：第一个阶段往往是并行链路的演示载体，
+           * 删它末尾的任务会把那条链拆短、甚至只剩一条链，分框就消失了。
+           * 任务只有一个时不删 —— 那会把阶段删成空阶段。
+           */
+          target:
+            lastStage && lastStage.jobs.length > 1
+              ? lastStage.jobs[lastStage.jobs.length - 1]?.name
+              : secondJob,
+          scope: `阶段「${lastStage?.name ?? '部署'}」`,
           field: '使用插件',
           before: '内置任务 · 脚本执行',
         },

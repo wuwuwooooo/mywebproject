@@ -6,6 +6,8 @@ interface PluginDevFooterProps {
   onNavigate: (key: PluginDevMenuKey) => void;
   onSave: () => void;
   saveDisabled?: boolean;
+  /** 只读版本：只留「上一步 / 下一步」翻页，不留保存 */
+  saveHidden?: boolean;
   hideNavigate?: boolean;
 }
 
@@ -14,6 +16,7 @@ export function PluginDevFooter({
   onNavigate,
   onSave,
   saveDisabled,
+  saveHidden,
   hideNavigate,
 }: PluginDevFooterProps) {
   const index = PLUGIN_DEV_MENU_ORDER.indexOf(activeKey);
@@ -34,9 +37,11 @@ export function PluginDevFooter({
             </Button>
           </>
         )}
-        <Button type="primary" onClick={onSave} disabled={saveDisabled}>
-          保存
-        </Button>
+        {saveHidden ? null : (
+          <Button type="primary" onClick={onSave} disabled={saveDisabled}>
+            保存
+          </Button>
+        )}
       </div>
     </footer>
   );

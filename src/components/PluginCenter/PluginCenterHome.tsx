@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Pagination, message } from 'antd';
 import { PLUGINS, type PluginCategory, type PluginItem } from '../../data/mockPlugins';
 import type { PluginVersionItem } from '../../data/mockPluginVersions';
-import { createAiPendingDevConfig, savePluginDevConfig } from '../../data/mockPluginDevConfig';
-import { createDraftPluginForAiCreate } from '../../utils/aiPluginGenerator';
-import { canManagePlugin, formatUsernameLabel } from '../../utils/pluginPermissionUtils';
+import { canOpenPluginDetail, formatUsernameLabel, resolvePluginCapabilities } from '../../utils/pluginPermissionUtils';
 import { PluginCenterToolbar, type PluginViewMode } from './PluginCenterToolbar';
 import {
   PluginCreateModal,
@@ -16,6 +15,7 @@ import { PluginListTable } from './PluginListTable';
 import { PluginVersionManagement } from './PluginVersionManagement';
 import { getPipeAiPlugins, getPipeAiPluginBundle, subscribePipeAiAssets } from '../../data/pipeAiAssetRegistry';
 import type { PipeAiPluginEditRequest } from '../../data/pipeAiNavigation';
+import { buildPluginCopy } from '../../utils/pluginCopy';
 import '../../styles/pluginCenter.css';
 
 function nowDatetime() {
@@ -39,6 +39,7 @@ interface PluginCenterHomeProps {
 }
 
 export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginCenterHomeProps) {
+  const navigate = useNavigate();
   const [view, setView] = useState<PluginCenterView>({ type: 'list' });
   const [plugins, setPlugins] = useState<PluginItem[]>(PLUGINS);
   const [keyword, setKeyword] = useState('');
@@ -95,7 +96,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
 
   // 仅当前用户有管理权限的插件才可见，无管理权限的插件不在列表中出现
   const manageablePlugins = useMemo(
-    () => plugins.filter((p) => canManagePlugin(p)),
+    () => plugins.filter((p) => canOpenPluginDetail(p)),
     [plugins],
   );
 
@@ -134,7 +135,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
 
   /** 上下线可逆 → 确认已下沉到列表行按钮上的 PipeConfirm（弹窗只留权限拦截） */
   const handleToggleStatus = (plugin: PluginItem) => {
-    if (!canManagePlugin(plugin)) {
+    if (!resolvePluginCapabilities(plugin).canToggleStatus) {
       message.warning('没有该插件的管理权限');
       return;
     }
@@ -150,7 +151,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
   };
 
   const handleOpenPlugin = (plugin: PluginItem) => {
-    if (!canManagePlugin(plugin)) {
+    if (!canOpenPluginDetail(plugin)) {
       message.warning('没有该插件的管理权限，无法进入详情页进行管理');
       return;
     }
@@ -165,34 +166,29 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
     setView({ type: 'versions', pluginId: newPlugin.id });
   };
 
-  const handleAiCreateOpen = () => {
-    const newPlugin = createDraftPluginForAiCreate(
+  /**
+   * 复制插件：系统预置插件唯一的「改」的途径。
+   * 复制出来是企业自建、版本未发布、无引用，然后直接进副本详情继续配置。
+   */
+  const handleCopyPlugin = (source: PluginItem, sourceVersions: PluginVersionItem[]) => {
+    const { plugin: copy, versions } = buildPluginCopy(
+      source,
       plugins.map((p) => p.identifier),
-      'osc-admin',
+      sourceVersions,
     );
-    const versionId = `v-${newPlugin.id}-${Date.now()}`;
-    const version: PluginVersionItem = {
-      id: versionId,
-      pluginId: newPlugin.id,
-      version: '1.0.0',
-      description: 'AI 生成中…',
-      runtime: 'serverless',
-      status: 'unpublished',
-      updatedAt: nowDatetime(),
-      updatedBy: '当前用户',
-      pipelineRefCount: 0,
-      templateRefCount: 0,
-    };
-    savePluginDevConfig(createAiPendingDevConfig(versionId));
-    setPlugins((prev) => [newPlugin, ...prev]);
-    setView({
-      type: 'versions',
-      pluginId: newPlugin.id,
-      initialVersions: [version],
-      autoDevelopVersionId: versionId,
-      autoOpenAssistant: true,
-      aiCreateMode: true,
-    });
+    setPlugins((prev) => [copy, ...prev]);
+    setView({ type: 'versions', pluginId: copy.id, initialVersions: versions });
+    if (source.isBuiltIn) {
+      message.success(
+        `已复制为「${copy.name}」，副本为企业自建插件，可修改基础信息、版本内容与管理权限`,
+      );
+    } else {
+      message.success(`已复制为「${copy.name}」`);
+    }
+  };
+
+  const handleAiCreateOpen = () => {
+    navigate('/pipe-ai?action=create_plugin');
   };
 
   if (view.type === 'versions' && selectedPlugin) {
@@ -210,9 +206,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
         onPluginUpdate={(updated) => {
           setPlugins((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
         }}
-        onPluginCopy={(source) => {
-          message.info(`复制插件「${source.name}」（开发中）`);
-        }}
+        onPluginCopy={handleCopyPlugin}
       />
     );
   }
@@ -251,7 +245,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
               <PluginCardGrid
                 plugins={paginatedPlugins}
                 onOpen={handleOpenPlugin}
-                canManage={canManagePlugin}
+                canOpen={canOpenPluginDetail}
               />
               {filteredPlugins.length > pageSize && (
                 <div className="plugin-center__pagination">
@@ -284,7 +278,7 @@ export function PluginCenterHome({ editRequest, onEditRequestConsumed }: PluginC
               }}
               onToggleStatus={handleToggleStatus}
               onOpen={handleOpenPlugin}
-              canManage={canManagePlugin}
+              canOpen={canOpenPluginDetail}
             />
           )}
         </div>

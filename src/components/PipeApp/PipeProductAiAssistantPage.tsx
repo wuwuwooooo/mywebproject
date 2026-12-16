@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Button, Input, message, Modal } from 'antd';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Input, message, Modal, Select } from 'antd';
 import {
   BulbOutlined,
   CheckCircleOutlined,
@@ -11,6 +12,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { PLUGINS } from '../../data/mockPlugins';
+import { CODE_PROJECTS } from '../../data/mockCodeProjects';
 import { type PipelineItem } from '../../data/mockPipelines';
 import { PIPELINE_GROUPS } from '../../data/mockPipelineGroups';
 import {
@@ -444,6 +446,10 @@ function getExistingPluginIdentifiers(): string[] {
 }
 
 export function PipeProductAiAssistantPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedRepoId, setSelectedRepoId] = useState<string | undefined>();
+  const selectedRepoIdRef = useRef(selectedRepoId);
+  selectedRepoIdRef.current = selectedRepoId;
   const [conversations, setConversations] = useState<PipeAiConversationRecord[]>(() =>
     loadPipeAiConversations(CURRENT_USER.username),
   );
@@ -638,6 +644,9 @@ export function PipeProductAiAssistantPage() {
   const handleCreatePipeline = useCallback(
     async (prompt: string, groupId: string, slots?: PipeAiCollectedSlots) => {
       const groupName = PIPELINE_GROUPS.find((g) => g.id === groupId)?.name;
+      const codeProject = selectedRepoIdRef.current
+        ? CODE_PROJECTS.find((p) => p.id === selectedRepoIdRef.current)
+        : undefined;
       const workingId = createPipeProductMessageId();
       appendMessage({
         id: workingId,
@@ -649,17 +658,26 @@ export function PipeProductAiAssistantPage() {
       setProcessing(true);
 
       try {
-        const blueprint = await generatePipelineBlueprintAsync(prompt, (_idx, stepMsg) => {
-          setSession((prev) => ({
-            ...prev,
-            messages: prev.messages.map((m) => {
-              if (m.id !== workingId || m.role !== 'assistant') return m;
-              const steps = [...(m.steps ?? [])];
-              if (!steps.includes(stepMsg)) steps.push(stepMsg);
-              return { ...m, steps, content: stepMsg };
-            }),
-          }));
-        });
+        const blueprint = await generatePipelineBlueprintAsync(
+          prompt,
+          (_idx, stepMsg) => {
+            setSession((prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) => {
+                if (m.id !== workingId || m.role !== 'assistant') return m;
+                const steps = [...(m.steps ?? [])];
+                if (!steps.includes(stepMsg)) steps.push(stepMsg);
+                return { ...m, steps, content: stepMsg };
+              }),
+            }));
+          },
+          codeProject
+            ? {
+                codeProject,
+                codeProjectBranch: codeProject.defaultBranch,
+              }
+            : {},
+        );
 
         updateMessage(workingId, {
           kind: 'pipeline-create-preview',
@@ -1896,6 +1914,26 @@ export function PipeProductAiAssistantPage() {
     [appendMessage, handleDiagnoseIntent, startPipelineFollowUp, startPluginFollowUp, updateMessage],
   );
 
+  // 处理 URL action 参数：来自「AI 创建流水线」「AI 创建插件」按钮的跳转
+  useEffect(() => {
+    const action = searchParams.get('action');
+    if (!action || processing || messages.length > 1) return;
+
+    if (action === 'create_pipeline') {
+      setSession((prev) => ({ ...prev, draft: '创建一条流水线' }));
+      // 消费掉 action 参数，避免刷新页面时重复触发
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    } else if (action === 'create_plugin') {
+      setSession((prev) => ({ ...prev, draft: '创建一个插件' }));
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const handleSend = async () => {
     const trimmed = input.trim();
     if (!trimmed || processing) return;
@@ -2731,6 +2769,20 @@ export function PipeProductAiAssistantPage() {
               />
               <div className="plugin-ai-assistant__composer-bar">
                 <div className="plugin-ai-assistant__composer-tools">
+                  <Select
+                    className="pipe-product-ai-assistant__repo-select"
+                    placeholder="选择代码库（可选）"
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    value={selectedRepoId}
+                    onChange={(v) => setSelectedRepoId(v)}
+                    options={CODE_PROJECTS.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    }))}
+                    popupMatchSelectWidth={false}
+                  />
                   <span className="plugin-ai-assistant__composer-hint">{composerHint}</span>
                 </div>
                 <Button

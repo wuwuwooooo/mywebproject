@@ -30,7 +30,7 @@ import {
   type PipelineTemplateScope,
 } from '../../data/mockPipelineTemplates';
 import { listTemplatePipelineRefs } from '../../data/mockTemplatePipelineRefs';
-import { getTemplateCategoryName, setTemplateCategory } from '../../data/mockTaxonomies';
+import { getTemplateCategoryPath, setTemplateCategory } from '../../data/mockTaxonomies';
 import { createTemplateExportPayload, downloadTextFile } from '../../data/pipelineTemplateTransfer';
 import { TemplateDetailDrawer } from './TemplateDetailDrawer';
 import { TemplateEditModal, type TemplateEditValues } from './TemplateEditModal';
@@ -40,6 +40,9 @@ import { TemplatePipelineRefsDrawer } from './TemplatePipelineRefsDrawer';
 import '../../styles/templateManagement.css';
 
 type ScopeFilter = 'all' | PipelineTemplateScope;
+
+/** 页面作用域：product = 产品设置；space = 空间设置（企业/内置模板只读，只能建空间模板） */
+export type TemplatePageScope = 'product' | 'space';
 
 const SCOPE_FILTER_OPTIONS: { value: ScopeFilter; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -75,10 +78,15 @@ function nowText(): string {
  *    导出文件不携带权限；
  * 4. **停用不等于删除**：停用只关闭「同步到流水线」，查看、编辑、复制、删除照常。
  *
+ * 空间作用域（空间设置 → 模板管理）：
+ *   只显示空间权限的模板 + 企业/内置模板（只读）；创建模板时只能建空间权限，
+ *   仅当前空间可用；导入、导出、新建按钮在空间作用域下隐藏。
+ *
  * 列表状态用 useState 管理而非每次读常量：导入、复制、删除、编辑、启停都必须真实反映在表格上，
  * 只弹一句提示而不改数据，等于把操作演成假的。
  */
-export function TemplateManagement() {
+export function TemplateManagement({ pageScope = 'product' }: { pageScope?: TemplatePageScope } = {}) {
+  const isSpaceScope = pageScope === 'space';
   /* 模板列表：导入 / 复制 / 删除 / 编辑 / 启停都会改它，因此必须是 state */
   const [templates, setTemplates] = useState<PipelineTemplate[]>(() => [...PIPELINE_TEMPLATES]);
   const [keyword, setKeyword] = useState('');
@@ -156,8 +164,20 @@ export function TemplateManagement() {
     setSelectedRowKeys([]);
   };
 
+  /**
+   * 空间设置下企业权限 / 内置模板只读：维护入口在产品设置。
+   * 权限字段（permission）就是「级别」：enterprise = 企业级，space = 空间级。
+   * 产品内置模板（scope=builtin）权限也恒为 enterprise，一并只读。
+   */
+  const isReadOnlyTemplate = (record: PipelineTemplate) =>
+    isSpaceScope && record.permission === 'enterprise';
+
   /** 启用 / 停用开关 */
   const handleToggleEnabled = (record: PipelineTemplate, nextEnabled: boolean) => {
+    if (isReadOnlyTemplate(record)) {
+      message.info(`「${record.name}」是企业级模板，由企业管理员在产品设置 → 模板管理中维护`);
+      return;
+    }
     patchTemplate({ ...record, enabled: nextEnabled, updatedAt: nowText() });
     message.success(
       nextEnabled ? `已启用模板「${record.name}」` : `已停用模板「${record.name}」`,
@@ -213,6 +233,10 @@ export function TemplateManagement() {
 
   /** 删除：双重保险（输入模板名才解锁），后果讲清对引用方的影响 */
   const handleDelete = (record: PipelineTemplate) => {
+    if (isReadOnlyTemplate(record)) {
+      message.info(`「${record.name}」是企业级模板，由企业管理员在产品设置 → 模板管理中维护`);
+      return;
+    }
     setPendingDelete(record);
   };
 
@@ -260,8 +284,26 @@ export function TemplateManagement() {
       }
       setSyncTemplate(record);
     }
-    if (key === 'copy') handleCopy(record);
+    if (key === 'copy') {
+      if (isReadOnlyTemplate(record)) {
+        message.info(`「${record.name}」是企业级模板，由企业管理员在产品设置 → 模板管理中维护`);
+        return;
+      }
+      handleCopy(record);
+    }
     if (key === 'delete') handleDelete(record);
+  };
+
+  /** 点模板名看详情——企业级模板在空间侧也允许查看，只是不能改 */
+  const openDetail = (record: PipelineTemplate) => setDetailTemplate(record);
+
+  /** 空间侧编辑入口：企业级模板只读 */
+  const openEdit = (record: PipelineTemplate) => {
+    if (isReadOnlyTemplate(record)) {
+      message.info(`「${record.name}」是企业级模板，由企业管理员在产品设置 → 模板管理中维护`);
+      return;
+    }
+    setEditingTemplate(record);
   };
 
   const columns: ColumnsType<PipelineTemplate> = [
@@ -276,7 +318,7 @@ export function TemplateManagement() {
             <span
               className="template-management__name"
               title={record.name}
-              onClick={() => setDetailTemplate(record)}
+              onClick={() => openDetail(record)}
             >
               {record.name}
             </span>
@@ -294,13 +336,15 @@ export function TemplateManagement() {
     {
       title: '模板分类',
       key: 'category',
-      width: 120,
+      /* 两级路径（语言模板 / Java）比单级名字长，列宽相应放宽，不做省略号截断 */
+      width: 160,
       render: (_, record) => {
-        const name = getTemplateCategoryName(record.id);
-        return name === '未分类' ? (
-          <span className="template-management__muted">{name}</span>
+        /* 两级分类展示完整路径：只显示「Java」看不出它属于语言模板还是场景模板 */
+        const path = getTemplateCategoryPath(record.id);
+        return path === '未分类' ? (
+          <span className="template-management__muted">{path}</span>
         ) : (
-          <span className="template-management__category">{name}</span>
+          <span className="template-management__category">{path}</span>
         );
       },
     },
@@ -329,16 +373,25 @@ export function TemplateManagement() {
       fixed: 'right',
       render: (_, record) => (
         <div className="template-management__actions">
-          <Tooltip title={record.enabled ? '点击停用' : '点击启用'}>
-            <Switch
-              size="small"
-              checked={record.enabled}
-              onChange={(checked) => handleToggleEnabled(record, checked)}
-            />
-          </Tooltip>
-          <Button type="link" size="small" onClick={() => setEditingTemplate(record)}>
-            编辑
-          </Button>
+          {/* 空间侧企业模板只读 */}
+          {isSpaceScope && record.permission === 'enterprise' ? (
+            <Tooltip title="企业级模板由企业管理员在产品设置 → 模板管理中维护">
+              <span className="template-management__muted">只读</span>
+            </Tooltip>
+          ) : (
+            <>
+              <Tooltip title={record.enabled ? '点击停用' : '点击启用'}>
+                <Switch
+                  size="small"
+                  checked={record.enabled}
+                  onChange={(checked) => handleToggleEnabled(record, checked)}
+                />
+              </Tooltip>
+              <Button type="link" size="small" onClick={() => openEdit(record)}>
+                编辑
+              </Button>
+            </>
+          )}
           <Dropdown
             trigger={['click']}
             placement="bottomRight"
@@ -364,7 +417,9 @@ export function TemplateManagement() {
           <div className="template-management__title-row">
             <h2 className="template-management__title">
               模板管理
-              <Tooltip title="模板承载四部分：模板信息、预置编排（阶段与任务）、模板下发的公共配置（定时/webhook/构建设置）、全局参数定义。系统预置模板不支持导出、也不可被覆盖；停用的模板不能再同步到流水线。">
+              <Tooltip title={isSpaceScope
+                ? '本页是当前空间的模板管理：企业级模板由企业管理员统一维护，这里只读；空间模板由本空间管理员维护，仅当前空间可用。新建模板时只能建空间权限的模板。'
+                : '模板承载四部分：模板信息、预置编排（阶段与任务）、模板下发的公共配置（定时/webhook/构建设置）、全局参数定义。系统预置模板不支持导出、也不可被覆盖；停用的模板不能再同步到流水线。'}>
                 <InfoCircleOutlined className="template-management__title-tip" />
               </Tooltip>
             </h2>
@@ -409,21 +464,30 @@ export function TemplateManagement() {
 
           <div className="template-management__actions-bar">
             {/*
-              新建与导入合成一个按钮：主按钮「新建模板」从 0 开始新建，
-              箭头下拉里放「导入模板」这个次入口 —— 两者是「新建一条模板」的两种来路。
+              空间侧：只保留「新建模板」主按钮，新建落空间权限；
+              导入模板落企业权限，导出/批量导出针对企业自建模板，空间侧都不开放。
             */}
-            <Dropdown.Button
-              type="primary"
-              onClick={() => message.info('新建模板（仅原型）')}
-              menu={{
-                items: [{ key: 'import', label: '导入模板', icon: <ImportOutlined /> }],
-                onClick: ({ key }) => {
-                  if (key === 'import') setImportOpen(true);
-                },
-              }}
-            >
-              新建模板
-            </Dropdown.Button>
+            {isSpaceScope ? (
+              <Button
+                type="primary"
+                onClick={() => message.info('新建模板（仅原型）')}
+              >
+                新建模板
+              </Button>
+            ) : (
+              <Dropdown.Button
+                type="primary"
+                onClick={() => message.info('新建模板（仅原型）')}
+                menu={{
+                  items: [{ key: 'import', label: '导入模板', icon: <ImportOutlined /> }],
+                  onClick: ({ key }) => {
+                    if (key === 'import') setImportOpen(true);
+                  },
+                }}
+              >
+                新建模板
+              </Dropdown.Button>
+            )}
           </div>
         </div>
 

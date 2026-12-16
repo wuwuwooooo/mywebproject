@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Dropdown,
@@ -23,13 +23,21 @@ import dayjs from 'dayjs';
 import {
   HOST_ENVIRONMENT_LABEL,
   HOST_ENVIRONMENT_OPTIONS,
+  HOST_RUNTIME_LABEL,
+  HOST_RUNTIME_TONE,
   HOSTS,
   UNASSIGNED_GROUP_ID,
   groupSubtreeIds,
+  hostScope,
+  isGroupVisibleInSpace,
   type Host,
   type HostEnvironment,
   type HostGroup,
+  type HostOperationType,
+  type HostRuntimeState,
 } from '../../data/mockHosts';
+import { SPACE_SETTINGS_SPACE_KEY } from '../../data/spaceSettingsNav';
+import { CURRENT_USER } from '../../data/mockCurrentUser';
 import { PIPELINE_GROUP_TREE } from '../../data/mockPipelineGroups';
 import { buildHostGroupTasks, buildHostTasks } from '../../data/mockHostGroupTasks';
 import { hostCategoryApi } from '../../data/mockTaxonomies';
@@ -47,6 +55,9 @@ import { HostGroupTasksDrawer } from './HostGroupTasksDrawer';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
 import { HostGroupNav } from './HostGroupNav';
 import '../../styles/hostManagement.css';
+
+/** 页面作用域：product = 产品设置（企业/空间主机都可维护）；space = 空间设置（企业主机只读，空间主机可维护） */
+export type HostPageScope = 'product' | 'space';
 
 /** 环境标签：生产用警示橙（发布要小心）、准生产主色、测试中性灰，一列三档不堆色 */
 const ENV_TAG_CLASS: Record<HostEnvironment, string> = {
@@ -77,6 +88,17 @@ function nowText(): string {
 }
 
 /**
+ * 中间态 → 操作类型：留痕记的是「下发了什么指令」，
+ * 而中间态（reconnecting / restarting / shutting_down）本身就指明了指令种类。
+ * 重连没有专属中间态名，因此单独映射；这个映射只此一处，别在调用点各写一份三元表达式。
+ */
+function opTypeOf(pending: HostRuntimeState): HostOperationType {
+  if (pending === 'restarting') return 'restart';
+  if (pending === 'shutting_down') return 'shutdown';
+  return 'reconnect';
+}
+
+/**
  * 主机管理（产品设置 → 资源管理 → 主机管理）
  *
  * 定位：主机 = 承载流水线任务的执行节点。本页负责按分组看清有哪些节点、
@@ -97,14 +119,34 @@ function nowText(): string {
  * 区别只有左栏——主机有成建制的**分组**，因此保留 232 宽的分组导航（与流水线列表的分组侧栏同一口径），
  * 分组的主机数由清单实时派生，分组本身可新建 / 重命名 / 删除，删除分组时组内主机回落到「未分配主机组」。
  *
- * 分组数据与「系统设置 → 分类与标签 → 主机分类」是**同一份字典**：这里的新建/改名/删除都走字典的写接口，
+ * 分组数据与「系统设置 → 分类管理 → 主机分类」是**同一份字典**：这里的新建/改名/删除都走字典的写接口，
  * 不做本地副本，否则会和分类页各说一套。
+ *
+ * 空间作用域（空间设置 → 主机管理）：
+ *   分组分企业 / 空间两级：企业分组仅当配置了流水线分组授权（= 与本空间关联）才可见，
+ *   空间分组一律可见。企业分组下的主机只读（可查看详情与任务，不可纳管/编辑/删除/下发管理动作），
+ *   空间分组下的主机由空间管理员维护（可纳管/编辑/删除）。
  */
-export function HostManagement() {
+export function HostManagement({ pageScope = 'product' }: { pageScope?: HostPageScope } = {}) {
+  const isSpaceScope = pageScope === 'space';
   /* 主机与分组都是会变的：纳管 / 删除主机、增删改分组都要真实反映在界面上 */
   const [hosts, setHosts] = useState<Host[]>(() => [...HOSTS]);
   /* 分组直接订阅主机分类字典：分类页改了名字，这里的侧栏立刻跟着变 */
-  const groups = useHostGroups();
+  const allGroups = useHostGroups();
+
+  /* 空间作用域：只显示「当前空间的分组 + 分配给本空间的企业分组」。
+     企业分组仅当配置了流水线分组授权（= 与本空间关联）才可见，余下全隐藏。 */
+  const groups = useMemo(
+    () =>
+      isSpaceScope
+        ? allGroups.filter((group) => isGroupVisibleInSpace(group, SPACE_SETTINGS_SPACE_KEY))
+        : allGroups,
+    [allGroups, isSpaceScope],
+  );
+
+  /** 某台主机在空间作用域下是否只读：企业级主机只读，空间级主机可维护 */
+  const isHostReadOnly = (host: Host): boolean =>
+    isSpaceScope && hostScope(host, allGroups) !== 'space';
 
   const [selectedGroupId, setSelectedGroupId] = useState('all');
   const [groupSearch, setGroupSearch] = useState('');
@@ -127,6 +169,20 @@ export function HostManagement() {
   const [tasksHost, setTasksHost] = useState<Host | null>(null);
   /** Web 终端：独立容器（沉浸式会话，不塞进配置抽屉） */
   const [terminalHost, setTerminalHost] = useState<Host | null>(null);
+
+  /**
+   * 管理动作的定时器集合：页面卸载时统一清掉。
+   * 不清的话，用户在这一页点完「重启」立刻离开，定时器仍会跑一次 setHosts ——
+   * 组件已卸载，属于无意义的状态写入（真实环境还可能把已删除的主机又写回列表）。
+   */
+  const timersRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   /* 主机分组弹窗 / 抽屉：新建（顶层）× 新建子分组 × 编辑 × 移动 × 权限 × 任务 */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -155,13 +211,15 @@ export function HostManagement() {
   const filteredHosts = useMemo(() => {
     const query = keyword.trim().toLowerCase();
     return hosts.filter((host) => {
+      /* 空间作用域：只显示可见分组下的主机（企业分组有授权才可见，空间分组一律可见） */
+      if (isSpaceScope && !groups.some((group) => group.id === host.groupId)) return false;
       if (selectedGroupIds && !selectedGroupIds.includes(host.groupId)) return false;
       if (environmentFilter && host.environment !== environmentFilter) return false;
       if (!query) return true;
       /* 搜索按名称 + 主机 ID：IP 型主机名的 ID 记不住，两个字段一起搜才好用 */
       return host.name.toLowerCase().includes(query) || host.id.toLowerCase().includes(query);
     });
-  }, [hosts, keyword, selectedGroupIds, environmentFilter]);
+  }, [hosts, keyword, selectedGroupIds, environmentFilter, groups, isSpaceScope]);
 
   /** 已勾选的主机（从全量里取，切换分组 / 筛选不会让已选条目消失） */
   const selectedHosts = useMemo(
@@ -306,6 +364,8 @@ export function HostManagement() {
   const handleHostMenuClick = (record: Host, key: string) => {
     if (key === 'config') setDetailHost(record);
     if (key === 'tasks') setTasksHost(record);
+    /* 空间侧企业主机只读：编辑与删除不给入口 */
+    if (isHostReadOnly(record)) return;
     if (key === 'edit') setEditingHost(record);
     if (key === 'delete') confirmDeleteHosts([record]);
   };
@@ -332,27 +392,119 @@ export function HostManagement() {
     setEditingHost(null);
   };
 
-  /** 重连：只在离线时有意义；在线主机重连等于重建一次握手，也允许（agent 卡死时用） */
+  /**
+   * 管理状态流转（重连 / 重启 / 关机共用一个入口）。
+   *
+   * 原型里用定时器把「中间态 → 终态」走完，而不是只弹一条消息就结束：
+   *   · 中间态的作用是**禁用所有管理动作**，真实场景下用户点完会盯着按钮想知道「到底动了没有」，
+   *     没有中间态就必然连点，下发互斥指令；
+   *   · 终态必须落到数据上（在线 / 已关机），否则下一次打开抽屉看到的还是旧状态，
+   *     用户会以为操作没生效——这正是上一版「假动作」的问题。
+   *
+   * 定时器统一在页面卸载时清掉：抽屉关掉时组件还在，但主机可能已被删除，
+   * 留着定时器会拿着已失效的 id 去 setHosts。
+   */
+  const runHostOperation = (
+    target: Host,
+    options: {
+      /** 指令执行中的中间态 */
+      pending: HostRuntimeState;
+      /** 执行完成后的终态 */
+      settled: HostRuntimeState;
+      /** 中间态持续时长（ms）：重启比关机慢，重连最快 */
+      duration: number;
+      /** 完成提示 */
+      done: string;
+    },
+  ) => {
+    /* 先落中间态 + 留痕：留痕记的是「谁在这一刻下发了什么」，与结果无关 */
+    setHosts((prev) =>
+      prev.map((host) =>
+        host.id === target.id
+          ? {
+              ...host,
+              state: options.pending,
+              updatedAt: nowText(),
+              lastOperation: {
+                type: opTypeOf(options.pending),
+                at: nowText(),
+                operator: CURRENT_USER.name,
+              },
+            }
+          : host,
+      ),
+    );
+    /* 抽屉开着的话，它读的是同一个 host 对象快照，需要让页面把新的那台重新塞进去 */
+    setDetailHost((prev) => (prev && prev.id === target.id ? { ...prev, state: options.pending } : prev));
+
+    const timer = window.setTimeout(() => {
+      setHosts((prev) =>
+        prev.map((host) =>
+          host.id === target.id
+            ? {
+                ...host,
+                state: options.settled,
+                updatedAt: nowText(),
+                /* 关机/重启会把跑着的任务中断：终态下负载清零，负载条不能还挂着旧占用 */
+                runningTasks:
+                  options.settled === 'online' ? host.runningTasks : 0,
+              }
+            : host,
+        ),
+      );
+      setDetailHost((prev) =>
+        prev && prev.id === target.id
+          ? { ...prev, state: options.settled }
+          : prev,
+      );
+      message.success(options.done);
+      timersRef.current.delete(timer);
+    }, options.duration);
+
+    timersRef.current.add(timer);
+  };
+
+  /**
+   * 「重连」：离线 / 已关机的主机都能试。
+   * 区别只体现在结果可靠性上 —— 已关机的主机 agent 根本不在，重连大概率还是失败，
+   * 所以文案不承诺「一定连上」，只说「尝试」。
+   */
   const handleReconnect = (target: Host) => {
+    const restartable = target.state === 'stopped';
     Modal.confirm({
-      title: target.state === 'online' ? `重连「${target.name}」` : `尝试重连「${target.name}」？`,
+      title: restartable ? `尝试重连「${target.name}」？` : `重连「${target.name}」`,
       icon: <ExclamationCircleFilled style={{ color: 'var(--pipe-warning)' }} />,
       content: (
         <div className="host-management__delete-content">
           <p className="host-management__delete-lead">
-            {target.state === 'online'
-              ? '重连会重建与 agent 的握手，不会重启主机也不会打断正在跑的任务；agent 卡死时用它。'
-              : `主机自 ${target.updatedAt} 起没有心跳。重连会尝试重新唤起 agent；成功后自动回到调度池。`}
+            {restartable
+              ? '这台主机已由平台关机断电，agent 不在运行，远程重连通常无法成功；需要人工或带外管理开机。'
+              : target.state === 'online'
+                ? '重连会重建与 agent 的握手，不会重启主机也不会打断正在跑的任务；agent 卡死时用它。'
+                : `主机自 ${target.updatedAt} 起没有心跳。重连会尝试重新唤起 agent；成功后自动回到调度池。`}
           </p>
         </div>
       ),
       okText: '重连',
       cancelText: '取消',
-      onOk: () => message.success(`已向「${target.name}」下发重连指令`),
+      onOk: () =>
+        runHostOperation(target, {
+          pending: 'reconnecting',
+          settled: 'online',
+          duration: 900,
+          done: `「${target.name}」已恢复连接`,
+        }),
     });
   };
 
-  /** 重启 / 关机：会把运行中的任务打断，且是从平台下发的不可逆动作 → 重确认 + 讲清后果 */
+  /**
+   * 重启 / 关机：都会打断运行中的任务，且是从平台下发的远端动作 → 重确认 + 讲清后果。
+   *
+   * 重启的终态是**在线**（主机重启完 agent 自己会回来）；
+   * 关机的终态是**已关机**（平台唤不醒，只能人工开机）——
+   * 这两条差别就是当初把 `online: boolean` 换成状态机的原因：
+   * 都写「离线」的话，用户会对着一台已关机的机器反复点重连。
+   */
   const handlePowerAction = (target: Host, action: 'restart' | 'shutdown') => {
     const isRestart = action === 'restart';
     Modal.confirm({
@@ -381,9 +533,13 @@ export function HostManagement() {
       okType: isRestart ? 'primary' : 'danger',
       cancelText: '取消',
       onOk: () =>
-        message.success(
-          isRestart ? `已向「${target.name}」下发重启指令` : `已向「${target.name}」下发关机指令`,
-        ),
+        runHostOperation(target, {
+          pending: isRestart ? 'restarting' : 'shutting_down',
+          settled: isRestart ? 'online' : 'stopped',
+          /* 重启比关机慢：真实环境要等系统起来 + agent 重连，这里用不同时长把节奏做出来 */
+          duration: isRestart ? 3200 : 2400,
+          done: isRestart ? `「${target.name}」已重启完成` : `「${target.name}」已关机`,
+        }),
     });
   };
 
@@ -427,11 +583,13 @@ export function HostManagement() {
       const created = hostCategoryApi.create(values.name, values.description, {
         parentId: parentGroup?.id,
         pipelineGroupIds: values.pipelineGroupIds ?? parentGroup?.pipelineGroupIds ?? [],
+        /* 子分组继承父组级别；空间设置下只能建空间分组；产品设置下按用户选的级别 */
+        scope: values.scope,
       });
       message.success(
         parentGroup
           ? `已在「${parentGroup.name}」下新建子分组「${values.name}」`
-          : `已新建分组「${values.name}」，同时写入「分类与标签」的主机分类`,
+          : `已新建分组「${values.name}」，同时写入「分类管理」的主机分类`,
       );
       /* 新建的分组直接切过去：用户刚建完，下一步就是往里面放主机 */
       if (created) setSelectedGroupId(created.id);
@@ -539,18 +697,14 @@ export function HostManagement() {
     },
     {
       title: '状态',
-      dataIndex: 'online',
-      width: 90,
-      render: (online: boolean) => (
+      dataIndex: 'state',
+      width: 96,
+      render: (_: unknown, record) => (
         <span
-          className={`host-management__status-tag${
-            online
-              ? ' host-management__status-tag--online'
-              : ' host-management__status-tag--offline'
-          }`}
+          className={`host-management__status-tag host-management__status-tag--${HOST_RUNTIME_TONE[record.state]}`}
         >
           <span className="host-management__status-dot" />
-          {online ? '在线' : '离线'}
+          {HOST_RUNTIME_LABEL[record.state]}
         </span>
       ),
     },
@@ -624,19 +778,25 @@ export function HostManagement() {
           <Button type="link" size="small" onClick={() => setDetailHost(record)}>
             配置
           </Button>
-          <Dropdown
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{
-              items: buildHostMenuItems(),
-              onClick: ({ key, domEvent }) => {
-                domEvent.stopPropagation();
-                handleHostMenuClick(record, key);
-              },
-            }}
-          >
-            <Button type="text" size="small" icon={<MoreOutlined />} aria-label="更多操作" />
-          </Dropdown>
+          {isHostReadOnly(record) ? (
+            <Tooltip title="企业主机由企业管理员在产品设置 → 主机管理中维护，空间侧只读">
+              <span className="host-management__muted">只读</span>
+            </Tooltip>
+          ) : (
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              menu={{
+                items: buildHostMenuItems(),
+                onClick: ({ key, domEvent }) => {
+                  domEvent.stopPropagation();
+                  handleHostMenuClick(record, key);
+                },
+              }}
+            >
+              <Button type="text" size="small" icon={<MoreOutlined />} aria-label="更多操作" />
+            </Dropdown>
+          )}
         </div>
       ),
     },
@@ -649,6 +809,7 @@ export function HostManagement() {
         hosts={hosts}
         selectedGroupId={selectedGroupId}
         searchText={groupSearch}
+        pageScope={pageScope}
         onCreateGroup={openCreateGroup}
         onEditGroup={openEditGroup}
         onCreateChildGroup={openCreateChildGroup}
@@ -668,7 +829,9 @@ export function HostManagement() {
           <div className="host-management__title-row">
             <h2 className="host-management__title">
               {pageTitle}
-              <Tooltip title="主机经 agent 纳管后进入平台调度池：按主机组归属、按环境隔离，任务由资源池策略派发到具体节点。离线主机不参与调度，「最近更新时间」即最后一次心跳时间。">
+              <Tooltip title={isSpaceScope
+                ? '本页是当前空间的主机视图：企业主机只读，由企业管理员在产品设置 → 主机管理中维护；空间主机由本空间管理员维护，可纳管、编辑、删除。'
+                : '主机经 agent 纳管后进入平台调度池：按主机组归属、按环境隔离，任务由资源池策略派发到具体节点。离线主机不参与调度，「最近更新时间」即最后一次心跳时间。'}>
                 <InfoCircleOutlined className="host-management__title-tip" />
               </Tooltip>
             </h2>
@@ -707,6 +870,7 @@ export function HostManagement() {
           </div>
 
           <div className="host-management__actions-bar">
+            {/* 添加主机在空间作用域保留：空间主机由空间管理员纳管 */}
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setAddHostOpen(true)}>
               添加主机
             </Button>
@@ -740,6 +904,9 @@ export function HostManagement() {
           rowSelection={{
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),
+            /* 空间作用域下企业主机只读，不给勾选 */
+            getCheckboxProps: (record) =>
+              isHostReadOnly(record) ? ({ disabled: true } as const) : ({} as const),
           }}
           locale={{
             emptyText: (
@@ -773,11 +940,27 @@ export function HostManagement() {
 
       <HostDetailDrawer
         host={detailHost}
+        readOnly={detailHost ? isHostReadOnly(detailHost) : false}
         onClose={() => setDetailHost(null)}
         onReconnect={handleReconnect}
         onRestart={(target) => handlePowerAction(target, 'restart')}
         onShutdown={(target) => handlePowerAction(target, 'shutdown')}
         onOpenTerminal={(target) => {
+          /* 开终端是「进到机器里去了」的高危入口，必须留痕：事后查「谁上过这台生产机」靠这条 */
+          setHosts((prev) =>
+            prev.map((host) =>
+              host.id === target.id
+                ? {
+                    ...host,
+                    lastOperation: {
+                      type: 'terminal' as HostOperationType,
+                      at: nowText(),
+                      operator: CURRENT_USER.name,
+                    },
+                  }
+                : host,
+            ),
+          );
           /* 从配置抽屉拉起终端：先把配置收掉，避免两个容器叠着抢焦点 */
           setDetailHost(null);
           setTerminalHost(target);
@@ -805,6 +988,7 @@ export function HostManagement() {
 
       <AddHostModal
         open={addHostOpen}
+        pageScope={pageScope}
         onCancel={() => setAddHostOpen(false)}
         onSubmit={handleAddHost}
       />
@@ -819,6 +1003,7 @@ export function HostManagement() {
           .filter((group) => group.id !== editingGroup?.id)
           .map((group) => group.name)}
         pipelineGroupOptions={pipelineGroupSelectOptions}
+        pageScope={pageScope}
         onCancel={() => {
           setGroupModalOpen(false);
           setEditingGroup(null);
@@ -832,6 +1017,7 @@ export function HostManagement() {
         open={movingGroup != null}
         group={movingGroup}
         groups={groups}
+        pageScope={pageScope}
         onCancel={() => setMovingGroup(null)}
         onSubmit={handleMoveGroup}
       />

@@ -1,15 +1,21 @@
 import type { ComponentType } from 'react';
-import { ControlOutlined, KeyOutlined } from '@ant-design/icons';
+import {
+  BuildOutlined,
+  ControlOutlined,
+  DesktopOutlined,
+  KeyOutlined,
+  TagOutlined,
+} from '@ant-design/icons';
 
 /**
  * 空间设置菜单。
  *
- * 只有两项：空间级资源就这两类需要空间管理员自己维护——
- *   参数管理  空间内共享的自定义参数；
- *   凭证管理  归属本空间的空间凭证（产品设置里只能建个人与企业，空间凭证必须在这儿建）。
- * 分组密级管理不在这里，迁出到流水线页。
+ * 五项与产品设置下的口径一致，差别只在空间作用域：
+ *   - 只显示当前所属空间的内容；
+ *   - 企业级数据只读（不可编辑/不可删除）；
+ *   - 创建时只能新建空间级别的资源，仅当前空间可用。
  */
-export type SpaceSettingsMenuKey = 'config' | 'credential';
+export type SpaceSettingsMenuKey = 'config' | 'credential' | 'template' | 'host' | 'pipeline-tag';
 
 export interface SpaceSettingsMenuItem {
   key: SpaceSettingsMenuKey;
@@ -17,10 +23,13 @@ export interface SpaceSettingsMenuItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-/** 空间设置菜单（企业管理员维护空间级资源） */
+/** 空间设置菜单 */
 export const SPACE_SETTINGS_MENU_ITEMS: SpaceSettingsMenuItem[] = [
   { key: 'config', label: '参数管理', icon: ControlOutlined },
   { key: 'credential', label: '凭证管理', icon: KeyOutlined },
+  { key: 'template', label: '模板管理', icon: BuildOutlined },
+  { key: 'host', label: '主机管理', icon: DesktopOutlined },
+  { key: 'pipeline-tag', label: '流水线标签', icon: TagOutlined },
 ];
 
 /**

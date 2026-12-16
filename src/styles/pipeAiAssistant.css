@@ -572,6 +572,31 @@
   border-top: 0;
 }
 
+.pipe-product-ai-assistant .plugin-ai-assistant__composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pipe-product-ai-assistant .pipe-product-ai-assistant__repo-select.ant-select {
+  flex-shrink: 0;
+  width: 180px;
+}
+
+.pipe-product-ai-assistant .pipe-product-ai-assistant__repo-select.ant-select .ant-select-selector {
+  font-size: 12px;
+  line-height: 26px;
+  padding: 0 8px;
+  border-color: var(--dsh-border-form);
+  border-radius: var(--dsh-radius-sm);
+}
+
+.pipe-product-ai-assistant .pipe-product-ai-assistant__repo-select.ant-select .ant-select-selection-placeholder {
+  color: var(--dsh-label-caption);
+}
+
 .pipe-product-ai-assistant .plugin-ai-assistant__composer-hint {
   overflow: hidden;
   font-size: 12px;

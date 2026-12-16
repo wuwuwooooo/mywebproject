@@ -1,199 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Button, Tooltip, message } from 'antd';
+import { RobotOutlined, EditOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { saveAiModelConfig, useAiModelConfig } from '../../utils/aiModelStore';
 import {
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Row,
-  Col,
-  Space,
-  message,
-} from 'antd';
-import { RobotOutlined } from '@ant-design/icons';
-import type { AiModelConfigState } from '../../data/mockAiModelConfig';
-import {
-  resolveGeneralConnection,
-  resolveEmbeddingConnection,
-  validateGeneralModel,
-  validateEmbeddingModel,
-  loadAiModelConfig,
-  saveAiModelConfig,
-  setSessionKeys,
-  formatAiModelConfigError,
-} from '../../utils/aiModelStore';
-import { testAiModelConnection, testEmbeddingModelConnection } from '../../utils/aiModelClient';
+  AiModelConfigEditModal,
+  type AiModelConfigSubmitPayload,
+} from './AiModelConfigEditModal';
 import '../../styles/aiModelConfig.css';
 
-/** 密钥输入：不回显、已配置后仅显示状态、修改需重新输入 */
-function SecretKeyField({
-  value,
-  configured,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  configured: boolean;
-  onChange: (value: string) => void;
-  placeholder?: string;
-}) {
-  const [editing, setEditing] = useState(value.length > 0);
-
-  if (!editing && configured) {
-    return (
-      <div className="secret-key secret-key--set">
-        <span className="secret-key__chip">
-          <LockIcon />
-          已配置
-        </span>
-        <Button
-          type="link"
-          size="small"
-          onClick={() => {
-            setEditing(true);
-            onChange('');
-          }}
-        >
-          重新输入
-        </Button>
-        <span className="secret-key__hint">密钥由平台后端加密存储，前端不展示明文</span>
-      </div>
-    );
-  }
-
-  return (
-    <Input.Password
-      value={value}
-      placeholder={placeholder ?? '请输入 API Key 或 Access Token'}
-      visibilityToggle={false}
-      onChange={(event) => {
-        onChange(event.target.value);
-        if (!editing) setEditing(true);
-      }}
-    />
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" style={{ marginRight: 4 }}>
-      <path
-        d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm3 8H9V7a3 3 0 0 1 6 0v3Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
+/**
+ * AI 模型配置（产品配置 → 系统设置 → AI 模型配置）
+ *
+ * 定位：为 Pipe AI 接入一套共享的 OpenAI 兼容模型——对话/生成模型负责流水线生成、
+ * 插件开发等，嵌入模型负责 AI 智能排错。面向银行/证券等私有化部署客户，由客户
+ * 自行配置地址与密钥。
+ *
+ * 这一页刻意不是常驻表单：配置一经保存，页面就是**只读概览**——展示当前已生效的
+ * 接入信息，改配置走「修改配置」弹窗。读与写分开，页面上任何时刻显示的都是
+ * **已生效**的那一份，不会看到改了一半的中间态；弹窗也带回了「取消」语义
+ * （页内常驻表单没有可退回的状态，改一半只能靠「重置」）。
+ *
+ * 安全口径：API Key 由平台后端加密存储，前端不回显、不落 localStorage，只以
+ * 「已配置」标记体现。
+ */
 export function AiModelConfigPage() {
-  const [state, setState] = useState<AiModelConfigState>(() => loadAiModelConfig());
-  const [form] = Form.useForm();
+  const state = useAiModelConfig();
+  const [editOpen, setEditOpen] = useState(false);
 
-  const [sharedKey, setSharedKey] = useState('');
-
-  const [testing, setTesting] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    form.setFieldsValue({
-      baseUrl: state.credential.baseUrl,
-      timeoutSeconds: state.credential.timeoutSeconds,
-      chatModelName: state.chat.modelName,
-      embeddingModelName: state.embedding.modelName,
-      maxTokens: state.chat.maxTokens,
-      temperature: state.chat.temperature,
-    });
-    // 仅在首次挂载时回填非密钥字段；密钥永不回显
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** 用表单当前值与已输入的密钥组装完整状态（密钥不写回 state，仅经会话缓存传递） */
-  const buildState = (): AiModelConfigState => {
-    const v = form.getFieldsValue(true) as Record<string, unknown>;
-    return {
-      credential: {
-        baseUrl: (v.baseUrl as string) ?? '',
-        timeoutSeconds: (v.timeoutSeconds as number) ?? 30,
-        keyConfigured: sharedKey ? true : state.credential.keyConfigured,
-      },
-      chat: {
-        modelName: (v.chatModelName as string) ?? '',
-        maxTokens: (v.maxTokens as number) ?? 4096,
-        temperature: (v.temperature as number) ?? 0.3,
-      },
-      embedding: {
-        modelName: (v.embeddingModelName as string) ?? '',
-      },
-    };
-  };
-
-  const handleSave = async () => {
-    try {
-      await form.validateFields(['baseUrl']);
-      if (!sharedKey && !state.credential.keyConfigured) {
-        message.warning('请填写 API Key');
-        return;
-      }
-      const next = buildState();
-      setSaving(true);
-      saveAiModelConfig(next, sharedKey);
-      setState(next);
-      message.success('AI 模型配置已保存');
-    } catch (error) {
-      if ((error as { errorFields?: unknown }).errorFields) return;
-      message.error(formatAiModelConfigError(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleTest = async () => {
-    try {
-      await form.validateFields(['baseUrl']);
-      if (!sharedKey && !state.credential.keyConfigured) {
-        message.warning('请填写 API Key');
-        return;
-      }
-
-      // 用当前输入框里（尚未保存）的密钥做一次测试
-      setSessionKeys(sharedKey || undefined);
-      const temp = buildState();
-      const labels: string[] = [];
-      const tests: Promise<string>[] = [];
-
-      if (temp.chat.modelName.trim()) {
-        const errGen = validateGeneralModel(temp);
-        if (errGen) {
-          message.warning(errGen);
-          return;
-        }
-        labels.push('对话模型');
-        tests.push(testAiModelConnection(resolveGeneralConnection(temp)));
-      }
-
-      if (temp.embedding.modelName.trim()) {
-        const errEmb = validateEmbeddingModel(temp);
-        if (errEmb) {
-          message.warning(errEmb);
-          return;
-        }
-        labels.push('嵌入模型');
-        tests.push(testEmbeddingModelConnection(resolveEmbeddingConnection(temp)));
-      }
-
-      if (tests.length === 0) {
-        message.warning('请至少填写一个模型名称以测试连接');
-        return;
-      }
-
-      setTesting(true);
-      const results = await Promise.all(tests);
-      message.success(labels.map((label, index) => `${label}：${results[index]}`).join('；'));
-    } catch (error) {
-      if ((error as { errorFields?: unknown }).errorFields) return;
-      message.error(formatAiModelConfigError(error));
-    } finally {
-      setTesting(false);
-    }
+  const handleSubmit = ({ config, sharedKey }: AiModelConfigSubmitPayload) => {
+    saveAiModelConfig(config, sharedKey);
+    setEditOpen(false);
+    message.success('AI 模型配置已保存');
   };
 
   return (
@@ -202,6 +39,9 @@ export function AiModelConfigPage() {
         <h2 className="ai-model-config__title">
           <RobotOutlined className="ai-model-config__title-icon" />
           AI 模型配置
+          <Tooltip title="一套共享接入凭证（地址 + API Key）同时服务对话模型与嵌入模型；密钥由平台加密存储，页面不回显明文，改动后建议先「测试连接」再保存。">
+            <InfoCircleOutlined className="ai-model-config__title-tip" />
+          </Tooltip>
         </h2>
       </div>
 
@@ -209,97 +49,97 @@ export function AiModelConfigPage() {
         用于 Pipe AI 调用：<b>对话/生成模型</b>负责流水线生成、插件开发等；<b>嵌入模型</b>负责 AI 智能排错。
       </p>
 
-      <section className="ai-model-config__card">
-        <Form form={form} layout="vertical" className="ai-model-config__form">
-          {/* 基础配置：接入地址、API Key、请求超时 */}
-          <div className="ai-model-config__group">
-            <h3 className="ai-model-config__group-title">基础配置</h3>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item
-                  label="接入地址（Base URL）"
-                  tooltip="接口协议：OpenAI 兼容（Chat Completions / Embeddings）"
-                  name="baseUrl"
-                  rules={[{ required: true, message: '请输入接入地址' }]}
+      <section className="ai-model-config__overview">
+        {/* 基础配置：分组标题行右侧是「修改配置」——动作贴着它作用的整块配置，
+            不给整页再套一层「当前配置」的段标题（页面本身就是只读概览）。
+            按钮档位按飞书基础按钮规范取「蓝色次要按钮」（Secondary-Primary：蓝边蓝字）：
+            「编辑」本身不是本页的主操作（主操作是弹窗里的「保存」），用 blue-outlined
+            而非蓝底白字的 Primary，避免越级抢主操作的视觉位。 */}
+        <div className="ai-model-config__group">
+          <div className="ai-model-config__group-head">
+            <h4 className="ai-model-config__group-title">基础配置</h4>
+            <Button
+              color="primary"
+              variant="outlined"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => setEditOpen(true)}
+            >
+              修改配置
+            </Button>
+          </div>
+          <dl className="ai-model-config__facts">
+            <div className="ai-model-config__fact">
+              <dt>接入地址</dt>
+              <dd className="ai-model-config__mono" title={state.credential.baseUrl || undefined}>
+                {state.credential.baseUrl || <span className="ai-model-config__muted">未填写</span>}
+              </dd>
+            </div>
+            <div className="ai-model-config__fact">
+              <dt>API Key</dt>
+              <dd>
+                <span
+                  className={`ai-model-config__secret-tag${
+                    state.credential.keyConfigured ? '' : ' ai-model-config__secret-tag--empty'
+                  }`}
                 >
-                  <Input placeholder="https://gateway.example.com/v1" />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item
-                  label="API Key"
-                  tooltip="API Key 输入后不回显，保存后前端不展示明文；由平台后端加密存储。"
-                >
-                  <SecretKeyField
-                    value={sharedKey}
-                    configured={state.credential.keyConfigured}
-                    onChange={setSharedKey}
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item label="请求超时（秒）" name="timeoutSeconds">
-                  <InputNumber min={5} max={300} style={{ width: '100%' }} />
-                </Form.Item>
-              </Col>
-            </Row>
-          </div>
+                  {state.credential.keyConfigured ? '已配置' : '未配置'}
+                </span>
+              </dd>
+            </div>
+            <div className="ai-model-config__fact">
+              <dt>请求超时</dt>
+              <dd>{state.credential.timeoutSeconds} 秒</dd>
+            </div>
+          </dl>
+        </div>
 
-          {/* 对话模型：对话/生成模型名称、温度、最大 Token 数 */}
-          <div className="ai-model-config__group">
-            <h3 className="ai-model-config__group-title">对话模型</h3>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item label="对话/生成模型名称" name="chatModelName">
-                  <Input placeholder="gpt-4o" />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item label="温度" name="temperature">
-                  <InputNumber min={0} max={1} step={0.1} style={{ width: '100%' }} />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item label="最大 Token 数" name="maxTokens">
-                  <InputNumber min={256} max={128000} style={{ width: '100%' }} />
-                </Form.Item>
-              </Col>
-            </Row>
-          </div>
+        {/* 对话模型 */}
+        <div className="ai-model-config__group">
+          <h4 className="ai-model-config__group-title">对话模型</h4>
+          <dl className="ai-model-config__facts">
+            <div className="ai-model-config__fact">
+              <dt>模型名称</dt>
+              <dd className="ai-model-config__mono">
+                {state.chat.modelName || <span className="ai-model-config__muted">未填写</span>}
+              </dd>
+            </div>
+            <div className="ai-model-config__fact">
+              <dt>温度</dt>
+              <dd>{state.chat.temperature}</dd>
+            </div>
+            <div className="ai-model-config__fact">
+              <dt>最大 Token 数</dt>
+              <dd>{state.chat.maxTokens}</dd>
+            </div>
+          </dl>
+        </div>
 
-          {/* 嵌入模型 */}
-          <div className="ai-model-config__group">
-            <h3 className="ai-model-config__group-title">嵌入模型</h3>
-            <Row gutter={24}>
-              <Col xs={24} lg={24}>
-                <Form.Item label="嵌入模型名称" name="embeddingModelName">
-                  <Input placeholder="text-embedding-3-small" />
-                </Form.Item>
-              </Col>
-            </Row>
-          </div>
+        {/* 嵌入模型 */}
+        <div className="ai-model-config__group">
+          <h4 className="ai-model-config__group-title">嵌入模型</h4>
+          <dl className="ai-model-config__facts">
+            <div className="ai-model-config__fact">
+              <dt>模型名称</dt>
+              <dd className="ai-model-config__mono">
+                {state.embedding.modelName || <span className="ai-model-config__muted">未填写</span>}
+              </dd>
+            </div>
+          </dl>
+        </div>
 
-          <div className="ai-model-config__form-actions">
-            <Space>
-              <Button onClick={handleTest} loading={testing}>
-                测试连接
-              </Button>
-              <Button type="primary" onClick={handleSave} loading={saving}>
-                保存配置
-              </Button>
-            </Space>
-          </div>
-        </Form>
-
+        <p className="ai-model-config__overview-hint">
+          <InfoCircleOutlined className="ai-model-config__overview-hint-icon" />
+          模型名称为空即关闭对应 AI 功能；接入地址与 API Key 为必填，对话与嵌入模型共用同一套凭证。
+        </p>
       </section>
+
+      <AiModelConfigEditModal
+        open={editOpen}
+        config={state}
+        onSubmit={handleSubmit}
+        onCancel={() => setEditOpen(false)}
+      />
     </div>
   );
 }

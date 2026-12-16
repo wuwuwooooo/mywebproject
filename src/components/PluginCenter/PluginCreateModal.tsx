@@ -130,7 +130,7 @@ export function PluginCreateModal({
           label="插件名称"
           name="name"
           rules={[{ required: true, message: '请输入插件名称' }]}
-          extra="支持 2-30 个字符"
+          tooltip="支持 2-30 个字符"
         >
           <Input
             placeholder="请输入插件名称"
@@ -142,7 +142,7 @@ export function PluginCreateModal({
           label="插件标识"
           name="identifier"
           rules={[{ required: true, message: '请输入插件标识' }]}
-          extra="插件唯一标识，创建后不可修改"
+          tooltip="插件唯一标识，创建后不可修改"
         >
           <Input
             placeholder="请输入插件标识"
@@ -171,7 +171,7 @@ export function PluginCreateModal({
             </Button>
           </Space.Compact>
           <div className="plugin-create__category-hint">
-            分类取自「系统设置 → 分类与标签」的插件分类字典，新建项会回写该页。
+            分类取自「系统设置 → 分类管理」的插件分类字典，新建项会回写该页。
           </div>
         </Form.Item>
 
@@ -197,7 +197,7 @@ export function PluginCreateModal({
         <Form.Item
           label="插件简介"
           name="description"
-          extra="0-50 个字符，非必填"
+          tooltip="0-50 个字符，非必填"
         >
           <Input.TextArea placeholder="请输入插件简介" rows={3} maxLength={50} showCount />
         </Form.Item>

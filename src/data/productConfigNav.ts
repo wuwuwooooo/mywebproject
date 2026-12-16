@@ -10,6 +10,7 @@ import {
   KeyOutlined,
   RobotOutlined,
   SettingOutlined,
+  TagOutlined,
   TagsOutlined,
   TeamOutlined,
   UnorderedListOutlined,
@@ -23,6 +24,7 @@ export type ProductConfigMenuKey =
   | 'host'
   | 'cluster'
   | 'dictionary'
+  | 'pipeline-tag'
   | 'onboard'
   | 'plugin-audit'
   | 'operation-log'
@@ -76,7 +78,10 @@ export const PRODUCT_CONFIG_MENU_GROUPS: ProductConfigMenuGroup[] = [
     label: '系统设置',
     items: [
       { key: 'system-settings', label: '通用配置', icon: SettingOutlined },
-      { key: 'dictionary', label: '分类与标签', icon: TagsOutlined },
+      { key: 'dictionary', label: '分类管理', icon: TagsOutlined },
+      /* 标签与分类是两件不同的事：分类是受控字典（决定分组），标签是流水线自身的属性，
+         维护人和使用场景都不同，因此拆成两个平级菜单，不再塞进同一个页签组 */
+      { key: 'pipeline-tag', label: '流水线标签', icon: TagOutlined },
       { key: 'ai-model-config', label: 'AI 模型配置', icon: RobotOutlined },
       { key: 'ai-knowledge-audit', label: 'AI 知识库管理', icon: EditOutlined },
     ],

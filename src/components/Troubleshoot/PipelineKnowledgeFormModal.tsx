@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { Form, Input, Modal, Select, message } from 'antd';
+import { Form, Input, Modal, Select, Tooltip, message } from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
 import type { CustomKnowledgeInput, PipelineKnowledgeRecord } from '../../data/pipelineKnowledgeStore';
 import { PLUGINS } from '../../data/mockPlugins';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
@@ -94,9 +95,15 @@ export function PipelineKnowledgeFormModal({
         </Form.Item>
         <Form.Item
           name="pluginId"
-          label="类型"
+          label={
+            <span className="ai-knowledge-audit__form-label">
+              类型
+              <Tooltip title="选择插件类型，AI 排错时将按该类型过滤匹配知识">
+                <QuestionCircleOutlined className="ai-knowledge-audit__form-label-tip" />
+              </Tooltip>
+            </span>
+          }
           rules={[{ required: true, message: '请选择类型' }]}
-          extra="选择插件类型，AI 排错时将按该类型过滤匹配知识"
         >
           <Select
             showSearch

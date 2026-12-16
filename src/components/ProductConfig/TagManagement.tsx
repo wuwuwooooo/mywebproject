@@ -7,6 +7,7 @@ import {
   Modal,
   Segmented,
   Select,
+  Switch,
   Table,
   Tooltip,
   message,
@@ -25,6 +26,7 @@ import {
   isPipelineTagNameTaken,
   listPipelineTagReferences,
   listPipelineTags,
+  setPipelineTagEnabled,
   updatePipelineTag,
   type PipelineTag,
   type PipelineTagScope,
@@ -34,6 +36,10 @@ import '../../styles/tagManagement.css';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
 
 type ScopeFilter = 'all' | PipelineTagScope;
+type StatusFilter = 'all' | 'enabled' | 'disabled';
+
+/** 页面作用域：product = 产品设置；space = 空间设置（企业标签只读，只能建空间标签） */
+export type TagPageScope = 'product' | 'space';
 
 const SCOPE_TAG_CLASS: Record<PipelineTagScope, string> = {
   enterprise: 'tag-management__scope-tag--enterprise',
@@ -47,18 +53,28 @@ interface TagFormValues {
   description: string;
 }
 
+interface TagManagementProps {
+  pageScope?: TagPageScope;
+}
+
 /**
- * 标签管理（系统设置 → 分类与标签 → 流水线标签）
+ * 流水线标签（系统设置 → 流水线标签）
  *
  * 定位：标签是流水线的**受控字典**，不在这里维护的标签无法在流水线基础信息里使用。
  * 页面本身只有「企业 / 空间」两个级别切换 + 一张表 + 新增/编辑弹窗，
  * 不做卡片容器、不做二级侧栏 —— 标签是纯属性型资源，没有树形归属。
  *
- * embedded：作为「分类与标签」页签内容渲染，省掉自身标题与内边距，避免和外层页签重复。
+ * 与「分类管理」是平级菜单而不是同页页签：分类决定分组与筛选（受控字典 + 层级），
+ * 标签是流水线自身的属性（带企业 / 空间级别），两者的维护人和使用场景都不同。
+ *
+ * 空间作用域（空间设置 → 流水线标签）：企业标签由企业管理员统一维护，
+ * 这里只读；新建/编辑都只能落空间标签，仅本空间流水线可用。
  */
-export function TagManagement({ embedded = false }: { embedded?: boolean }) {
+export function TagManagement({ pageScope = 'product' }: TagManagementProps = {}) {
+  const isSpaceScope = pageScope === 'space';
   const [tags, setTags] = useState<PipelineTag[]>(() => listPipelineTags());
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [keyword, setKeyword] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -81,22 +97,50 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
     [tags, scopeFilter],
   );
 
+  /**
+   * 状态计数在**当前级别范围**内算，而不是全量。
+   * 否则切到「空间」后会出现「启用 8」但列表只有 2 条的错觉。
+   */
+  const statusCounts = useMemo(() => {
+    const enabled = scopedTags.filter((tag) => tag.enabled).length;
+    return { all: scopedTags.length, enabled, disabled: scopedTags.length - enabled };
+  }, [scopedTags]);
+
   const filteredTags = useMemo(() => {
     const q = keyword.trim().toLowerCase();
-    if (!q) return scopedTags;
-    return scopedTags.filter(
+    const byStatus =
+      statusFilter === 'all'
+        ? scopedTags
+        : scopedTags.filter((tag) => tag.enabled === (statusFilter === 'enabled'));
+
+    if (!q) return byStatus;
+    return byStatus.filter(
       (tag) =>
         tag.name.toLowerCase().includes(q) || tag.description.toLowerCase().includes(q),
     );
-  }, [scopedTags, keyword]);
+  }, [scopedTags, statusFilter, keyword]);
+
+  /**
+   * 工具栏里是否有筛选条件在生效（决定「重置」显示与空态文案）。
+   *
+   * 只算工具栏里的搜索与状态：级别是上方 Segmented 的事，有自己的显隐与提示，
+   * 把它算进来会让「重置」顺手把级别也清掉，用户没预期这一步。
+   */
+  const hasActiveFilter = Boolean(keyword.trim()) || statusFilter !== 'all';
 
   const openCreate = () => {
     setEditingTag(null);
-    setDefaultScope(scopeFilter === 'all' ? 'enterprise' : scopeFilter);
+    /* 空间设置下只能建空间标签 */
+    setDefaultScope(isSpaceScope ? 'space' : scopeFilter === 'all' ? 'enterprise' : scopeFilter);
     setFormOpen(true);
   };
 
   const openEdit = (tag: PipelineTag) => {
+    /* 空间设置下的企业标签只读，维护入口在产品设置 */
+    if (isSpaceScope && tag.scope === 'enterprise') {
+      message.info(`「${tag.name}」是企业标签，由企业管理员在产品设置 → 流水线标签中维护`);
+      return;
+    }
     setEditingTag(tag);
     setDefaultScope(tag.scope);
     setFormOpen(true);
@@ -121,19 +165,51 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
     refresh();
   };
 
-  const handleDelete = (tag: PipelineTag) => {
-    const usage = countPipelineTagUsage(tag.id);
-    const references = listPipelineTagReferences(tag.id);
+  /**
+   * 启用 / 停用。
+   *
+   * 开关一点即生效，不做二次确认：停用是可逆的轻操作，
+   * 且「有引用也能停用」正是它存在的理由——停用不影响存量流水线，
+   * 再弹一次框只会让这个日常开关变成负担。状态列本身就是结果反馈。
+   */
+  const handleToggle = (tag: PipelineTag, enabled: boolean) => {
+    /* 空间设置下的企业标签只读 */
+    if (isSpaceScope && tag.scope === 'enterprise') {
+      message.info(`「${tag.name}」是企业标签，由企业管理员在产品设置 → 流水线标签中维护`);
+      return;
+    }
 
-    Modal.confirm({
-      title: usage > 0 ? '该标签正被流水线引用' : '确认删除该标签？',
-      icon: null,
-      width: 520,
-      content:
-        usage > 0 ? (
-          <div className="tag-management__delete-confirm">
+    setPipelineTagEnabled(tag.id, enabled);
+    message.success(
+      enabled
+        ? `已启用「${tag.name}」，流水线标签下拉中可重新选用`
+        : `已停用「${tag.name}」，新建时不再可选，已引用它的流水线不受影响`,
+    );
+    refresh();
+  };
+
+  const handleDelete = (tag: PipelineTag) => {
+    /* 空间设置下的企业标签不可删除 */
+    if (isSpaceScope && tag.scope === 'enterprise') {
+      message.info(`「${tag.name}」是企业标签，由企业管理员在产品设置 → 流水线标签中维护`);
+      return;
+    }
+    const usage = countPipelineTagUsage(tag.id);
+
+    /* 有引用时不可删除，只能停用。停用的入口在「状态」列，这里只说明原因并关掉，
+       不重复给一个停用按钮——同一个动作在两处出现，反而让人以为删除和停用是一回事 */
+    if (usage > 0) {
+      const references = listPipelineTagReferences(tag.id);
+      Modal.confirm({
+        title: `「${tag.name}」正被引用，无法删除`,
+        icon: null,
+        width: MODAL_WIDTH.confirmList,
+        okText: '知道了',
+        cancelText: '关闭',
+        content: (
+          <div className="tag-management__confirm">
             <p>
-              「{tag.name}」已被 <b>{usage}</b> 条流水线引用：
+              该标签已被 <b>{usage}</b> 条流水线引用：
             </p>
             <ul>
               {references.slice(0, 4).map((name) => (
@@ -141,26 +217,36 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
               ))}
             </ul>
             {references.length > 4 && <p>另有 {references.length - 4} 条未展示。</p>}
-            <p className="tag-management__delete-confirm-note">
-              标签被引用时不可删除。请先在对应流水线的「基础配置 → 标签」中移除，再回来删除。
+            <p className="tag-management__confirm-note">
+              有引用时不可删除，删除会让这些流水线的标签变成空值。可在「状态」列停用：
+              {tag.enabled
+                ? '停用只影响新建时不再可选，已引用它的流水线展示与行为完全不变。'
+                : '该标签现已停用，新建时已不再可选。'}
             </p>
           </div>
-        ) : (
-          <p>删除后「{tag.name}」将从标签库中移除，流水线的基础信息里不再出现该选项，此操作不可恢复。</p>
         ),
-      okText: usage > 0 ? '筛选查看' : '确认删除',
-      okType: usage > 0 ? 'default' : 'danger',
-      okButtonProps: usage > 0 ? { disabled: false } : undefined,
-      cancelText: usage > 0 ? '关闭' : '取消',
+      });
+      return;
+    }
+
+    Modal.confirm({
+      title: '确认删除该标签？',
+      icon: null,
+      width: MODAL_WIDTH.confirm,
+      okText: '确认删除',
+      okType: 'danger',
+      cancelText: '取消',
+      content: (
+        <p>
+          删除后「{tag.name}」将从标签库中移除，流水线的基础信息里不再出现该选项，此操作不可恢复。
+        </p>
+      ),
       onOk: () => {
-        if (usage > 0) {
-          // 被引用时不是「确认删除」，而是把用户引到引用列表所在行
-          setKeyword(tag.name);
-          setScopeFilter(tag.scope);
-          message.info(`已筛选出「${tag.name}」，可到对应流水线移除该标签`);
+        if (!deletePipelineTag(tag.id)) {
+          message.warning(`「${tag.name}」已被流水线引用，只能停用，不能删除`);
+          refresh();
           return;
         }
-        deletePipelineTag(tag.id);
         message.success('标签已删除');
         refresh();
       },
@@ -218,6 +304,37 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
       },
     },
     {
+      title: '状态',
+      dataIndex: 'enabled',
+      width: 96,
+      render: (_, record) => {
+        /* 空间设置下的企业标签只读，不给开关 */
+        if (isSpaceScope && record.scope === 'enterprise') {
+          return (
+            <span
+              className={record.enabled ? 'tag-management__status-on' : 'tag-management__muted'}
+            >
+              {record.enabled ? '启用' : '停用'}
+            </span>
+          );
+        }
+        return (
+          <span className="tag-management__status">
+            <Switch
+              size="small"
+              checked={record.enabled}
+              onChange={(checked) => handleToggle(record, checked)}
+            />
+            <span
+              className={record.enabled ? 'tag-management__status-on' : 'tag-management__muted'}
+            >
+              {record.enabled ? '启用' : '停用'}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
       title: '维护人',
       dataIndex: 'createdBy',
       width: 110,
@@ -230,51 +347,73 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 120,
       fixed: 'right',
-      render: (_, record) => (
-        <div className="tag-management__actions">
-          <Button type="link" size="small" onClick={() => openEdit(record)}>
-            编辑
-          </Button>
-          <Button type="link" size="small" danger onClick={() => handleDelete(record)}>
-            删除
-          </Button>
-        </div>
-      ),
+      render: (_, record) => {
+        /* 空间设置下的企业标签只读 */
+        if (isSpaceScope && record.scope === 'enterprise') {
+          return (
+            <Tooltip title="企业标签由企业管理员在产品设置 → 流水线标签中维护">
+              <span className="tag-management__muted">只读</span>
+            </Tooltip>
+          );
+        }
+        const usage = countPipelineTagUsage(record.id);
+        return (
+          <div className="tag-management__actions">
+            <Button type="link" size="small" onClick={() => openEdit(record)}>
+              编辑
+            </Button>
+            <Tooltip
+              title={
+                usage > 0
+                  ? `已被 ${usage} 条流水线引用，不可删除。可改为停用，让新建时不再可选。`
+                  : undefined
+              }
+            >
+              <Button type="link" size="small" danger onClick={() => handleDelete(record)}>
+                删除
+              </Button>
+            </Tooltip>
+          </div>
+        );
+      },
     },
   ];
 
   return (
-    <div className={`tag-management${embedded ? ' tag-management--embedded' : ''}`}>
+    <div className="tag-management">
       <div className="tag-management__panel">
         <div className="tag-management__header">
           <div className="tag-management__title-row">
-            {embedded ? (
-              <p className="tag-management__intro tag-management__intro--embedded">
-                标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
-                <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
-                流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
-              </p>
-            ) : (
-              <h2 className="tag-management__title">
-                标签管理
-                <Tooltip title="这里定义的标签是流水线标签的唯一来源：只有在此维护的标签，才能被流水线基础信息选用，从而保证筛选、统计口径一致。">
-                  <InfoCircleOutlined className="tag-management__title-tip" />
-                </Tooltip>
-              </h2>
-            )}
+            <h2 className="tag-management__title">
+              流水线标签
+              <Tooltip title="这里定义的标签是流水线标签的唯一来源：只有在此维护的标签，才能被流水线基础信息选用，从而保证筛选、统计口径一致。">
+                <InfoCircleOutlined className="tag-management__title-tip" />
+              </Tooltip>
+            </h2>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新建标签
             </Button>
           </div>
-          {embedded ? null : (
-            <p className="tag-management__intro">
-              标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
-              <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
-              流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
-            </p>
-          )}
+          <p className="tag-management__intro">
+            {isSpaceScope ? (
+              <>
+                本页是当前空间的流水线标签：<b>企业标签</b>由企业管理员统一维护，这里只读；
+                <b>空间标签</b>由本空间管理员维护，仅当前空间可用。
+                流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
+              </>
+            ) : (
+              <>
+                标签分两级：<b>企业标签</b>全企业所有空间可用，由企业管理员统一维护；
+                <b>空间标签</b>仅当前空间可用，用于本空间的团队分工与场景划分。
+                流水线基础信息里的「标签」字段只能从这里选用，不能直接输入新标签。
+              </>
+            )}
+            <br />
+            停用后新建流水线时不再可选，已被引用的流水线展示与行为不变；
+            <b>有引用的标签只能停用、不能删除</b>。
+          </p>
         </div>
 
         <div className="tag-management__scope-bar">
@@ -316,11 +455,25 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
                 setCurrentPage(1);
               }}
             />
-            {keyword ? (
+            <Select
+              className="tag-management__status-filter"
+              value={statusFilter}
+              onChange={(value) => {
+                setStatusFilter(value as StatusFilter);
+                setCurrentPage(1);
+              }}
+              options={[
+                { label: `全部状态 ${statusCounts.all}`, value: 'all' },
+                { label: `启用 ${statusCounts.enabled}`, value: 'enabled' },
+                { label: `停用 ${statusCounts.disabled}`, value: 'disabled' },
+              ]}
+            />
+            {hasActiveFilter ? (
               <Button
                 type="link"
                 onClick={() => {
                   setKeyword('');
+                  setStatusFilter('all');
                   setCurrentPage(1);
                 }}
               >
@@ -340,7 +493,11 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
             emptyText: (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={keyword ? '未找到匹配的标签' : '暂无标签，点击「新建标签」开始维护'}
+                description={
+                  hasActiveFilter || scopeFilter !== 'all'
+                    ? '当前筛选条件下没有标签'
+                    : '暂无标签，点击「新建标签」开始维护'
+                }
               />
             ),
           }}
@@ -356,7 +513,7 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
               setPageSize(size);
             },
           }}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 1110 }}
         />
       </div>
 
@@ -405,7 +562,7 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
             tooltip="企业级全空间可用；空间级仅本空间可用。级别创建后不可修改，避免已引用它的流水线突然失效。"
           >
             <Select
-              disabled={Boolean(editingTag)}
+              disabled={Boolean(editingTag) || isSpaceScope}
               options={PIPELINE_TAG_SCOPES.map((scope) => ({
                 label: `${PIPELINE_TAG_SCOPE_LABEL[scope]}标签`,
                 value: scope,

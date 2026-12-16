@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Empty } from 'antd';
 import { CredentialManagement } from '../CredentialManagement/CredentialManagement';
+import { HostManagement } from '../HostManagement/HostManagement';
 import { ParamManagementPanel } from '../Shared/ParamManagementPanel';
 import { ParamPriorityChain } from '../Shared/ParamPriorityChain';
+import { TagManagement } from '../ProductConfig/TagManagement';
+import { TemplateManagement } from '../ProductConfig/TemplateManagement';
 import {
   DEFAULT_SPACE_SETTINGS_MENU,
   SPACE_SETTINGS_MENU_LABELS,
@@ -65,6 +68,24 @@ export function SpaceSettingsLayout() {
            * 表单里那一步「所属空间」不可选。
            */
           <CredentialManagement pageScope="space" spaceKey={SPACE_SETTINGS_SPACE_KEY} />
+        ) : activeKey === 'template' ? (
+          /*
+           * 空间侧模板管理：显示空间权限的模板 + 企业/内置模板（只读）。
+           * 创建模板时只能建空间权限的，仅当前空间可用。
+           */
+          <TemplateManagement pageScope="space" />
+        ) : activeKey === 'host' ? (
+          /*
+           * 空间侧主机管理：主机是企业级资源，空间下全部只读。
+           * 空间管理员可以查看本空间能用哪些主机，但无法纳管/编辑/删除。
+           */
+          <HostManagement pageScope="space" />
+        ) : activeKey === 'pipeline-tag' ? (
+          /*
+           * 空间侧流水线标签：企业标签只读，只能新建/编辑空间标签。
+           * 企业标签由企业管理员在产品设置里统一维护。
+           */
+          <TagManagement pageScope="space" />
         ) : (
           <div className="product-config__placeholder">
             <Empty description={`${SPACE_SETTINGS_MENU_LABELS[activeKey]}功能开发中`} />

@@ -2,6 +2,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import type { PluginItem } from '../../data/mockPlugins';
 import { PLUGIN_STATUS_LABELS } from '../../data/mockPlugins';
+import type { PluginCapabilities } from '../../utils/pluginPermissionUtils';
 import { PipeConfirm } from '../Shared/PipeConfirm';
 import { PluginIcon } from './PluginIcon';
 
@@ -10,6 +11,7 @@ const OFFLINE_CONFIRM = '下线后，编排流水线时不可添加该插件，�
 
 interface PluginDetailTopBarProps {
   plugin: PluginItem;
+  capabilities: PluginCapabilities;
   onBack: () => void;
   onCopyPlugin: () => void;
   onTogglePluginStatus: () => void;
@@ -17,6 +19,7 @@ interface PluginDetailTopBarProps {
 
 export function PluginDetailTopBar({
   plugin,
+  capabilities,
   onBack,
   onCopyPlugin,
   onTogglePluginStatus,
@@ -31,6 +34,14 @@ export function PluginDetailTopBar({
         </button>
         <PluginIcon color={plugin.iconColor} text={plugin.iconText} size="small" />
         <h1 className="plugin-detail__plugin-name">{plugin.name}</h1>
+        {/* 来源标签紧贴名称：系统预置的插件，页面里多处只读都源于这一条 */}
+        <span
+          className={`plugin-center__source-tag${
+            plugin.isBuiltIn ? ' plugin-center__source-tag--preset' : ''
+          }`}
+        >
+          {plugin.isBuiltIn ? '系统预置' : '企业自建'}
+        </span>
         <span
           className={`plugin-center__status-tag${
             isOnline ? ' plugin-center__status-tag--online' : ' plugin-center__status-tag--offline'
@@ -40,7 +51,12 @@ export function PluginDetailTopBar({
         </span>
       </div>
       <div className="plugin-detail__topbar-right">
-        <Button className="plugin-detail__outline-btn plugin-detail__outline-btn--primary" onClick={onCopyPlugin}>
+        {/* 复制插件：复制出来是一份可改的企业自建插件，系统预置也允许 */}
+        <Button
+          className="plugin-detail__outline-btn plugin-detail__outline-btn--primary"
+          disabled={!capabilities.canCopyPlugin}
+          onClick={onCopyPlugin}
+        >
           复制
         </Button>
         {/* 上线 / 下线可逆 → 气泡确认框（飞书：频繁确认用气泡确认框，动线更短），
@@ -49,9 +65,13 @@ export function PluginDetailTopBar({
           title={isOnline ? '下线该插件？' : '上线该插件？'}
           description={isOnline ? OFFLINE_CONFIRM : ONLINE_CONFIRM}
           okText={isOnline ? '下线插件' : '上线插件'}
+          disabled={!capabilities.canToggleStatus}
           onConfirm={onTogglePluginStatus}
         >
-          <Button className="plugin-detail__outline-btn plugin-detail__outline-btn--danger">
+          <Button
+            className="plugin-detail__outline-btn plugin-detail__outline-btn--danger"
+            disabled={!capabilities.canToggleStatus}
+          >
             {isOnline ? '下线' : '上线'}
           </Button>
         </PipeConfirm>

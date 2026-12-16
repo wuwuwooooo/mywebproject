@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dropdown, Space, message } from 'antd';
-import { useSearchParams } from 'react-router-dom';
-import type { MenuProps } from 'antd';
-import { DownOutlined, PlusOutlined } from '@ant-design/icons';
-import { AiSparkIcon } from '../Shared/AiSparkIcon';
+import { Button, message } from 'antd';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { PlusOutlined } from '@ant-design/icons';
+import { PipelineCreateActions } from './PipelineCreateActions';
 import { PipelineTemplateSelectModal } from './PipelineTemplateSelectModal';
 import { PipelineImportModal } from './PipelineImportModal';
 import { createBlankSeed, type PipelineCreateSeed } from '../../data/pipelineCreateSeed';
+import { usePipelineCreateKinds } from '../../utils/pipelineCreatePolicyStore';
 import type { PipelineTemplate } from '../../data/mockPipelineTemplates';
 import { DEFAULT_PIPELINE_ADVANCED_CONFIG } from '../../data/mockPipelineAdvancedConfig';
 import {
@@ -16,7 +16,6 @@ import {
 import { REPO_BRANCHES } from '../../data/mockRepoBranches';
 import { rememberBranch, resolveInitialBranch } from '../../data/repoBranchSelection';
 import {
-  DEFAULT_YAML_PIPELINE_TEMPLATE,
   type PipelineConfigMode,
   type PipelineItem,
 } from '../../data/mockPipelines';
@@ -71,6 +70,7 @@ type RepoPipelineView =
   | { type: 'run'; pipelineId: string };
 
 export function RepoPipelineHome() {
+  const navigate = useNavigate();
   const [view, setView] = useState<RepoPipelineView>({ type: 'list' });
   /**
    * 页面内容：流水线 / 运行历史 / 仓库参数。
@@ -83,6 +83,8 @@ export function RepoPipelineHome() {
   const [runTarget, setRunTarget] = useState<PipelineItem | null>(null);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  /** 企业允许的创建方式（通用配置 → 流水线创建策略）；交给 PipelineCreateActions 决定入口形态 */
+  const allowedCreateKinds = usePipelineCreateKinds();
 
   /**
    * 当前查看的分支：这一屏没有「视图」，也没有分组/左栏，
@@ -265,44 +267,8 @@ export function RepoPipelineHome() {
   };
 
   const handleAiCreateOpen = () => {
-    const id = `rpl-new-${Date.now()}`;
-    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
-    const newPipeline: PipelineItem = {
-      id,
-      name: '新建流水线',
-      groupId: `repo-${repo.repoName}`,
-      groupName: repo.repoName,
-      tags: [],
-      configMode: 'yaml',
-      creator: 'osc-admin',
-      triggerUser: 'osc-admin',
-      sourceRepo: repo.repoName,
-      sourceBranch: branchFilter,
-      sourceInfo: `${repo.repoName} · ${branchFilter}`,
-      stages: [{ id: 'stage1', name: 'stage1', jobs: [] }],
-      stageRunStatuses: [],
-      triggerInfo: '手动运行',
-      lastRunStatus: 'idle',
-      lastRunTime: '-',
-      endInfo: '-',
-      isCreatedByMe: true,
-      updatedAt: now,
-      yamlContent: DEFAULT_YAML_PIPELINE_TEMPLATE,
-    };
-    setPipelines((prev) => [newPipeline, ...prev]);
-    setView({
-      type: 'config',
-      pipelineId: id,
-      configMode: 'yaml',
-      autoOpenAssistant: true,
-      aiCreateMode: true,
-    });
+    navigate('/pipe-ai?action=create_pipeline');
   };
-
-  const createdMenu: MenuProps['items'] = [
-    { key: 'template', label: '从模板创建', onClick: () => setTemplateModalOpen(true) },
-    { key: 'import', label: '导入流水线配置', onClick: () => setImportModalOpen(true) },
-  ];
 
   const handleEdit = (pipeline: PipelineItem) =>
     setView({ type: 'config', pipelineId: pipeline.id, configMode: pipeline.configMode });
@@ -482,29 +448,14 @@ export function RepoPipelineHome() {
                   新建参数
                 </Button>
               ) : contentMode === 'pipelines' ? (
-                <>
-              <Button
-                className="pipeline__ai-create-btn"
-                icon={<AiSparkIcon size={15} />}
-                aria-label="AI 创建流水线"
-                onClick={handleAiCreateOpen}
-              >
-                <span className="pipeline__ai-create-text">AI 创建流水线</span>
-              </Button>
-              <Space.Compact className="pipeline__create-group">
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  aria-label="新建流水线"
-                  onClick={handleCreateBlank}
-                >
-                  <span className="pipeline__create-text">新建流水线</span>
-                </Button>
-                <Dropdown menu={{ items: createdMenu }} placement="bottomRight" trigger={['click']}>
-                  <Button type="primary" icon={<DownOutlined />} aria-label="其他创建方式" />
-                </Dropdown>
-              </Space.Compact>
-                </>
+                /* 与流水线列表页同一份实现：AI 创建 + 主按钮 + 下拉，形态与文案按创建策略算 */
+                <PipelineCreateActions
+                  allowedKinds={allowedCreateKinds}
+                  onAiCreate={handleAiCreateOpen}
+                  onCreateBlank={handleCreateBlank}
+                  onOpenTemplate={() => setTemplateModalOpen(true)}
+                  onOpenImport={() => setImportModalOpen(true)}
+                />
               ) : null}
             </div>
           </div>

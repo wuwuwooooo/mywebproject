@@ -1,14 +1,15 @@
-import { Button, Input, Select } from 'antd';
+import { Button, Input, Select, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
   PlusOutlined,
-  RobotOutlined,
+  QuestionCircleOutlined,
   SearchOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
 import { useMemo } from 'react';
 import type { PluginCategory } from '../../data/mockPlugins';
 import { listEnabledDictionary } from '../../data/mockTaxonomies';
+import { AiSparkIcon } from '../Shared/AiSparkIcon';
 
 export type PluginViewMode = 'card' | 'list';
 
@@ -26,6 +27,20 @@ interface PluginCenterToolbarProps {
   onAiCreatePlugin: () => void;
 }
 
+/**
+ * 插件开放平台列表页的头部 + 工具条。
+ *
+ * 与凭证 / 模板 / 主机 / AI 知识库四张列表页同一套形态：
+ *   标题行（标题 + 问号说明 + 右侧动作）→ 工具条（只有筛选 + 视图切换）。
+ *
+ * 三处口径修正：
+ *   ① 标题原本写「插件开发平台」，而菜单项叫「插件开放平台」——同一处两个名字，
+ *      统一按菜单（导航是唯一入口，用户认的是它）改成「插件开放平台」。
+ *   ② 「AI 创建插件」原先用 RobotOutlined：机器人头像在 15px 下细节糊成一团，
+ *      与线性图标并列明显发脏。改用家族 AI 入口图标 AiSparkIcon（四角星芒）。
+ *   ③ 筛选控件不再挂 14px 行内文字标签——三个下拉的占位文案（全部所有者 /
+ *      全部分类）本身已经在说明维度，加标签读起来像三组表单字段。
+ */
 export function PluginCenterToolbar({
   keyword,
   onKeywordChange,
@@ -49,12 +64,22 @@ export function PluginCenterToolbar({
     [],
   );
 
+  const hasActiveFilter = Boolean(developerFilter || categoryFilter || keyword.trim());
+
   return (
     <div className="plugin-center__header">
       <div className="plugin-center__header-top">
-        <h2 className="plugin-center__title">插件开发平台</h2>
+        <h2 className="plugin-center__title">
+          插件开放平台
+          <Tooltip
+            placement="right"
+            title="管理企业自研插件与插件版本。系统预置插件只读，可复制为企业自建后再改；插件版本需发布后才可被编排流水线引用。"
+          >
+            <QuestionCircleOutlined className="plugin-center__title-tip" />
+          </Tooltip>
+        </h2>
         <div className="plugin-center__header-actions">
-          <Button icon={<RobotOutlined />} onClick={onAiCreatePlugin}>
+          <Button icon={<AiSparkIcon size={14} />} onClick={onAiCreatePlugin}>
             AI 创建插件
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={onCreatePlugin}>
@@ -64,28 +89,6 @@ export function PluginCenterToolbar({
       </div>
 
       <div className="plugin-center__filter-bar">
-        <div className="plugin-center__filter-item">
-          <span className="plugin-center__filter-label">开发者</span>
-          <Select
-            className="plugin-center__filter-select"
-            placeholder="不限"
-            allowClear
-            value={developerFilter}
-            onChange={onDeveloperFilterChange}
-            options={developerOptions}
-          />
-        </div>
-        <div className="plugin-center__filter-item">
-          <span className="plugin-center__filter-label">插件分类</span>
-          <Select
-            className="plugin-center__filter-select"
-            placeholder="不限"
-            allowClear
-            value={categoryFilter}
-            onChange={onCategoryFilterChange}
-            options={categoryOptions}
-          />
-        </div>
         <Input
           className="plugin-center__filter-search"
           placeholder="搜索插件名称或 Plugin ID"
@@ -94,20 +97,52 @@ export function PluginCenterToolbar({
           onChange={(e) => onKeywordChange(e.target.value)}
           allowClear
         />
-        <div className="plugin-center__view-toggle">
+        <Select
+          className="plugin-center__filter-select"
+          placeholder="全部所有者"
+          allowClear
+          value={developerFilter}
+          onChange={onDeveloperFilterChange}
+          options={developerOptions}
+        />
+        <Select
+          className="plugin-center__filter-select"
+          placeholder="全部分类"
+          allowClear
+          value={categoryFilter}
+          onChange={onCategoryFilterChange}
+          options={categoryOptions}
+        />
+        {hasActiveFilter && (
+          <Button
+            type="link"
+            size="small"
+            className="plugin-center__filter-reset"
+            onClick={() => {
+              onKeywordChange('');
+              onDeveloperFilterChange(undefined);
+              onCategoryFilterChange(undefined);
+            }}
+          >
+            重置
+          </Button>
+        )}
+        <div className="view-toggle plugin-center__view-toggle">
           <button
             type="button"
-            className={`plugin-center__view-btn${viewMode === 'list' ? ' plugin-center__view-btn--active' : ''}`}
+            className={viewMode === 'list' ? 'active' : undefined}
             onClick={() => onViewModeChange('list')}
             aria-label="列表视图"
+            title="列表视图"
           >
             <UnorderedListOutlined />
           </button>
           <button
             type="button"
-            className={`plugin-center__view-btn${viewMode === 'card' ? ' plugin-center__view-btn--active' : ''}`}
+            className={viewMode === 'card' ? 'active' : undefined}
             onClick={() => onViewModeChange('card')}
             aria-label="卡片视图"
+            title="卡片视图"
           >
             <AppstoreOutlined />
           </button>

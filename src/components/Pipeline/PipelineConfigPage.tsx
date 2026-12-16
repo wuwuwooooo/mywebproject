@@ -1077,7 +1077,7 @@ export function PipelineConfigPage({
             <Form.Item
               label="标签"
               name="tags"
-              tooltip="标签统一在产品配置 / 标签管理中维护，这里只能选用已有标签；企业标签全空间可用，空间标签仅本空间可用。"
+              tooltip="标签统一在产品配置 / 流水线标签中维护，这里只能选用已有标签；企业标签全空间可用，空间标签仅本空间可用。已停用的标签不再出现在可选列表里。"
             >
               <TagSelect />
             </Form.Item>

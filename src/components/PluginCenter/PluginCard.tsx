@@ -13,7 +13,7 @@ import { formatUsernameLabel } from '../../utils/pluginPermissionUtils';
 interface PluginCardProps {
   plugin: PluginItem;
   onOpen?: (plugin: PluginItem) => void;
-  manageable?: boolean;
+  openable?: boolean;
 }
 
 function CardField({ label, children }: { label: string; children: React.ReactNode }) {
@@ -25,20 +25,28 @@ function CardField({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-export function PluginCard({ plugin, onOpen, manageable = true }: PluginCardProps) {
+export function PluginCard({ plugin, onOpen, openable = true }: PluginCardProps) {
   const isOnline = plugin.status === 'online';
 
   const card = (
     <div
-      className={`plugin-center__card${manageable ? '' : ' plugin-center__card--readonly'}`}
-      onClick={() => manageable && onOpen?.(plugin)}
+      className={`plugin-center__card${openable ? '' : ' plugin-center__card--readonly'}`}
+      onClick={() => openable && onOpen?.(plugin)}
     >
       <div className="plugin-center__card-header">
         <PluginIcon color={plugin.iconColor} text={plugin.iconText} size="small" />
         <div className="plugin-center__card-title-wrap">
-          <span className="plugin-center__card-name" title={plugin.name}>
-            {plugin.name}
-          </span>
+          <div className="plugin-center__card-name-row">
+            <span className="plugin-center__card-name" title={plugin.name}>
+              {plugin.name}
+            </span>
+            {/* 来源标签：一眼分清「平台给的」与「企业自己建的」 */}
+            {plugin.isBuiltIn ? (
+              <span className="plugin-center__source-tag plugin-center__source-tag--preset">
+                系统预置
+              </span>
+            ) : null}
+          </div>
           <div className="plugin-center__card-owner">
             <span className="plugin-center__card-owner-label">所有者：</span>
             <span className="plugin-center__card-owner-avatar" aria-hidden>
@@ -54,7 +62,7 @@ export function PluginCard({ plugin, onOpen, manageable = true }: PluginCardProp
         >
           {PLUGIN_STATUS_LABELS[plugin.status]}
         </span>
-        {!manageable && (
+        {!openable && (
           <Tooltip title="无管理权限">
             <LockOutlined className="plugin-center__card-lock" aria-label="无管理权限" />
           </Tooltip>
@@ -85,7 +93,7 @@ export function PluginCard({ plugin, onOpen, manageable = true }: PluginCardProp
     </div>
   );
 
-  if (!manageable) {
+  if (!openable) {
     return (
       <Tooltip title="没有该插件的管理权限，无法进入详情页">
         {card}

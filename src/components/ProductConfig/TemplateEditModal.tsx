@@ -7,7 +7,9 @@ import {
 import {
   getTemplateCategoryCode,
   getTemplateCategoryName,
-  listTemplateCategoryOptions,
+  getTemplateCategoryParentName,
+  listTemplateCategoryDetails,
+  listTemplateCategoryRoots,
 } from '../../data/mockTaxonomies';
 import '../../styles/templateManagement.css';
 
@@ -56,19 +58,36 @@ export function TemplateEditModal({
   const [form] = Form.useForm<TemplateEditValues>();
 
   /**
-   * 分类选项 = 启用中的分类 + 本模板当前归属的那个（即使已停用）。
-   * 少了后半段，停用分类下的模板打开弹窗会显示裸编码，用户看不出自己在哪个分类里。
+   * 分类选项按两级分组：一级（语言模板 / 场景模板）作分组头，二级是可选项。
+   * 只有一级的列表在弹窗里排成一条长选项，看不出「Java 属于语言模板」这层归属，
+   * 而归类时这层归属恰恰是用户判断的依据。
+   *
+   * 停用的分类不进选项，但本模板当前归属的那个要补回来 ——
+   * 否则停用分类下的模板打开弹窗会显示裸编码，看不出自己在哪个分类里。
    */
   const categoryOptions = (() => {
-    const base = listTemplateCategoryOptions();
+    const enabled = listTemplateCategoryDetails();
+    const roots = listTemplateCategoryRoots();
     const currentCode = template ? getTemplateCategoryCode(template.id) : undefined;
-    if (currentCode && !base.some((o) => o.value === currentCode)) {
-      base.unshift({
-        value: currentCode,
-        label: `${getTemplateCategoryName(template!.id)}（已停用）`,
-      });
+
+    const groups = roots.map((root) => ({
+      label: root.name,
+      options: enabled
+        .filter((item) => item.parentId === root.id)
+        .map((item) => ({ value: item.code, label: item.name })),
+    }));
+
+    const list = groups.filter((group) => group.options.length > 0);
+    if (currentCode && !enabled.some((item) => item.code === currentCode)) {
+      /* 当前归属已停用：塞回它所属的分组末尾，标出停用状态 */
+      const name = getTemplateCategoryName(template!.id);
+      const parentName = getTemplateCategoryParentName(template!.id);
+      const hit = list.find((group) => group.label === parentName);
+      const option = { value: currentCode, label: `${name}（已停用）` };
+      if (hit) hit.options.push(option);
+      else list.push({ label: parentName, options: [option] });
     }
-    return base;
+    return list;
   })();
 
   return (
@@ -126,7 +145,7 @@ export function TemplateEditModal({
         <Form.Item
           label="模板分类"
           name="categoryCode"
-          tooltip="分类取自「系统设置 → 分类与标签 → 模板分类」；停用的分类不会出现在下拉里，已归入的模板展示不变。"
+          tooltip="两级分类：一级（语言模板 / 场景模板）由系统固定，二级取自「系统设置 → 分类管理 → 模板分类」。停用的二级不会出现在下拉里，已归入的模板展示不变。"
         >
           <Select
             allowClear

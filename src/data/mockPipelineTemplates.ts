@@ -970,3 +970,55 @@ export function listMissingPluginTasks(
   });
   return missing;
 }
+
+/* ────────────────────────── 模板收藏 ────────────────────────── */
+
+/**
+ * 收藏的模板 id 集合（演示态，存内存）。
+ *
+ * 收藏是**用户级**关系而不是模板自身属性：同一个人在企业模板里收藏了几个，
+ * 只有他自己在「使用模板创建」弹窗里看得到，不影响别人的列表与模板本身。
+ * 因此不写进 `PipelineTemplate` 对象（否则复制模板会把收藏一起带走）。
+ */
+let FAVORITE_TEMPLATE_IDS: string[] = [
+  /* 预置两条，让弹窗里的「我收藏的」一打开就有内容可看 */
+  'tpl-java-maven',
+  'tpl-pr-gate',
+];
+
+const favoriteListeners = new Set<() => void>();
+
+function emitFavoriteChange() {
+  favoriteListeners.forEach((listener) => listener());
+}
+
+/** 收藏变化订阅：模板弹窗与模板管理列表都据此刷新 */
+export function subscribeTemplateFavorites(listener: () => void): () => void {
+  favoriteListeners.add(listener);
+  return () => {
+    favoriteListeners.delete(listener);
+  };
+}
+
+export function isTemplateFavorite(templateId: string): boolean {
+  return FAVORITE_TEMPLATE_IDS.includes(templateId);
+}
+
+/** 切换收藏，返回切换后的状态（调用方据此提示「已收藏 / 已取消收藏」） */
+export function toggleTemplateFavorite(templateId: string): boolean {
+  const next = FAVORITE_TEMPLATE_IDS.includes(templateId)
+    ? FAVORITE_TEMPLATE_IDS.filter((id) => id !== templateId)
+    : [...FAVORITE_TEMPLATE_IDS, templateId];
+  FAVORITE_TEMPLATE_IDS = next;
+  emitFavoriteChange();
+  return next.includes(templateId);
+}
+
+/** 收藏的模板清单：顺序跟着收藏动作来，最近收藏的排前面 */
+export function listFavoriteTemplates(): PipelineTemplate[] {
+  const byId = new Map(PIPELINE_TEMPLATES.map((tpl) => [tpl.id, tpl]));
+  return [...FAVORITE_TEMPLATE_IDS]
+    .reverse()
+    .map((id) => byId.get(id))
+    .filter((tpl): tpl is PipelineTemplate => Boolean(tpl));
+}

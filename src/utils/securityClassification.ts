@@ -50,11 +50,12 @@ export const SECURITY_LEVEL_RANK: Record<SecurityLevel, number> = {
 };
 
 /**
- * 分组/流水线密级颜色映射 —— 家族语义色卡（prototype-ui-designer A2）
+ * 分组/流水线密级颜色映射 —— 私有化语义色卡（v7.0 统一 UI 设计）
  *
  * 五档取「红 → 橙 → 紫 → 蓝 → 灰」一条色相梯度：
- * 高密级暖色最抢眼、低密级灰阶退场；每档都是家族标准语义色，不另造色。
- * 文字色 = 语义主色，给同色 8% 淡底，**不描边**（border 一律 none）。
+ * 高密级暖色最抢眼、低密级灰阶退场。色值全部取 primitives，
+ * 原来「秘密 / 一般」两档用的是旧家族紫，已随配色换轨改为私有化紫。
+ * 文字色 = 语义主色，给同色淡底，**不描边**（border 一律 none）。
  */
 export const SECURITY_LEVEL_COLORS: Record<
   SecurityLevel,
@@ -62,7 +63,7 @@ export const SECURITY_LEVEL_COLORS: Record<
 > = {
   juemi: { bg: '#ffebe5', text: '#de350d', border: 'transparent' },
   jimi: { bg: '#fff7e6', text: '#b65c00', border: 'transparent' },
-  mimi: { bg: '#f0edff', text: '#6049e7', border: 'transparent' },
+  mimi: { bg: '#eeebff', text: '#5b42ff', border: 'transparent' },
   neibu: { bg: '#eaf1ff', text: '#0c62ff', border: 'transparent' },
   feimi: { bg: '#f4f4f5', text: '#5a5b70', border: 'transparent' },
 };
@@ -108,7 +109,7 @@ export const PERSON_SECURITY_LEVEL_COLORS: Record<
 > = {
   hexin: { bg: '#ffebe5', text: '#de350d', border: 'transparent' },
   zhongyao: { bg: '#fff7e6', text: '#b65c00', border: 'transparent' },
-  yiban: { bg: '#f0edff', text: '#6049e7', border: 'transparent' },
+  yiban: { bg: '#eeebff', text: '#5b42ff', border: 'transparent' },
   neibu: { bg: '#eaf1ff', text: '#0c62ff', border: 'transparent' },
   feimi: { bg: '#f4f4f5', text: '#5a5b70', border: 'transparent' },
 };

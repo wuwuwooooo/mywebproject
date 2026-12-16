@@ -1,12 +1,19 @@
 import { Form, Modal, TreeSelect } from 'antd';
 import { MODAL_WIDTH } from '../Shared/pipeContainers';
-import { UNASSIGNED_GROUP_ID, getMoveGroupBlockReason, type HostGroup } from '../../data/mockHosts';
+import {
+  UNASSIGNED_GROUP_ID,
+  getMoveGroupBlockReason,
+  type HostGroup,
+} from '../../data/mockHosts';
+import type { HostPageScope } from './HostManagement';
 import '../../styles/hostManagement.css';
 
 interface HostGroupMoveModalProps {
   open: boolean;
   group: HostGroup | null;
   groups: HostGroup[];
+  /** 页面作用域：空间设置下只允许挂到空间分组下 */
+  pageScope?: HostPageScope;
   onCancel: () => void;
   onSubmit: (targetParentId: string | null) => void;
 }
@@ -35,18 +42,27 @@ export function HostGroupMoveModal({
   open,
   group,
   groups,
+  pageScope = 'product',
   onCancel,
   onSubmit,
 }: HostGroupMoveModalProps) {
   const [form] = Form.useForm<{ targetParentId: string }>();
+  const isSpaceScope = pageScope === 'space';
 
   const toTreeOption = (node: HostGroup): TreeOption => {
     const blockReason = group ? getMoveGroupBlockReason(groups, group.id, node.id) : null;
+    /* 空间作用域下企业分组不可作为移动目标 */
+    const scopeBlocked = isSpaceScope && node.scope === 'enterprise' && node.id !== group?.id;
+    const disabled = Boolean(blockReason) || scopeBlocked;
     const children = groups.filter((child) => child.parentId === node.id);
     return {
-      title: blockReason ? `${node.name}（${blockReason}）` : node.name,
+      title: scopeBlocked
+        ? `${node.name}（企业分组，不可作为移动目标）`
+        : blockReason
+          ? `${node.name}（${blockReason}）`
+          : node.name,
       value: node.id,
-      disabled: Boolean(blockReason),
+      disabled,
       children: children.length > 0 ? children.map(toTreeOption) : undefined,
     };
   };
@@ -55,8 +71,9 @@ export function HostGroupMoveModal({
     (node) => !node.parentId && node.id !== UNASSIGNED_GROUP_ID && node.id !== group?.id,
   );
 
+  /* 空间作用域下「（顶层）」不可选：把子分组升为顶层意味着它不再归属于空间，语义不通 */
   const treeData: TreeOption[] = [
-    { title: '（顶层，不作为任何分组的子分组）', value: '__root__' },
+    { title: '（顶层，不作为任何分组的子分组）', value: '__root__', disabled: isSpaceScope },
     ...roots.map(toTreeOption),
   ];
 
